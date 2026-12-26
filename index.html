@@ -14,21 +14,21 @@
   <title>Тася и Серёжа - Игра о нашем 2026</title>
   <link rel="preload" href="fonts/minecraft.ttf" as="font" type="font/ttf" crossorigin>
 
-  <link rel="manifest" href="manifest.json?v=157" />
-  <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
-  <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=157" />
-  <link rel="stylesheet" href="map-ui.css?v=157" />
-  <link rel="stylesheet" href="story-polish.css?v=157" />
-  <link rel="stylesheet" href="seasons.css?v=157" />
-  <link rel="stylesheet" href="finale-controls.css?v=157" />
+  <link rel="manifest" href="manifest.json?v=158" />
+  <link rel="apple-touch-icon" href="media/sprites/ui/st-158-180.png" />
+  <link rel="icon" href="media/sprites/ui/st-158-32.png" type="image/png" />
+  <link rel="stylesheet" href="styles.css?v=158" />
+  <link rel="stylesheet" href="map-ui.css?v=158" />
+  <link rel="stylesheet" href="story-polish.css?v=158" />
+  <link rel="stylesheet" href="seasons.css?v=158" />
+  <link rel="stylesheet" href="finale-controls.css?v=158" />
   <style>
     #rpg-portrait.rpg-portrait {box-sizing:content-box;flex:0 0 48px;width:48px;height:48px;image-rendering:pixelated}
     @media (max-width:1000px),(max-height:600px) {
       #rpg-portrait.rpg-portrait {flex-basis:32px;width:32px;height:32px}
     }
   </style>
-  <link rel="stylesheet" href="our-story.css?v=157">
+  <link rel="stylesheet" href="our-story.css?v=158">
 </head>
 <body class="app-loading">
   <div id="version-gate" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="version-gate-title" style="display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;padding:16px;background:#24191e;color:#fff5e4;font-family:'MinecraftPixel',monospace;text-align:center;">
@@ -43,7 +43,7 @@
   </div>
   <script>
     (function () {
-      var CURRENT_VER = "157";
+      var CURRENT_VER = "158";
       window.__MD_APP_VERSION = CURRENT_VER;
       try {
         var params = new URLSearchParams(window.location.search);
@@ -91,7 +91,7 @@
   <div id="ios-install-gate" class="ios-install-gate hidden" role="dialog" aria-modal="true" aria-labelledby="ios-install-title">
     <div class="ios-install-card">
       <div class="ios-install-visual">
-        <img class="ios-install-app-icon" src="media/sprites/ui/apple-touch-icon.png" alt="Тася и Серёжа" draggable="false" />
+        <img class="ios-install-app-icon" src="media/sprites/ui/st-158-180.png" alt="Тася и Серёжа" draggable="false" />
       </div>
       <div class="ios-install-content">
         <h2 id="ios-install-title" class="ios-install-title">Добавь игру на экран «Домой»</h2>
@@ -275,7 +275,7 @@
       <!-- Бесшовный встроенный HUD школьного сценария (урок -> битва с боссом Королёвой прямо в классе!) -->
       <div id="school-scenario-hud" class="school-scenario-hud hidden" aria-live="polite">
         <div class="ss-top-row">
-          <span id="ss-title" class="ss-title">Урок в гимназии</span>
+          <span id="ss-title" class="ss-title">Путешествие</span>
           <span id="ss-hearts" class="ss-hearts">5 / 5</span>
           <button type="button" class="pixel-btn pixel-btn-xs pixel-btn-dark hidden" id="btn-yard-leave">Уйти без боя</button>
         </div>
@@ -834,28 +834,30 @@
     })();
   </script>
   <div hidden>
-    <img id="st-sergey" src="media/sprites/couple/sergey_main_32.png?v=157">
-    <img id="st-taya" src="media/sprites/couple/taya_main_32.png?v=157">
-    <img id="st-flag" src="media/sprites/couple/taya_flag_guard_32.png?v=157">
+    <img id="st-sergey" src="media/sprites/couple/sergey_main_32.png?v=158">
+    <img id="st-taya" src="media/sprites/couple/taya_main_32.png?v=158">
+    <img id="st-flag" src="media/sprites/couple/taya_flag_guard_32.png?v=158">
   </div>
-  <script src="our-story.js?v=157"></script>
-  <script src="pixelkit.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="world-wind.js?v=157"></script>
-  <script src="trail.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="content-catalog.js?v=157"></script>
-  <script src="content-runtime.js?v=157"></script>
-  <script src="media/sfx/sfx-data.js?v=157"></script>
-  <script src="media/sfx/sfx-cozy.js?v=157"></script>
-  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=157"><\/script>')</script>
-  <script src="boss-arena.js?v=157"></script>
-  <script src="seasons.js?v=157"></script>
-  <script src="epilogue.js?v=157" async></script>
-  <script src="story-polish.js?v=157"></script>
-  <script src="audio-tuning.js?v=157"></script>
-  <script src="app.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="journey.js?v=158"></script>
+  <script src="journey-terrain.js?v=158"></script>
+  <script src="our-story.js?v=158"></script>
+  <script src="pixelkit.js?v=158" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=158" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=158" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=158" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="world-wind.js?v=158"></script>
+  <script src="trail.js?v=158" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=158" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="content-catalog.js?v=158"></script>
+  <script src="content-runtime.js?v=158"></script>
+  <script src="media/sfx/sfx-data.js?v=158"></script>
+  <script src="media/sfx/sfx-cozy.js?v=158"></script>
+  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=158"><\/script>')</script>
+  <script src="boss-arena.js?v=158"></script>
+  <script src="seasons.js?v=158"></script>
+  <script src="epilogue.js?v=158" async></script>
+  <script src="story-polish.js?v=158"></script>
+  <script src="audio-tuning.js?v=158"></script>
+  <script src="app.js?v=158" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

@@ -53,7 +53,7 @@
     "воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"
   ];
 
-  // География нашего мира: п.г.т. Медведево (ул. Кирова / Гимназия) → Маршрутка №30 → ул. Йывана Кырли, 42А («Астрон»)
+  // География нашего мира: п.г.т. Петербург (ул. Кирова / Вокзал) → Маршрутка №30 → Москва («Олимп»)
   const WORLD = {
     w: 2280,
     h: 940,
@@ -83,7 +83,7 @@
     mapAnimId: null,
     finaleAnimId: null,
 
-    // Игровое состояние на карте Медведево → Астрон
+    // Игровое состояние на карте Петербург → Спорт
     player: {
       x: 396,
       y: 448,
@@ -156,7 +156,7 @@
       hornPulse: 0, exhaustT: 0,
     },
 
-    // Состояние открытого мира 2026 (Йошкар-Ола + Медведево, свободный 2D-выбор!)
+    // Состояние открытого мира 2026 (Йошкар-Ола + Петербург, свободный 2D-выбор!)
     trail: {
       s: 230,
       off: 0,
@@ -181,7 +181,7 @@
       lastRenderedQuestSig: "",
     },
 
-    // Состояние живой маршрутки №30 (Медведево → остановка Таси → Астрон и обратно!)
+    // Состояние живой маршрутки №30 (Петербург → остановка Таси → Спорт и обратно!)
     bus: {
       active: false,
       phase: "idle", // idle | board_misha | to_dasha | pickup_dasha | to_astron | to_medvedevo
@@ -243,7 +243,7 @@
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_TRAIL) || "null");
       if (raw && typeof raw === "object") {
-        if (typeof raw.x === "number" && typeof raw.y === "number" && Number.isFinite(raw.x) && Number.isFinite(raw.y)) {
+        if (raw.mapVersion===158 && typeof raw.x === "number" && typeof raw.y === "number" && Number.isFinite(raw.x) && Number.isFinite(raw.y)) {
           const TW = window.TrailWorld;
           state.trail.x = Math.max(110, Math.min((TW ? TW.W : 3840) - 110, raw.x));
           state.trail.y = Math.max(120, Math.min((TW ? TW.H : 2560) - 110, raw.y));
@@ -257,8 +257,8 @@
   function saveTrailState() {
     try {
       localStorage.setItem(STORAGE_TRAIL, JSON.stringify({
-        x: Math.round(state.trail.x ?? 1160),
-        y: Math.round(state.trail.y ?? 640),
+        mapVersion:158, x: Math.round(state.trail.x ?? 2740),
+        y: Math.round(state.trail.y ?? 1040),
         s: Math.round(state.trail.s || 0),
         opened: [...state.trail.opened],
       }));
@@ -2725,7 +2725,7 @@
     window.PixelSprites.renderRotateCouple($("rotate-couple"), 0, true);
   }
 
-  /* ==================== ЭКРАН 2: ВЫСОКОПИКСЕЛЬНАЯ КАРТА МЕДВЕДЕВО → №30 → АСТРОН ==================== */
+  /* ==================== ЭКРАН 2: ВЫСОКОПИКСЕЛЬНАЯ КАРТА ПЕТЕРБУРГ → №30 → СПОРТ ==================== */
   function hashMap(x, y) {
     let n = (x * 374761393 + y * 668265263) ^ 1274126177;
     n = (n ^ (n >> 13)) * 1274126177;
@@ -2745,7 +2745,7 @@
     const ctx = c.getContext("2d");
     ctx.imageSmoothingEnabled = false;
 
-    // 1. ГЛУБОКОЕ ЗИМНЕЕ СУМЕРЕЧНОЕ НЕБО + СЕВЕРНОЕ СИЯНИЕ + ДАЛЬНИЙ СИЛУЭТ МЕДВЕДЕВО (y: 0..104)
+    // 1. ГЛУБОКОЕ ЗИМНЕЕ СУМЕРЕЧНОЕ НЕБО + СЕВЕРНОЕ СИЯНИЕ + ДАЛЬНИЙ СИЛУЭТ ПЕТЕРБУРГ (y: 0..104)
     ctx.fillStyle = "#d5e4f5";
     ctx.fillRect(0, 0, PW, PH);
 
@@ -2774,7 +2774,7 @@
         ctx.fillRect(sx, aurY, 2, 10);
       }
     }
-    // Силуэты дальних многоэтажек Медведево и Йошкар-Олы на горизонте с тёплыми огоньками окон!
+    // Силуэты дальних многоэтажек Петербург и Йошкар-Олы на горизонте с тёплыми огоньками окон!
     for (let bx = 12; bx < PW - 30; bx += 46) {
       const bw = 28 + Math.floor(hashMap(bx, 5) * 18);
       const bh = 18 + Math.floor(hashMap(bx, 11) * 26);
@@ -2877,7 +2877,7 @@
     ctx.fillRect(stX - 36, stY - 6, 3, 1); ctx.fillRect(stX - 36, stY + 6, 3, 1); ctx.fillRect(stX - 36, stY - 6, 1, 13);
     ctx.fillRect(stX + 34, stY - 6, 3, 1); ctx.fillRect(stX + 34, stY + 6, 3, 1); ctx.fillRect(stX + 36, stY - 6, 1, 13);
 
-    // 3. Расчищенные брусчатые площадки перед гимназией и парковка перед «Астроном»
+    // 3. Расчищенные брусчатые площадки перед гимназией и парковка перед «Спортом»
     drawPavedArea(ctx, 145, 178, 142, 43, "#8b98ad", true);
     drawPavedArea(ctx, 832, 182, 178, 44, "#5f6a7d", false);
     ctx.fillStyle = "#d9e6f7";
@@ -2901,7 +2901,7 @@
       ctx.fillRect(sx, 401 - botH, 1, 1);
     }
 
-    // 5. МЕЛКОЗЕРНИСТЫЙ 16-БИТНЫЙ ЗИМНИЙ АСФАЛЬТ (ул. Кирова -> ул. Йывана Кырли)
+    // 5. МЕЛКОЗЕРНИСТЫЙ 16-БИТНЫЙ ЗИМНИЙ АСФАЛЬТ (ул. Кирова -> набережную)
     ctx.fillStyle = "#292e3b";
     ctx.fillRect(0, 281, PW, 83);
     for (let y = 282; y < 363; y++) {
@@ -2997,7 +2997,7 @@
     ctx.fillStyle = baseCol;
     ctx.fillRect(x, y, w, h);
     if (!isBrick) {
-      // Зернистая парковка перед Астроном
+      // Зернистая парковка перед Спортом
       for (let py = y; py < y + h; py++) {
         for (let px = x; px < x + w; px++) {
           const v = hashMap(px * 2 + 5, py * 3 + 9);
@@ -3030,7 +3030,7 @@
     }
   }
 
-  // Высокопиксельные берёзы и ели вдоль улиц Медведево и у «Астрона»
+  // Высокопиксельные берёзы и ели вдоль улиц Петербург и у спортзала
   const MAP_TREES = [
     { x: 95, y: 210, kind: "birch" }, { x: 250, y: 185, kind: "birch" },
     { x: 585, y: 215, kind: "birch" }, { x: 605, y: 385, kind: "birch" },
@@ -3104,11 +3104,11 @@
         && !footHitsObstacle(nx, ny, 13, 8, false);
     }
     if (nx < 55 || nx > WORLD.w - 55 || ny < 224 || ny > WORLD.h - 48) return false;
-    // Не даём проходить сквозь сами корпуса школы, дома Таси и Астрона (оставляем двери свободными!)
+    // Не даём проходить сквозь сами корпуса школы, дома Таси и Спорта (оставляем двери свободными!)
     const buildingBlocks = [
-      { x: 315, y: 245, w: 215, h: 120 },   // Медведевская гимназия
-      { x: 1030, y: 245, w: 220, h: 125 },  // Дом Таси (ул. Мира, 18)
-      { x: 1745, y: 255, w: 190, h: 125 },  // Фитнес-клуб Астрон
+      { x: 315, y: 245, w: 215, h: 120 },   // Вокзал
+      { x: 1030, y: 245, w: 220, h: 125 },  // Дом Таси (Иркутск)
+      { x: 1745, y: 255, w: 190, h: 125 },  // Фитнес-клуб Спорт
       { x: 96, y: 248, w: 130, h: 98 },     // Кирпичное здание слева от школы
     ];
     for (const b of buildingBlocks) {
@@ -3258,7 +3258,7 @@
     koroleva: "КОРОЛЁВА",
     gopnik: "ГОПНИК",
     bus: "МАРШРУТКА №30",
-    cashier: "КАССИР К&Б",
+    cashier: "КАССИР Магазин",
     barista: "БАРИСТА",
     baker: "ПЕКАРЬ",
     florist: "ФЛОРИСТ",
@@ -3717,9 +3717,6 @@
 
   function storyRequirement(idx) {
     const s = state.story;
-    if (idx === 1 && !s.febLesson) {
-      return { hint: "Сначала сходи на урок в гимназию ", quest: "Зайди в гимназию на урок " };
-    }
     if (idx === 2 && s.flowers.length < 3) {
       return {
         hint: `Собери 3 цветочка по дороге  (${s.flowers.length}/3)`,
@@ -3733,10 +3730,10 @@
       if (s.july === 2) {
         return { hint: "Сядь на нашу лавочку с газявой и хрумками ", quest: "Сядь на нашу лавочку " };
       }
-      return { hint: "Зайди в «Красное&Белое» за газявой и хрумками ", quest: "Зайди в «Красное&Белое» " };
+      return { hint: "Зайди в «У озера» за газявой и хрумками ", quest: "Зайди в «У озера» " };
     }
     if (idx === 7 && !s.aug) {
-      return { hint: "Потренируйся в «Астроне» ", quest: "Потренируйся в «Астроне» " };
+      return { hint: "Потренируйся в спортзале ", quest: "Потренируйся в спортзале " };
     }
     if (idx === 8 && !s.sep) {
       return { hint: "Заглянем к тебе домой в сентябре", quest: "Заглянем к тебе домой в сентябре" };
@@ -3967,9 +3964,9 @@
     if (state.interior && state.interior.landmark === "gym") {
       window.__gymAllDone = gymDoneCount >= gymGamesCount;
       if (gymDoneCount < gymGamesCount) {
-        txt.textContent = `Тренировка в «Астроне» (${gymDoneCount}/${gymGamesCount})`;
+        txt.textContent = `Тренировка в спортзале (${gymDoneCount}/${gymGamesCount})`;
       } else {
-        txt.textContent = "Все 5 тренажёров пройдены · Выйди из «Астрона» к следующему шагу!";
+        txt.textContent = "Все 5 тренажёров пройдены · Выйди из спортзала к следующему шагу!";
       }
       return;
     }
@@ -4054,7 +4051,7 @@
       state.bus.dashaWaiting = true;
       state.bus.dashaRunX = WORLD.stopDashaX;
       state.bus.dashaRunY = 532;
-      setSpeech("Сажусь в 30-ю в Медведево! Сейчас за тобой заеду!", 3.2, "misha", "happy");
+      setSpeech("Сажусь в 30-ю в Петербурге! Сейчас за тобой заеду!", 3.2, "misha", "happy");
     } else {
       state.bus.phase = "to_medvedevo";
       state.bus.x = WORLD.stopAstronX;
@@ -4063,7 +4060,7 @@
       state.bus.hasMisha = true;
       state.bus.hasDasha = true;
       state.bus.dashaWaiting = false;
-      setSpeech("Едем на маршрутке №30 обратно в родное Медведево! ", 3.8, "dasha", "love");
+      setSpeech("Едем на маршрутке №30 обратно в родное Петербург! ", 3.8, "dasha", "love");
     }
   }
 
@@ -4112,7 +4109,7 @@
         b.dashaWaiting = false;
         b.phase = "to_astron";
         b.timer = 0;
-        setSpeech("Вдвоём в 30-ке! Мчим прямо в «Астрон» ", 3.4, "misha", "love");
+        setSpeech("Вдвоём в 30-ке! Мчим прямо в «Олимп» ", 3.4, "misha", "love");
       }
     } else if (b.phase === "to_astron") {
       b.x += 390 * dt;
@@ -4129,7 +4126,7 @@
         state.player.y = 505;
         unlockAchievement("bus_ride", "Постоянный пассажир №30 ");
         updateQuestPill();
-        setSpeech("Приехали! Фитнес-клуб «Астрон», ул. Йывана Кырли, 42А ", 4, "bus", "happy");
+        setSpeech("Приехали! Фитнес-клуб «Олимп», Москва ", 4, "bus", "happy");
       }
     } else if (b.phase === "to_medvedevo") {
       b.x -= 430 * dt;
@@ -4145,7 +4142,7 @@
         b.facingLeft = false;
         state.player.x = WORLD.stopMedvedevoX;
         state.player.y = 505;
-        setSpeech("Вернулись в Медведево! Рядом городская гимназия ", 4, "misha", "happy");
+        setSpeech("Вернулись в Петербург! Рядом вокзал ", 4, "misha", "happy");
       }
     }
   }
@@ -4422,6 +4419,8 @@
     if (state.yardQuest?.stage === "fight") {
       return { target: 1, fx: null, fy: null, speed: 6.5 };
     }
+    if (!state.interior && state.dialogueSeq && Math.hypot(state.player.x-2740,state.player.y-1040)<64)
+      return {target:1,fx:2740,fy:984,speed:6,isSpeaker:true,group:true};
     const group = state.dialogueSeq?.focus;
     if (group?.group) {
       const p=state.player, w=state.mapBaseVW || 800, h=state.mapBaseVH || 400;
@@ -4567,7 +4566,7 @@
       startCinematic({
         id: "intro_gym",
         dur: 3.0,
-        caption: "Фитнес-клуб «Астрон» — наш любимый зал",
+        caption: "Фитнес-клуб «Олимп» — наш любимый зал",
         choreo: "panorama",
         keyframes: [
           { t: 0.0, fx: 340, fy: 380, z: 1.22 },
@@ -4581,7 +4580,7 @@
       startCinematic({
         id: "intro_school",
         dur: 2.5,
-        caption: "Медведевская гимназия — урок на двоих",
+        caption: "Поездка вдвоём",
         choreo: "panorama",
         keyframes: [
           { t: 0.0, fx: 240, fy: 320, z: 1.18 },
@@ -4594,7 +4593,7 @@
       startCinematic({
         id: "intro_dasha_house",
         dur: 2.5,
-        caption: "Улица Мира, 18 — уютный зимний двор Таси",
+        caption: "Улица Иркутск — уютный зимний двор Таси",
         choreo: "panorama",
         keyframes: [
           { t: 0.0, fx: 220, fy: 330, z: 1.18 },
@@ -4662,9 +4661,9 @@
           const isAutumnStep = getActiveQuestId() === "q-autumn";
           window.__yardPeacefulAutumn = isAutumnStep;
           if (isAutumnStep) {
-            setSpeech("Твой родной дом на ул. Мира, 18! Пойдём скорее в подъезд №2 и к тебе в квартиру", 4.6, "misha", "love");
+            setSpeech("Твой родной дом на Иркутск! Пойдём скорее в подъезд №2 и к тебе в квартиру", 4.6, "misha", "love");
           } else {
-            setSpeech("Вот твой дом, ул. Мира, 18! Зайдём в подъезд №2 погреться у нашего окна", 4.5, "misha", "love");
+            setSpeech("Вот твой дом, Иркутск! Зайдём в подъезд №2 погреться у нашего окна", 4.5, "misha", "love");
           }
         } else if (spot.landmark === "podiezd") {
           if (!state.story.sep && getActiveQuestId() === "q-autumn") {
@@ -4681,7 +4680,7 @@
         } else if (spot.landmark === "flower_shop") {
           setSpeech("Целая оранжерея пионов и роз! Выбирай любой букет, Тась", 4.2, "misha", "love");
         } else {
-          setSpeech("Зашли в наш «Астрон»! Тренируемся, тянемся в студии или отдыхаем в лаунже", 4.2, "dasha", "happy");
+          setSpeech("Зашли в наш «Олимп»! Тренируемся, тянемся в студии или отдыхаем в лаунже", 4.2, "dasha", "happy");
         }
       };
 
@@ -4722,7 +4721,7 @@
       coffee_shop: ["misha", "Прошу! Сейчас согреемся вкусным рафом"],
       bakery_shop: ["dasha", "Ммм, какой аромат свежих булочек из двери!"],
       flower_shop: ["misha", "Дамы вперёд - за самым красивым букетом!"],
-      gym: ["misha", "Проходи, сегодня тренировка в нашем «Астроне»!"],
+      gym: ["misha", "Проходи, сегодня тренировка в спортзале!"],
       school: ["misha", "Осторожно, не опоздать бы на урок к Королёвой"],
       dasha_house: ["misha", "Пойдём провожу тебя во двор до подъезда №2"],
     };
@@ -4755,7 +4754,7 @@
     if (games.length > 0) {
       $("hud-city").textContent = `${room.title || "ВНУТРИ"} • ${doneHere}/${games.length}`;
     } else {
-      const shortTitle = { coffee_shop: "КОФЕ С СОБОЙ", bakery_shop: "ПЕКАРНЯ", flower_shop: "ЦВЕТЫ", kb_shop: "КРАСНОЕ & БЕЛОЕ", school: "ГИМНАЗИЯ", dasha_house: "МИРА, 18" };
+      const shortTitle = { coffee_shop: "КОФЕ С СОБОЙ", bakery_shop: "ПЕКАРНЯ", flower_shop: "ЦВЕТЫ", kb_shop: "У ОЗЕРА", dasha_house: "ИРКУТСК" };
       $("hud-city").textContent = (touchControls() && shortTitle[state.interior.landmark]) || room.title || "ВНУТРИ";
     }
   }
@@ -5014,16 +5013,16 @@
         saveStory();
         advanceChronologyHint(true);
         if (!state.story.sep) {
-          setSpeech("Все 5 тренажёров «Астрона» позади! Шаг 6 — едем к дому Таси (ул. Мира, 18, подъезд №2)!", 5.2, "misha", "love");
+          setSpeech("Все 5 тренажёров спортзала позади! Шаг 6 — едем к дому Таси (Иркутск, подъезд №2)!", 5.2, "misha", "love");
         } else {
-          setSpeech("Отличная тренировка в «Астроне»! Идём дальше по нашему 2026!", 4.2, "misha", "love");
+          setSpeech("Отличная тренировка в спортзале! Идём дальше по нашему 2026!", 4.2, "misha", "love");
         }
       } else if (state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id !== "custom")) {
         advanceChronologyHint(true);
       }
       renderTrailChaptersUI(true);
       updateTrailNextButton();
-      $("hud-city").textContent = "МЕДВЕДЕВО";
+      $("hud-city").textContent = "ПЕТЕРБУРГ";
       $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> На старт';
       $("btn-map-places").textContent = "МЕСТА";
       $("minimap-wrap").classList.remove("hidden");
@@ -6296,13 +6295,13 @@
     "306,465": {
       speaker: "Тётя Люда с 3-го этажа",
       npcPreset: "mama",
-      firstLine: "Ой, ребята, из нашей гимназии идёте? Заходите греться, у меня пироги с капустой только из духовки!",
+      firstLine: "Ой, ребята, с вокзала идёте? Заходите греться, у меня пироги с капустой только из духовки!",
       secondLine: "Из окошка третьего этажа тётя Люда снова приветливо помахала нам рукой.",
     },
     "1520,485": {
       speaker: "Дядя Вася",
       npcPreset: "ded",
-      firstLine: "Морозец в Медведево сегодня крепкий! Я с утра крыльцо расчистил, а снег всё равно сыплет.",
+      firstLine: "Морозец в Петербурге сегодня крепкий! Я с утра крыльцо расчистил, а снег всё равно сыплет.",
       secondLine: "Дядя Вася коротко кивнул нам с крыльца и пошёл заваривать иван-чай.",
     },
     "1390,925": {
@@ -6350,7 +6349,7 @@
     "3050,2375": {
       speaker: "Сосед Роман",
       npcPreset: "artem",
-      firstLine: "После тренировки в «Астроне» люблю пройтись по вечерней аллее — летом тут самый тёплый ветер.",
+      firstLine: "После тренировки в спортзале люблю пройтись по вечерней аллее — летом тут самый тёплый ветер.",
       secondLine: "Роман показал нам большой палец из-за занавески и пожелал доброго вечера.",
     },
     "1355,1655": {
@@ -6522,19 +6521,20 @@
     } else if (ik === "notice_board") {
       playSfx("click");
       const notes = [
-        "Объявление: «У дома на ул. Мира, 18 живёт самый важный рыжий кот района - гладить обязательно!»",
-        "Записка мелом: «Тася + Серёжа = лучшая пара Йошкар-Олы и Медведево 2026!»",
+        "Объявление: «У дома на Иркутск живёт самый важный рыжий кот района - гладить обязательно!»",
+        "Записка мелом: «Тася + Серёжа = лучшая пара Йошкар-Олы и Петербург 2026!»",
         "Афиша: «Свежие круассаны в пекарне на Бульваре и горячий раф в Кофе с собой - заходите греться!»",
-        "Заметка: «Маршрутка №30 ходит без опозданий от Медведевской гимназии прямо до Астрона!»",
+        "Заметка: «Следующая остановка — «Орлёнок»! Знамённая группа, не опаздывайте!»",
       ];
       const msg = notes[state.noticeIdx % notes.length];
       state.noticeIdx++;
       setSpeech(msg, 4.4, "dasha", "happy");
     } else if (ik === "bus30") {
       const stops = [
-        { x: 640, y: 600, name: "Медведевская гимназия" },
-        { x: 580, y: 1210, name: "Дом Таси (ул. Мира, 18)" },
-        { x: 3545, y: 1874, name: "Фитнес-клуб «Астрон»" },
+        { x: 640, y: 600, name: "Петербург · Вокзал" },
+        { x: 2740, y: 1040, name: "Орлёнок · Солнечный" },
+        { x: 2480, y: 2290, name: "Байкал" },
+        { x: 3420, y: 2060, name: "Москва" },
       ];
       state.busDestIdx = (state.busDestIdx + 1) % stops.length;
       const dst = stops[state.busDestIdx];
@@ -6763,7 +6763,7 @@
     const st = state.story;
     const spots = TW ? TW.spots : [];
     const byId = (id) => spots.find((sp) => sp.id === id) || null;
-    const sch = byId("b-school");
+
     const kb = byId("b-kb");
     const gym = byId("b-gym");
     const dasha = byId("b-dasha");
@@ -6777,18 +6777,6 @@
     const nextFlowerNum = Math.min(3, st.flowers.length + 1);
     const nextLampNum = Math.min(4, st.octLamps.length + 1);
     return [
-      {
-        id: "q-school",
-        stepNum: 1,
-        label: "Гимназия",
-        navLabel: "Гимназия",
-        tag: "Зима",
-        note: "Страница 1: загляни со мной в гимназию",
-        done: Boolean(st.febLesson),
-        x: sch ? sch.doorX : 640,
-        y: sch ? sch.doorY : 580,
-        spot: sch,
-      },
       {
         id: "q-flowers",
         stepNum: 2,
@@ -6815,10 +6803,10 @@
       {
         id: "q-kb",
         stepNum: 4,
-        label: st.july >= 2 ? "Лавка заката" : "9-эт. К&Б",
-        navLabel: st.july >= 2 ? "Лавка заката" : "9-эт. К&Б",
+        label: st.july >= 2 ? "Лавка заката" : "Магазин у озера",
+        navLabel: st.july >= 2 ? "Лавка заката" : "Магазин у озера",
         tag: "Лето",
-        note: st.july >= 2 ? "Страница 4: газява и хрумки с собой — на нашу лавочку!" : "Страница 4: зайдём в «К&Б» за газявой и хрумками",
+        note: st.july >= 2 ? "Страница 4: газява и хрумки с собой — на нашу лавочку!" : "Страница 4: зайдём в «У озера» за газявой и хрумками",
         done: st.july >= 3,
         x: (st.july === 2 && jBench) ? jBench.doorX : (kb ? kb.doorX : 2510),
         y: (st.july === 2 && jBench) ? jBench.doorY : (kb ? kb.doorY : 1760),
@@ -6827,10 +6815,10 @@
       {
         id: "q-gym",
         stepNum: 5,
-        label: "Зал «Астрон»",
-        navLabel: "Зал «Астрон»",
+        label: "Зал «Олимп»",
+        navLabel: "Зал «Олимп»",
         tag: "Лето",
-        note: "Страница 5: потренируемся вместе в «Астроне»",
+        note: "Страница 5: потренируемся вместе в спортзале",
         done: Boolean(st.aug || gymCount >= 5),
         x: gym ? gym.doorX : 3360,
         y: gym ? gym.doorY : 1712,
@@ -6840,9 +6828,9 @@
         id: "q-autumn",
         stepNum: 6,
         label: st.sep ? `Огни ${st.octLamps.length}/4` : "К Тасе домой",
-        navLabel: st.sep ? `Фонарь ${nextLampNum}/4` : "Дом Таси (Мира, 18)",
+        navLabel: st.sep ? `Фонарь ${nextLampNum}/4` : "Дом Таси (Иркутск)",
         tag: "Осень",
-        note: st.sep ? "Страница 6: зажжём все 4 осенних фонаря" : "Страница 6: заглянем к Тасе в квартиру (ул. Мира, 18, подъезд №2)",
+        note: st.sep ? "Страница 6: зажжём все 4 осенних фонаря" : "Страница 6: заглянем к Тасе в квартиру (Иркутск, подъезд №2)",
         done: Boolean(st.sep && st.octLamps.length >= 4),
         x: (!st.sep && dasha) ? dasha.doorX : octL.x,
         y: (!st.sep && dasha) ? dasha.doorY : octL.y,
@@ -6854,7 +6842,7 @@
         label: "Двор Таси",
         navLabel: "Двор Таси",
         tag: "Зима",
-        note: "Страница 7: провожу тебя до подъезда №2 на ул. Мира, 18",
+        note: "Страница 7: провожу тебя до подъезда №2 на Иркутск",
         done: Boolean(st.nov),
         x: dasha ? dasha.doorX : 580,
         y: dasha ? dasha.doorY : 1188,
@@ -7059,10 +7047,16 @@
         btn.innerHTML = `<span>${q.stepNum}. ${q.label}</span><span class="trail-q-tag">${q.done ? "Есть" : q.tag}</span>`;
         btn.addEventListener("click", () => {
           playSfx("click");
-          pinWaypoint(q.x, q.y, q.navLabel || q.label, q.id);
           setDiaryMobileOpen(false);
-          setSpeech(`Отметил «${q.navLabel || q.label}» (${q.tag}) на карте — пойдём туда!`, 2.8, "misha", "happy");
+          travelToPage(q.stepNum-1);
         });
+        const tile=document.createElement("canvas");
+        tile.width=tile.height=32;
+        tile.getContext("2d").drawImage(Journey.tile(q.stepNum-1),0,0);
+        tile.style.cssText="width:28px;height:28px;flex:none;image-rendering:pixelated";
+        btn.prepend(tile);
+        btn.lastElementChild.textContent="Ехать";
+        btn.title="Поехать · "+Journey.names[q.stepNum-1];
         qList.appendChild(btn);
       });
     }
@@ -7085,8 +7079,7 @@
           const chest = window.TrailWorld.getChestSpot(i);
           const mName = (DATA.months[i] && DATA.months[i].name) || MONTHS_SHORT[i];
           if (chest) {
-            pinWaypoint(chest.doorX, chest.doorY, `Сундук ${mName}`, `chest-${i}`);
-            setSpeech(`Отметил сундук «${mName}» на карте — заглянем туда?`, 3, "misha", "happy");
+            travelToPage(i);
           }
         });
         list.appendChild(btn);
@@ -7504,8 +7497,35 @@
       updateQuestPill();
     }
   }
+  function travelToPage(i) {
+    const spot=window.TrailWorld?.getChestSpot(i);
+    if (!spot || state.interior || state.actionCutscene || state.dialogueSeq || state.overlayActive) return;
+    if(state.trailCar.driving){
+      setSpeech("Сначала выйдем из машины.",2,"dasha");
+      return;
+    }
+    clearInputs();
+    state.worldPose=null;
+    state.player.target=null;
+    state.player.path=[];
+    state.trail.targetX=state.trail.targetY=state.trail.pendingSpot=null;
+    state.trail.x=spot.doorX;
+    state.trail.y=spot.doorY+26;
+    syncPlayerToTrail();
+    pinWaypoint(spot.doorX,spot.doorY,Journey.names[i],spot.id);
+    saveTrailState();
+    renderTrailChaptersUI(true);
+    updateQuestPill();
+    playSfx("step_wood");
+  }
+
   function openTrailSpot(spot) {
     if (!spot || state.trail.bannerActive || state.overlayActive || state.actionCutscene || (state.dialogue.active && spot.kind !== "trail_car") || state.dialogueSeq || isInteractOnCooldown()) return;
+    if (spot.landmark === "star") {
+      setSpeech("Ноябрь 2024-го. Здесь, в «Звёздном», мы познакомились. А в «Солнечный» уже приехали вместе.",6,"misha","love");
+      return;
+    }
+    if (spot.landmark === "station") return openPlacesModal();
     if (spot.kind === "trail_car") {
       toggleTrailCar();
       return;
@@ -7786,7 +7806,7 @@
           ac.openedSfx = true;
           Sfx.transport("room_door_open");
           const lines = [{who:ac.lineWho,text:ac.lineText,expr:"love",timer:3.4}];
-          if (ac.summerIntro) lines.unshift({who:"dasha",text:"Жарко… заглянем в 9-этажное К&Б за газявой?",expr:"happy",timer:3});
+          if (ac.summerIntro) lines.unshift({who:"dasha",text:"Жарко… заглянем в 9-этажное Магазин за газявой?",expr:"happy",timer:3});
           playDialogueSeq(lines, null, {
             readingHold: true, focus: { x: ac.doorX, y: ac.doorY - 12, z: 1, zTouch: 1 },
           });
@@ -9244,7 +9264,7 @@
     syncCharModeButtons();
   }
 
-  // ТОЛЬКО НАШИ РЕАЛЬНЫЕ МЕСТА НА КАРТЕ (Медведевская гимназия, Маршрутка №30, Остановка Таси, Астрон)!
+  // ТОЛЬКО НАШИ РЕАЛЬНЫЕ МЕСТА НА КАРТЕ (Вокзал, Маршрутка №30, Остановка Таси, Спорт)!
   function getInteractiveSpots() {
     const gymMonth = DATA.months[7] || DATA.months[0];
     const gymMems = gymMonth.memories || [];
@@ -9254,9 +9274,9 @@
       {
         kind: "building",
         monthIdx: 0,
-        label: "НАША ШКОЛА ",
-        place: "Медведевская гимназия (ул. Лермонтова, 13)",
-        landmark: "school",
+        label: "Вокзал",
+        place: "Петербург",
+        landmark: "station",
         x: 420,
         y: 365,
         doorX: 400,
@@ -9268,7 +9288,7 @@
       {
         kind: "bus_to_astron",
         label: "МАРШРУТКА №30 ",
-        place: "Остановка «Медведево» → к тебе → в «Астрон»",
+        place: "Остановка «Петербург» → к тебе → в «Олимп»",
         x: WORLD.stopMedvedevoX,
         y: 540,
         doorX: WORLD.stopMedvedevoX,
@@ -9289,7 +9309,7 @@
         kind: "building",
         monthIdx: 11,
         label: "ДОМ ТАСИ ",
-        place: "ул. Мира, 18 • проводить до подъезда",
+        place: "Иркутск • проводить до подъезда",
         landmark: "dasha_house",
         x: 1140,
         y: 365,
@@ -9303,7 +9323,7 @@
         kind: "building",
         monthIdx: 7,
         label: "НАШ ЗАЛ ",
-        place: "Фитнес-клуб «Астрон» (ул. Йывана Кырли, 42А)",
+        place: "Фитнес-клуб «Олимп» (Москва)",
         landmark: "gym",
         x: 1840,
         y: 380,
@@ -9316,12 +9336,12 @@
       {
         kind: "bus_to_medvedevo",
         label: "МАРШРУТКА №30 ",
-        place: "Остановка «Астрон» → обратно в Медведево",
+        place: "Остановка «Олимп» → обратно в Петербурге",
         x: WORLD.stopAstronX,
         y: 540,
         doorX: WORLD.stopAstronX,
         doorY: 534,
-        actionText: "В МЕДВЕДЕВО",
+        actionText: "В ПЕТЕРБУРГ",
       },
     ];
   }
@@ -10299,7 +10319,7 @@
     } else if (state.nearSpot.kind === "bus_to_medvedevo") {
       startMarshrutkaRide("to_medvedevo");
     } else if (state.nearSpot.kind === "dasha_stop") {
-      setSpeech("Здесь я сажусь к тебе в 30-ю маршрутку по пути в «Астрон» ", 4.2, "dasha", "love");
+      setSpeech("Здесь я сажусь к тебе в 30-ю маршрутку по пути в «Олимп» ", 4.2, "dasha", "love");
     } else if (window.PixelInteriors && window.PixelInteriors.has(state.nearSpot.landmark)) {
       enterInterior(state.nearSpot);
     } else {
@@ -10338,7 +10358,7 @@
     const pctx = ctx;
 
     if (!state.interior) {
-      $("hud-city").textContent = state.player.x > 1420 ? "ЙОШКАР-ОЛА • АСТРОН" : "п.г.т. МЕДВЕДЕВО";
+      $("hud-city").textContent = state.player.x > 1420 ? "ЙОШКАР-ОЛА • СПОРТ" : "п.г.т. ПЕТЕРБУРГ";
     }
 
     // ========== ПРОХОД 1: 100% НАТИВНЫЙ 16-БИТНЫЙ ПИКСЕЛЬНЫЙ БУФЕР (0.5x -> 2x) ==========
@@ -10412,9 +10432,9 @@
 
     // Три реальные остановки маршрута №30
     const busStops = [
-      { x: WORLD.stopMedvedevoX, yPos: 525, label: "№30 • Медведево" },
+      { x: WORLD.stopMedvedevoX, yPos: 525, label: "№30 • Петербург" },
       { x: WORLD.stopDashaX, yPos: 525, label: "Остановка Таси " },
-      { x: WORLD.stopAstronX, yPos: 525, label: "№30 • Астрон" },
+      { x: WORLD.stopAstronX, yPos: 525, label: "№30 • Спорт" },
     ];
     busStops.forEach((bs) => renderList.push({ y: bs.yPos, kind: "bus_stop", x: bs.x, yPos: bs.yPos }));
 
@@ -10554,9 +10574,9 @@
     ctx.font = '14px "MinecraftPixel", monospace';
     ctx.fillStyle = "rgba(225, 238, 255, 0.45)";
     ctx.textAlign = "left";
-    ctx.fillText("п.г.т. МЕДВЕДЕВО * ул. Кирова", 90, 622);
+    ctx.fillText("п.г.т. ПЕТЕРБУРГ * ул. Кирова", 90, 622);
     ctx.fillText("МАРШРУТКА №30 -> ЙОШКАР-ОЛА", 940, 622);
-    ctx.fillText("ул. Йывана Кырли, 42А * АСТРОН", 1640, 622);
+    ctx.fillText("Москва * СПОРТ", 1640, 622);
 
     // Таблички зданий и остановок
     spots.forEach((sp) => {
@@ -11538,7 +11558,7 @@
   }
 
   /* ==========================================================================
-     СЦЕНАРИЙ У ДОМА ТАСИ (ул. Мира, 18): ПРОВОЖАЕМ И ЗАЩИЩАЕМ ОТ ГОПНИКОВ!
+     СЦЕНАРИЙ У ДОМА ТАСИ (Иркутск): ПРОВОЖАЕМ И ЗАЩИЩАЕМ ОТ ГОПНИКОВ!
      ========================================================================== */
   function makeYardWave(waveNum) {
     if (waveNum === 1) {
@@ -11556,7 +11576,7 @@
   }
 
   /* ==========================================================================
-     ТРЕНИРОВКА ПРЯМО В ЗАЛЕ «АСТРОН» (БЕЗ ОТДЕЛЬНЫХ ОКОН, В МАСШТАБЕ МИРА!)
+     ТРЕНИРОВКА ПРЯМО В ЗАЛЕ «СПОРТ» (БЕЗ ОТДЕЛЬНЫХ ОКОН, В МАСШТАБЕ МИРА!)
      ========================================================================== */
   const GYM_DONE_BUBBLES = {
     true_machine: "Огонь подход на жиме ногами! Тась, ты просто машина!",
@@ -11601,8 +11621,8 @@
     updateInteriorHud();
     updateQuestPill();
     if (state.interior && state.interior.room && state.interior.room.id === "gym" && allGymDone) {
-      unlockAchievement("gym_master", "Легенды «Астрона»", { silent: true });
-      setSpeech("Все 5 тренажёров пройдены! Выходим из «Астрона» к следующему шагу — стрелка над выходом!", 5.2, "misha", "love");
+      unlockAchievement("gym_master", "Легенды спортзала", { silent: true });
+      setSpeech("Все 5 тренажёров пройдены! Выходим из спортзала к следующему шагу — стрелка над выходом!", 5.2, "misha", "love");
     } else {
       setSpeech(GYM_DONE_BUBBLES[doneId] || "Отличный подход!", 4, "misha", "happy");
     }
@@ -12159,7 +12179,7 @@
     const pct = Math.max(0, Math.ceil((totalHp / maxHp) * 100));
 
     if (yq.stage === "intro") {
-      $("ss-title").textContent = "Двор на ул. Мира, 18";
+      $("ss-title").textContent = "Двор на Иркутск";
       $("ss-hearts").innerHTML = pxHeartsHtml(6, 6);
       $("ss-bar-fill").style.width = "100%";
       $("ss-bar-mid").classList.add("hidden");
@@ -13058,7 +13078,7 @@
     mctx.fillStyle = "#ffe066";
     mctx.fillRect(0, ((WORLD.roadTop + WORLD.roadBottom) / 2) * sy, mw, 1);
 
-    // Наши реальные места (Гимназия, Остановки №30, Астрон)
+    // Наши реальные места (Вокзал, Остановки №30, Спорт)
     getInteractiveSpots().forEach((sp) => {
       mctx.fillStyle = sp.kind === "building" ? "#ff6829" : "#66b2ff";
       mctx.fillRect(Math.round(sp.x * sx - 3), Math.round(sp.y * sy - 3), 6, 6);
@@ -13385,56 +13405,10 @@
     const grid = $("places-grid");
     grid.innerHTML = "";
 
-    const realPlaces = [
-      {
-        tag: " МЕДВЕДЕВО",
-        name: "Медведевская гимназия",
-        sub: "ул. Лермонтова, 13 • зайти внутрь",
-        onClick: () => {
-          state.player.x = 400;
-          state.player.y = 446;
-          state.player.target = { x: 400, y: 424 };
-        },
-      },
-      {
-        tag: " МАРШРУТ №30",
-        name: "Найти остановку №30",
-        sub: "Маршрутка на посадочной площадке рядом с «Астроном»",
-        onClick: () => {
-          const bus = window.TrailWorld && window.TrailWorld.spots.find((s) => s.interactKind === "bus30");
-          if (bus) pinWaypoint(bus.doorX, bus.doorY, bus.label, bus.id);
-        },
-      },
-      {
-        tag: " ДОМ ТАСИ ",
-        name: "ул. Мира, 18 (Двор)",
-        sub: "Проводить тебя до подъезда (отбиваемся от гопников!)",
-        onClick: () => {
-          state.player.x = 1140;
-          state.player.y = 452;
-          state.player.target = { x: 1140, y: 428 };
-          state.player.path = [{ x: 1140, y: 428 }];
-        },
-      },
-      {
-        tag: " ЙОШКАР-ОЛА",
-        name: "Фитнес-клуб «Астрон»",
-        sub: "ул. Йывана Кырли, 42А • 5 тренажёров",
-        onClick: () => {
-          state.player.x = 1840;
-          state.player.y = 456;
-          state.player.target = { x: 1840, y: 432 };
-        },
-      },
-      {
-        tag: " АЛЬБОМ 2026",
-        name: "Календарь (12 месяцев)",
-        sub: "Все фотки, голосовые и даты 2026",
-        onClick: () => {
-          showScreen("calendar");
-        },
-      },
-    ];
+    const realPlaces = Journey.names.map((name,i)=>({
+      tag: MONTHS_SHORT[i], name, sub: DATA.months[i].subtitle,
+      onClick:()=>travelToPage(i)
+    }));
 
     realPlaces.forEach((pl) => {
       const btn = document.createElement("button");
@@ -16834,9 +16808,9 @@
           completeDialogueReveal(state.dialogue);
           ringSpec = { kind: "dom", selector: "#rpg-dialogue" };
           message = ctxInfo.interior === "school"
-            ? "Реплика показана в классе гимназии без перезагрузки."
+            ? "Реплика показана в сцене без перезагрузки."
             : ctxInfo.interior === "kb_shop"
-              ? "Реплика показана в магазине К&Б без перезагрузки."
+              ? "Реплика показана в магазине Магазин без перезагрузки."
               : "Реплика обновляется прямо в живой сцене.";
         } else if (kind === "memory") {
           const monthIdx = mi >= 0 ? mi : 0;

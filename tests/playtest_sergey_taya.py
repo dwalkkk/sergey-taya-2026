@@ -32,6 +32,28 @@ def run(browser, url):
     page.wait_for_function("__mdState().dialogueOpen()")
     page.wait_for_function("""document.querySelector("#rpg-dialogue").innerText.includes("Таюш")""")
 
+    # Import an older position without losing the chapters the couple opened.
+    page.evaluate("""() => {
+      localStorage.setItem('st157_story_v1', JSON.stringify({prologue:true,diaryFound:true}));
+      localStorage.setItem('st157_trail_v1', JSON.stringify({x:1160,y:640,opened:[0,1]}));
+    }""")
+    page.reload()
+    page.tap("#btn-start")
+    page.wait_for_function("__mdState().openedChapters.length===2 && __mdState().px===2740")
+    assert page.evaluate("""() => {
+      const t=TrailWorld;
+      if (t.spots.some(p=>p.landmark==='school'||t.isWaterAt(p.doorX,p.doorY))) return false;
+      if (!t.spots.some(p=>p.landmark==='star')) return false;
+      const eye=Journey.hero(document.getElementById('st-sergey')).getContext('2d').getImageData(14,12,1,1).data;
+      return eye[2]>eye[0] && Journey.tile(3).width===32;
+    }""")
+    for i in range(12):
+        page.locator(".trail-q-btn").nth(i).evaluate("button=>button.click()")
+        assert page.evaluate("""i=>{
+          const p=TrailWorld.getChestSpot(i), s=__mdState();
+          return Math.hypot(s.px-p.doorX,s.py-p.doorY)<40;
+        }""", i)
+
     # Test all chapter layouts independently of quest progression.
     page.evaluate("""() => {
       localStorage.setItem('st157_story_v1', JSON.stringify({prologue:true,diaryFound:true}));

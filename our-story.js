@@ -37,7 +37,7 @@
     p(bx,52,126,31,'#25192d');p(bx+2,54,122,22,'#ac7778');
     p(bx+3,56,120,18,hi);p(face-17,45,34,14,'#dc9e93');p(face-15,43,30,14,'#fff0d6');
     const sprite=document.getElementById(girl?'st-taya':'st-sergey');
-    if(sprite.naturalWidth) c.drawImage(sprite,5,32*(girl?1:2),22,17,face-11,37,22,17);
+    if(sprite.naturalWidth) c.drawImage(Journey.hero(sprite),5,32*(girl?1:2),22,17,face-11,37,22,17);
     const quilt=girl?bx+32:bx+2;
     p(face-7,50,14,7,girl?'#382f4d':'#242036');p(face-4,51,8,2,'#db9578');p(quilt,55,92,25,mid);p(quilt+3,53,86,3,light);p(quilt,78,92,3,rim);
     for(let i=0;i<7;i++){p(quilt+6+i*12,56,2,21,light);p(quilt+8+i*12,56,1,21,wall)}

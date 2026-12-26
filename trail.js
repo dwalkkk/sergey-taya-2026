@@ -1,8 +1,8 @@
 /* ==========================================================================
-   trail.js — Открытый 2D-мир Йошкар-Олы и Медведево 2026 (Stardew Valley)
+   trail.js — Открытый 2D-мир Йошкар-Олы и Петербург 2026 (Stardew Valley)
    4 бесшовных сезонных района (Зима NW, Весна NE, Лето SE, Осень SW),
-   связанная сетка улиц + изогнутый Бульвар 75-летия Победы, высокая
-   9-этажка «Красное&Белое» под углом 3/4, разнообразная архитектура 1–9 этажей
+   связанная сетка улиц + изогнутый Набережная, высокая
+   9-этажка «У озера» под углом 3/4, разнообразная архитектура 1–9 этажей
    и честные твёрдые AABB-коллайдеры для всех зданий и пропов.
    ========================================================================== */
 (function () {
@@ -23,9 +23,9 @@
   const BLVD_X0 = 2160;
   const BLVD_X1 = 3560;
 
-  const START_POS = { x: 1160, y: 640 };
-  const CAR_START = { x: 1295, y: 622 };
-  const DIARY_POS = { x: 1160, y: 696 };
+  const START_POS = { x: 2740, y: 1040 };
+  const CAR_START = { x: 2970, y: 1040 };
+  const DIARY_POS = { x: 2740, y: 1096 };
   // Open passing/parking clearings. Relocated interactions must leave room
   // for both passengers to exit and use the car again.
   const DRIVE_CLEARINGS=[
@@ -117,14 +117,8 @@
   }
 
   function districtAt(wx, wy) {
-    if (Math.hypot(wx - HALF_X, wy - HALF_Y) < 210) {
-      return { id: "center", name: "Центральная площадь 2026", season: seasonAt(wx, wy) };
-    }
-    const s = seasonAt(wx, wy);
-    if (s === "winter") return { id: "winter", name: "Зимнее Медведево", season: "winter" };
-    if (s === "spring") return { id: "spring", name: "Весенний луг и ручей", season: "spring" };
-    if (s === "summer") return { id: "summer", name: "Бульвар «Ясная поляна»", season: "summer" };
-    return { id: "autumn", name: "Осенний квартал", season: "autumn" };
+    const season = seasonAt(wx, wy);
+    return {id:season, season, name:Journey.names[monthAt(wx,wy)]};
   }
 
   /* -------------------- Органичная сеть изогнутых дорог, тропинок, ручья и мостиков -------------------- */
@@ -199,6 +193,7 @@
   }
 
   function waterDepthAt(wx, wy) {
+    if (Journey.shore(wx,wy)<0) return 1;
     // 0 = суша, (0..1] = глубина ручья/заводи
     if (bridgeAt(wx, wy)) return 0;
     if (wy >= 70 && wy <= 1072) {
@@ -253,7 +248,7 @@
     { hw: 20, pts: [[577, 544], [577, 588], [584, northRoadY(584)]] },
     { hw: 22, pts: [[480, northRoadY(480)], [406, 594], [334, 542], [306, 498]] },
     { hw: 18, pts: [[760, 842], [824, 844], [892, 840], [westRoadX(840), 840]] },
-    // Подъезд к дому Таси (ул. Мира, 18) и кофейням
+    // Подъезд к дому Таси (Иркутск) и кофейням
     { hw: 24, pts: [[580, 1176], [576, 1222], [592, midRoadY(592)]] },
     { hw: 18, pts: [[1098, 1178], [1106, 1224], [1124, midRoadY(1124)]] },
     { hw: 18, pts: [[1053, 1618], [1006, 1614], [westRoadX(1605), 1605]] },
@@ -267,7 +262,7 @@
     // Летний парковый променад вокруг июньского пруда, пергол и сухого фонтана (строго севернее крыши таунхауса!)
     { hw: 20, pts: [[2250, blvdY(2250)], [2224, 2095], [2254, 2175], [2340, 2225], [2445, 2245]] },
     { hw: 19, pts: [[2445, 2245], [2540, 2175], [2670, 2125], [2830, 2075], [3010, 2088], [3180, 2100], [3325, 2035], [3365, blvdY(3365)]] },
-    // Изогнутые входные аллеи к К&Б и Астрону (ровно к стеклянным дверям входа!)
+    // Изогнутые входные аллеи к Магазин и Спорту (ровно к стеклянным дверям входа!)
     { hw: 28, pts: [[2510, 1742], [2512, 1810], [2516, blvdY(2516)]] },
     { hw: 28, pts: [[3501, 1700], [3498, 1776], [3488, blvdY(3488)]] },
     // Короткая дорожка к пекарне
@@ -277,6 +272,9 @@
   // Возвращает тип дорожного покрытия в мировых координатах:
   // "bridge" | "plaza" | "blvd" | "blvd_curb" | "avenue" | "side" | null
   function roadTypeAt(wx, wy, skipCurbs = false) {
+    if(Journey.shore(wx,wy)<0) return null;
+    if(wx>2480 && wx<3000 && wy>780 && wy<1230)
+      return Math.abs(wx-2740)<39 || Math.abs(wy-1040)<33 ? "side" : null;
     // 0. Деревянные мостики через весенний ручей (проезжие для Audi RS и пешеходов!)
     if (bridgeAt(wx, wy)) return "bridge";
 
@@ -290,7 +288,7 @@
     if (dFount <= 78) return "plaza";
     if (dFount <= 88 && !skipCurbs) return "blvd_curb";
 
-    // 2. Изогнутый Бульвар 75-летия Победы (лето SE) с плавным переходом с Южного проспекта и скруглённой террасой у Астрона
+    // 2. Изогнутый Набережная (лето SE) с плавным переходом с Южного проспекта и скруглённой террасой у Спорта
     let blvdDist = Infinity;
     if (wx >= BLVD_X0 - 44 && wx <= BLVD_X1 + 66) {
       const cx = clamp(wx, BLVD_X0 - 40, BLVD_X1);
@@ -609,7 +607,7 @@
       });
     }
 
-    // 2. Органичная уличная сеть, Центральная площадь, Бульвар 75-летия Победы, парковые тропинки и мостики
+    // 2. Органичная уличная сеть, Центральная площадь, Набережная, парковые тропинки и мостики
     const curbTones = ["#bd7055", "#c97b5f", "#b0654b", "#c27559"];
     for (let ay = 0; ay < ah; ay += 2) {
       const wy = y0 + ay * 2 + 2;
@@ -767,6 +765,7 @@
 
 
     bakeWinterDusk(ctx, x0, y0, aw, ah);
+    Journey.paint(ctx,x0,y0,aw,ah);
     return c;
   }
 
@@ -1323,11 +1322,11 @@
     { x: 1320, y: 520 },  // 0 Январь (Зима NW)
     { x: 1100, y: 980 },  // 1 Февраль (Зима NW)
     { x: 2420, y: 500 },  // 2 Март (Весна NE)
-    { x: 2740, y: 940 },  // 3 Апрель (Весна NE)
+    { x: 2860, y: 990 },  // 3 Апрель (Весна NE)
     { x: 3340, y: 880 },  // 4 Май (Весна NE)
     { x: 2480, y: 2240 }, // 5 Июнь (Лето SE — на лугу)
     { x: 2980, y: 1995 }, // 6 Июль (Лето SE — на бульваре)
-    { x: 3420, y: 2010 }, // 7 Август (Лето SE — у Астрона)
+    { x: 3420, y: 2010 }, // 7 Август (Лето SE — у Спорта)
     { x: 430, y: 1850 },  // 8 Сентябрь (Осень SW)
     { x: 1260, y: 1840 }, // 9 Октябрь (Осень SW)
     { x: 1640, y: 1610 }, // 10 Ноябрь (Осень SW)
@@ -1357,7 +1356,7 @@
   // extruded right wall. Shadows are ground lighting, not solid structures.
   // The foot collider stays shallow so actors can still pass BEHIND a house.
   const STRUCTURE_ART = {
-    school:[-54,-71,62,1], dasha_house:[-60,-89,71,1], gym:[-58,-69,76,1], kb_shop:[-45,-217,59,1],
+    star:[-49,-86,50,1], station:[-54,-71,62,1], dasha_house:[-60,-89,71,1], gym:[-58,-69,76,1], kb_shop:[-45,-217,59,1],
     house:[-24,-47,33,1], townhouse2:[-27,-67,37,1], midrise5:[-35,-99,49,1], kiosk:[-23,-38,33,1],
     gazebo:[-23,-42,24,1], yasnaya_tower:[-33,-132,47,3], bus_stop:[-26,-35,31,1], pergola:[-26,-30,26,1],
   };
@@ -1597,7 +1596,7 @@
         id: `chest-${i}`,
         kind: "chest",
         monthIdx: i,
-        label: m.name ? (m.name.charAt(0).toUpperCase() + m.name.slice(1).toLowerCase()) : `Месяц ${i + 1}`,
+        label: Journey.names[i],
         place: (m.subtitle || m.place || "").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "").trim(),
         x: cc.x,
         y: cc.y,
@@ -1610,18 +1609,20 @@
       reservedZones.push({ x: cc.x, y: cc.y, r: 72 });
     }
 
-    // 2. Главные знаковые здания-интерьеры (Школа, Дом Таси, 9-этажка К&Б под углом 3/4, Астрон)
+    // 2. Главные знаковые здания-интерьеры (Вокзал, Дом Таси, 9-этажка Магазин под углом 3/4, Спорт)
     const buildings = [
+      {id:"b-star",landmark:"star",monthIdx:3,label:"Орлёнок · Звёздный",
+       place:"Ноябрь 2024",actionText:"Вспомнить",x:2260,y:925,doorX:2260,doorY:968},
       {
-        id: "b-school",
-        landmark: "school",
+        id: "b-station",
+        landmark: "station",
         monthIdx: 1,
-        label: "Наша школа",
-        place: "Медведевская гимназия",
+        label: "Московский вокзал",
+        place: "Санкт-Петербург",
         actionText: "Войти",
         x: 640,
         y: 525,
-        doorX: 577,
+        doorX: 640,
         doorY: 568,
       },
       {
@@ -1629,7 +1630,7 @@
         landmark: "dasha_house",
         monthIdx: 10,
         label: "Дом Таси",
-        place: "ул. Мира, 18, подъезд 2",
+        place: "Иркутск, подъезд 2",
         actionText: "Во двор",
         x: 580,
         y: 1130,
@@ -1641,8 +1642,8 @@
         id: "b-kb",
         landmark: "kb_shop",
         monthIdx: 6,
-        label: "Красное и Белое",
-        place: "9-этажка, Бульвар 75-летия Победы",
+        label: "Магазин у озера",
+        place: "Байкал",
         actionText: "Зайти",
         x: 2520,
         y: 1705,
@@ -1654,7 +1655,7 @@
         landmark: "gym",
         monthIdx: 7,
         label: "Наш зал",
-        place: "Фитнес-клуб «Астрон»",
+        place: "Фитнес-клуб «Олимп»",
         actionText: "Войти",
         x: 3390,
         y: 1685,
@@ -1682,7 +1683,7 @@
       reservedZones.push({ x: b.x, y: b.y - 40, r: 195 });
     });
 
-    // Автобусная остановка и Маршрутка №30 на обочине в стороне от входной аллеи «Астрона»
+    // Автобусная остановка и Маршрутка №30 на обочине в стороне от входной аллеи спортзала
     decorItems.push({ kind: "bus_stop", x: 3692, y: 1744, s: 2.3 });
     decorItems.push({ kind: "bus30", x: 3640, y: 1844, s: 3 });
     reservedZones.push({ x: 3501, y: 1755, r: 80 });
@@ -1717,7 +1718,7 @@
     });
     reservedZones.push({ x: bonyaX, y: bonyaY, r: 85 });
 
-    // 3d. Июль (лето SE): Бульвар 75-летия Победы и ЖК «Ясная поляна» (полностью южнее центральной дороги, 0 перекрытий!)
+    // 3d. Июль (лето SE): Набережная и ЖК «Набережная» (полностью южнее центральной дороги, 0 перекрытий!)
     [
       { x: 2185, y: 1550, variant: 0 },
       { x: 2815, y: 1570, variant: 1 },
@@ -1765,7 +1766,7 @@
     reservedZones.push({ x: jBenchX, y: jBenchY, r: 124 });
     reservedZones.push({ x: jBenchX, y: jBenchY + 58, r: 78 });
 
-    // Бульварные лавочки и Г-образные фонари (аккуратно вне дороги и вдали от К&Б!)
+    // Бульварные лавочки и Г-образные фонари (аккуратно вне дороги и вдали от Магазин!)
     [2280, 2960, 3140, 3310].forEach((bx, bi) => {
       const side = bi % 2 === 0 ? -92 : 92;
       const by = blvdY(bx) + side;
@@ -1816,7 +1817,7 @@
 
     // 5. РАЗНООБРАЗНАЯ ГОРОДСКАЯ ЗАСТРОЙКА (реалистичный масштаб s=3: 1-й этаж выше персонажей, крупные пекарня, дома и 5-этажки!)
     const townBuildings = [
-      // Зимнее Медведево (NW)
+      // Зимнее Петербург (NW)
       { kind: "midrise5", x: 306, y: 465, s: 3, style: "panel", winter: true },
       { kind: "townhouse2", x: 1520, y: 485, s: 3, style: "sage", winter: true },
       { kind: "house", x: 1390, y: 925, s: 3, roof: "blue", winter: true },
@@ -1830,7 +1831,7 @@
       { kind: "kiosk", x: 2140, y: 525, s: 3, kioskKind: "flowers" },
       { kind: "townhouse2", x: 2600, y: 470, s: 3, style: "ochre", winter: false },
       { kind: "midrise5", x: 3480, y: 480, s: 3, style: "brick", winter: false },
-      { kind: "house", x: 2320, y: 975, s: 3, roof: "orange", winter: false },
+
       { kind: "gazebo", x: 3225, y: 990, s: 2.6, winter: false },
       { kind: "townhouse2", x: 3540, y: 1085, s: 3, style: "sage", winter: false },
       { kind: "notice_board", x: 2050, y: 745, s: 2.2, winter: false },
@@ -1908,6 +1909,8 @@
 
     // 7. Таблички-полароиды с воспоминаниями (до 2 на месяц рядом со своим сундуком!)
     const structures=[
+      {l:2650,r:2830,t:834,b:1000},
+      ...CHEST_COORDS.map(({x,y})=>({l:x-64,r:x+64,t:y-160,b:y-30})),
       ...spots.filter(sp=>sp.kind==="building"&&!sp.isPavilion),
       ...decorItems.filter(it=>STRUCTURE_ART[structureKey(it)]),
     ].map(it=>artBounds(it));
@@ -2059,6 +2062,11 @@
     for(const it of decorItems)if(it.kind==="log")it.s=3;
     clearStructureClips(structures,walkways);
     clearMapAccents(structures,walkways);
+    for(let i=decorItems.length-1;i>=0;i--){
+      const {x,y}=decorItems[i];
+      if(Journey.shore(x,y)<10 || (Math.abs(x-2740)<215 && Math.abs(y-1000)<148))
+        decorItems.splice(i,1);
+    }
     const addObs = (x0, y0, x1, y1, kind) => {
       if (x1 - x0 < 6 || y1 - y0 < 5) return;
       obstacles.push({
@@ -2070,13 +2078,15 @@
       });
     };
 
+    for (const x of [2685,2795]) addObs(x-15,978,x+15,992,"gate_pillar");
     spots.forEach((sp) => {
       if (sp.kind === "building") {
         // Включаем и фасад, и всю ширину правой объёмной 3D-стены!
         let wLeft = 132;
         let wRight = 168;
         let hBase = 84;
-        if (sp.landmark === "school") { wLeft = 156; wRight = 183; hBase = 78; }
+        if (sp.landmark === "star") { wLeft=120; wRight=120; hBase=55; }
+        else if (sp.landmark === "station") { wLeft = 156; wRight = 183; hBase = 78; }
         else if (sp.landmark === "dasha_house") { wLeft = 174; wRight = 210; hBase = 84; }
         else if (sp.landmark === "gym") { wLeft = 162; wRight = 225; hBase = 82; }
         else if (sp.landmark === "kb_shop") { wLeft = 132; wRight = 174; hBase = 84; }
@@ -2390,7 +2400,7 @@
           kind: "world_interact",
           interactKind: "bus30",
           label: "Маршрутка №30",
-          place: "Доехать до Медведево или к тебе домой",
+          place: "Доехать до Петербург или к тебе домой",
           x: it.x,
           y: it.y,
           doorX: g.boardX,
@@ -2981,6 +2991,10 @@
   }
 
   function drawDecorItem(pctx, it, t, story, busBoard, calm = false) {
+    if(["midrise5","townhouse2","house","yasnaya_tower"].includes(it.kind)){
+      const region=monthAt(it.x,it.y);
+      return Journey.draw(pctx,[0,1,2,6,9,1,6,10,9,9,7,1][region],it.x,it.y,it.kind==="house"?5:7);
+    }
     const S = window.PixelSprites;
     if (!S) return;
     switch (it.kind) {
@@ -3090,12 +3104,26 @@
     pctx.restore();
 
     const padX = 280;
-    const padY = 440; // запас по высоте для высокой 9-этажки К&Б!
+    const padY = 440; // запас по высоте для высокой 9-этажки Магазин!
     const minX = snapCamX - padX;
     const maxX = snapCamX + vw + padX;
     const minY = snapCamY - 160;
     const maxY = snapCamY + vh + padY;
     const renderList = [];
+    const scenery = (id,x,y,s) => {
+      if(x>=minX && x<=maxX && y>=minY && y<=maxY)
+        renderList.push({x,y,draw:c=>Journey.draw(c,id,x,y,s)});
+    };
+    scenery("boat",2616,901,3);
+    scenery("boat",2588,2100,3);
+    scenery(5,2440,2140,4);
+    scenery("boat",1170,390,3);
+    scenery(3,2740,992,5);
+    for(const x of [2560,2636,2900,2956]) scenery("pine",x,994-(x%3)*8,3);
+    for(let i=0;i<CHEST_COORDS.length;i++){
+      const {x,y}=CHEST_COORDS[i];
+      if(i!==3 && i!==5) scenery(i,x,y-68,3);
+    }
     const story = o.story || null;
     const couple = Array.isArray(o.actors) ? o.actors.find(a => a.revealAnchors) : null;
     sceneWindTime=t; sceneWindCalm=Boolean(quietWeather?.matches);
@@ -3521,9 +3549,9 @@
       if (it.kind === "year_sign") {
         putLabel(it.x, it.y - 31, it.text || "2026", "#ffe2a2", 12);
       } else if (it.kind === "yasnaya_tower" && (it.variant || 0) === 0) {
-        putLabel(it.x, it.y - 305, "Ясная поляна", "#ffe4a8", 12);
+        putLabel(it.x, it.y - 305, "Набережная", "#ffe4a8", 12);
       } else if (it.kind === "park_fountain") {
-        putLabel(it.x, it.y + 42, "Бульвар 75-летия Победы", "#eef8ff", 12);
+        putLabel(it.x, it.y + 42, "Набережная", "#eef8ff", 12);
       } else if (it.kind === "kiosk") {
         const kLbl = it.kioskKind === "flowers" ? "Цветы" : (it.kioskKind === "bakery" ? "Пекарня" : "Кофе с собой");
         putLabel(it.x, it.y - 126, kLbl, "#fff1c7", 12);
@@ -3537,21 +3565,11 @@
       if (isNear && (sp.kind === "chest" || sp.kind === "story" || sp.kind === "finale")) continue;
       if (sp.kind === "chest") {
         const theme=chestTheme(sp.monthIdx);
-        putLabel(sp.x,sp.y+22,theme ? sp.label+" · Испытание" : sp.label,isNear?"#ffe066":theme?theme.light:"#f5f4f0",12);
+        putLabel(sp.x,sp.y-61,theme ? "Испытание" : sp.label,isNear?"#ffe066":theme?theme.light:"#f5f4f0",12);
       } else if (sp.kind === "building" && !sp.isPavilion) {
-        const topOff = sp.landmark === "kb_shop"
-          ? 645
-          : (sp.landmark === "dasha_house" ? 282 : (sp.landmark === "gym" ? 246 : 238));
-        const by = Math.round(sp.y - topOff);
-        const boxX = sp.landmark === "gym" ? (sp.x - 54) : sp.x;
-        const inView = boxX >= snapCamX + 64 && boxX <= snapCamX + vw - 64 && by >= snapCamY + 26 && by <= snapCamY + vh - 36;
-        if (CT) {
-          if (sp.landmark === "kb_shop" && sp.x >= snapCamX + 48 && sp.x <= snapCamX + vw - 48 && sp.y - 72 >= snapCamY + 24 && sp.y - 72 <= snapCamY + vh - 24) {
-            CT.label(sp.x - 16, sp.y - 72, "Красное", { color: "#e02a2a", size: 12, outline: "#3a0d0d", align: "right" });
-            CT.label(sp.x - 14, sp.y - 72, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
-          } else if (sp.landmark === "gym" && boxX >= snapCamX + 48 && boxX <= snapCamX + vw - 48 && sp.y - 139 >= snapCamY + 24 && sp.y - 139 <= snapCamY + vh - 24) {
-            CT.label(sp.x - 54, sp.y - 139, "фитнес-клуб", { color: "#fff5d6", size: 12, outline: "#5c1218" });
-          }
+        const by=sp.y-260, boxX=sp.x;
+        const inView=by>snapCamY+20 && by<snapCamY+vh-20;
+        if(CT){
           if (inView) {
             putLabel(boxX, by, sp.label, isNear ? "#ffe066" : "#fff5db", 12);
           }
@@ -3796,7 +3814,7 @@
       need: 1,
       itemIds: ["sq_glasses_item"],
       itemKind: "glasses",
-      hint: "Очки лежат рядом со скамейкой на зимней аллее в Медведево.",
+      hint: "Очки лежат рядом со скамейкой на зимней аллее в Петербурге.",
       thanksLine: "Ох, нашли мои очки! Спасибо, золотые мои — сразу весь мир стал ярче!",
       rewardText: "Дедушка Николай счастлив!",
     },
@@ -3832,7 +3850,7 @@
       need: 1,
       itemIds: ["sq_water_item"],
       itemKind: "water_bottle",
-      hint: "Полина забыла воду у магазина «К&Б» на летнем бульваре.",
+      hint: "Полина забыла воду у магазина «У озера» на летнем бульваре.",
       thanksLine: "Спасли мою тренировку! Бежим к новым рекордам вместе!",
       rewardText: "Полина снова в тонусе!",
     },
@@ -3995,12 +4013,12 @@
 
   function buildWorldNpcs() {
     const specs = [
-      // Зимнее Медведево (NW, 7 уникальных NPC)
+      // Зимнее Петербург (NW, 7 уникальных NPC)
       {
         id: "w1", name: "Бабушка Галина", preset: "babushka_galina",
         pts: [[780, northRoadY(780) - 48], [1020, northRoadY(1020) - 48]], speed: 24,
         quotes: [
-          "Снежок в Медведево сегодня такой пушистый! Гуляйте, родные.",
+          "Снежок в Петербурге сегодня такой пушистый! Гуляйте, родные.",
           "Только шарфики не забывайте, ветерок с утра свежий.",
           "Приятно видеть такую дружную и светлую пару на нашей улице.",
         ],
@@ -4008,7 +4026,7 @@
       {
         id: "w2", name: "Варя", preset: "school_f1", mode: "winter", x: 516, y: 594, dir: "right", bubble: "chat",
         quotes: [
-          "У гимназии всегда так уютно зимой, правда?",
+          "У вокзала всегда так уютно зимой, правда?",
           "Смотри, какие сугробы намело у крыльца!",
           "Сегодня контрольной нет — можно спокойно погулять после уроков.",
         ],
@@ -4026,7 +4044,7 @@
         pts: [[westRoadX(780) + 46, 780], [westRoadX(1040) + 46, 1040]], speed: 34,
         quotes: [
           "Хороший морозный денёк — самое то пройтись по району.",
-          "На 30-й маршрутке до «Астрона» сейчас быстро долетите!",
+          "На 30-й маршрутке до спортзала сейчас быстро долетите!",
           "У меня в кармане запасные варежки — зима любит шутить.",
         ],
       },
@@ -4058,7 +4076,7 @@
       {
         id: "w7", name: "Тётя Вера", preset: "mama", x: 676, y: 1216, dir: "left",
         quotes: [
-          "У вашего дома на Мира, 18 всегда светло и тепло в окошках.",
+          "У вашего дома на Иркутск всегда светло и тепло в окошках.",
           "Заглядывайте в гости на чай с вареньем!",
           "Соседский кот опять греется на батарее в подъезде.",
         ],
@@ -4131,24 +4149,24 @@
         pts: [[2960, blvdY(2960) - 52], [3260, blvdY(3260) - 52]], speed: 46,
         sideQuestId: "sq_water",
         sideQuestLines: {
-          ask: "Ох, ребята! Я перед пробежкой забыла бутылку воды у «К&Б». Принесёте, если будет по пути?",
-          waiting: "Бутылка воды где-то рядом с входом в «К&Б» на бульваре. Буду очень благодарна!",
+          ask: "Ох, ребята! Я перед пробежкой забыла бутылку воды у «У озера». Принесёте, если будет по пути?",
+          waiting: "Бутылка воды где-то рядом с входом в «У озера» на бульваре. Буду очень благодарна!",
           ready: "Ура, моя вода! Спасибо огромное — спасли пробежку!",
           done: "Теперь сил хватит на пять километров! Отличного вам дня!",
         },
         quotes: [
           "Утренняя пробежка заряжает на весь день!",
-          "В «Астроне» сегодня классная музыка и отличная атмосфера.",
+          "В спортзале сегодня классная музыка и отличная атмосфера.",
           "Главное — не забывать разминку и глоток прохладной воды!",
         ],
       },
 
-      // Летний Бульвар «Ясная поляна» и Астрон (SE, 7 уникальных NPC)
+      // Летний Набережная и Спорт (SE, 7 уникальных NPC)
       {
         id: "su1", name: "Артём", preset: "artem", mode: "gym",
         pts: [[2260, blvdY(2260) - 52], [2540, blvdY(2540) - 52], [2860, blvdY(2860) - 52]], speed: 48,
         quotes: [
-          "Разминка перед залом «Астрон»! Увидимся на тренировке!",
+          "Разминка перед залом «Олимп»! Увидимся на тренировке!",
           "Сегодня отличный темп — лето само тянет на улицу.",
           "После подхода обязательно зайдите на закатный бульвар!",
         ],
@@ -4180,7 +4198,7 @@
       {
         id: "su4", name: "Кирилл", preset: "kirill_kb", x: 2924, y: 2068, dir: "left",
         quotes: [
-          "В «К&Б» напротив всегда есть холодная газява и хрумки.",
+          "В «У озера» напротив всегда есть холодная газява и хрумки.",
           "С Алиной спорим, какой вкус чипсов самый топовый!",
           "На закате скамейка у бульвара просто создана для отдыха.",
         ],
@@ -4194,18 +4212,18 @@
           "Бабушка Нина с улицы Кирова их просто обожает.",
         ],
       },
-      // ВАЖНО: инвариант v120 выхода из «Астрона» — координаты (3395, 1744) не менять!
+      // ВАЖНО: инвариант v120 выхода из спортзала — координаты (3395, 1744) не менять!
       {
         id: "su6", name: "Вика", preset: "vika", mode: "gym", x: 3395, y: 1744, dir: "right", bubble: "music",
         quotes: [
-          "Бегу в «Астрон» на растяжку — там новая уютная студия!",
+          "Бегу в «Олимп» на растяжку — там новая уютная студия!",
           "На маршрутке №30 сюда добираться супер удобно.",
           "Удачи вам на тренировке, чемпионы!",
         ],
       },
       {
         id: "su7", name: "Марина", preset: "marina_blvd",
-        pts: [[2540, 2170], [2720, 2116]], speed: 28,
+        pts: [[2540, 2204], [2730, 2190]], speed: 28,
         quotes: [
           "Как хорошо гулять в тени пергол в тёплый июльский вечер.",
           "Соломенная шляпа — мой главный секрет хорошего настроения!",
