@@ -1,12 +1,13 @@
 /* ==========================================================================
-   epilogue.js (v91) - «ЭПИЛОГ · СЕРЁЖА И ТАЯ» (4-сценный 16-битный пиксель-арт монтаж)
+   epilogue.js (v151) - «ЭПИЛОГ · СЕРЁЖА И ТАЯ» (4-сценный 16-битный пиксель-арт монтаж)
    Сцена 1: На Lamborghini в закат · Серёжа и Тая (низкий клиновидный суперкар Lamborghini)
    Сцена 2: Вечер у океана · Пальмовый бульвар (за ручку, объятие и поцелуй под огнями)
-   Сцена 3: Путешествия по миру · Серёжа и Тая (Средиземноморье на закате -> Тропический остров)
-   Сцена 4: На яхте в открытом море · Разбег, прыжок со всплеском и плавание вдвоём
+   Сцена 3: Путешествия по миру · Серёжа и Тая (Средиземноморье на закате -> Тропический остров · 2-bone IK пробежка за ручку)
+   Сцена 4: На яхте в открытом море · Разбег, прыжок со всплеском и плавание вдвоём -> «Через 60 лет · Наша дача»
 
    Инварианты:
      - Чистый Vanilla JS + HTML5 Canvas 2D (0 зависимостей, 0 эмодзи, 0 музыки/осцилляторов)
+     - 0 вызовов чтения буфера канваса в JS (100% совместимость с LibreWolf RFP=true)
      - Целочисленный масштаб пиксельного буфера, imageSmoothingEnabled = false
      - Текст строго 1:1 в device pixels шрифтом MinecraftPixel (сетка кратна 8px)
      - API: window.Epilogue.start(onExit, opts), .stop(), .isOpen()
@@ -79,6 +80,28 @@
         window.__playFoley(name, vol);
       }
     } catch (e) { /* ignore */ }
+  }
+
+  function playUiCue(cue, fallbackFoley, fallbackVol) {
+    try {
+      if (typeof window.__playUiCue === "function") {
+        window.__playUiCue(cue);
+        return;
+      }
+      if (typeof window.__playFoley === "function") {
+        window.__playFoley(fallbackFoley || "type_click", fallbackVol == null ? 0.08 : fallbackVol);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function drawContactShadow(g, cx, footY, rx, ry, alpha) {
+    var x0 = Math.round(cx), y0 = Math.round(footY);
+    g.fillStyle = "rgba(18, 22, 40, " + (alpha || 0.30) + ")";
+    g.fillRect(x0 - rx, y0 - 1, rx * 2, ry);
+    if (rx > 6) {
+      g.fillStyle = "rgba(18, 22, 40, " + ((alpha || 0.30) * 0.55).toFixed(2) + ")";
+      g.fillRect(x0 - rx + 3, y0 - 2, (rx - 3) * 2, ry + 2);
+    }
   }
 
   function hexToRgb(h) {
@@ -1329,7 +1352,7 @@
     fillDitherBand(img, BW, HZ, BH, S1_SEA_STOPS, 20);
     g.putImageData(img, 0, 0);
 
-    var rnd = mulberry32(2035);
+    var rnd = mulberry32(2026);
     var starCount = Math.round(BW * 0.08);
     for (var i = 0; i < starCount; i++) {
       var sx = Math.floor(rnd() * BW);
@@ -2491,6 +2514,494 @@
     g.globalAlpha = 1;
   }
 
+  /* ------------------------------------------------------------------ *
+   * Analytic 2-Bone IK Zero-Slide Hand-in-Hand Beach Run (v147)
+   * Authentic 16-bit Seryozha & Taya upper bodies + 1px-outlined
+   * constant-length 2-bone IK limbs, exact zero-slide foot trajectory,
+   * and synchronized toe-off sand spray (0 getImageData).
+   * ------------------------------------------------------------------ */
+  var BEACH_START = 5.0, BEACH_SPEED = 32;
+  var STRIDE = 24, BEACH_STANCE = 0.44, BEACH_HALF_SPAN = 0.5 * BEACH_STANCE * STRIDE;
+  var RUN_W = 86, RUN_H = 60, RUN_CX = 43, RUN_FOOT = 53;
+  var LEG_L1 = 5.8, LEG_L2 = 5.7, ARM_L1 = 4.6, ARM_L2 = 4.3;
+  var CLASP_L1 = 5.6, CLASP_L2 = 5.4;
+  var runners = [
+    {
+      // Seryozha (left): curly medium-brown hair, blue-grey eyes, all-black polo & cuffed black trousers
+      x: -10.5, y: -1, phase: 0, hx: 17, hy: 35, shOffY: -9.6,
+      hi: "#ffe2c6", skin: "#f6c8a2", shade: "#d99d78", edge: "#542a22",
+      farSkin: "#dfb08b", farShade: "#be8362", farEdge: "#44211b",
+      legHi: "#353b52", legMid: "#1b1e2b", legSh: "#11131c", legEdge: "#08090e",
+      farLegMid: "#141722", farLegSh: "#0c0e15", farLegEdge: "#07080c",
+      sleeveHi: "#32384c", sleeveMid: "#181b26", sleeveSh: "#0f1119", sleeveEdge: "#08090e",
+      farSleeveMid: "#12151f", farSleeveSh: "#0b0d14", farSleeveEdge: "#07080c",
+      legCuffT: 0.44, sleeveT: 0.56, sleeveForeT: 0
+    },
+    {
+      // Taya (right): shoulder-length light-brown hair, hazel eyes, dark-navy sweater & cuffed light-blue jeans
+      x: 11.0, y: 1, phase: 3, hx: 17, hy: 35, shOffY: -9.1,
+      hi: "#ffead8", skin: "#fbd4b6", shade: "#dfa584", edge: "#592b2c",
+      farSkin: "#e6b89c", farShade: "#c78b72", farEdge: "#472224",
+      legHi: "#b8d6f5", legMid: "#8cb0d6", legSh: "#6386ad", legEdge: "#2d3f59",
+      farLegMid: "#7396bc", farLegSh: "#4f6f94", farLegEdge: "#23334a",
+      sleeveHi: "#35456e", sleeveMid: "#1f2842", sleeveSh: "#13192b", sleeveEdge: "#0b0e1a",
+      farSleeveMid: "#182036", farSleeveSh: "#0f1424", farSleeveEdge: "#090c17",
+      legCuffT: 0.46, sleeveT: 1.0, sleeveForeT: 0.62
+    }
+  ];
+  var beachFrames = [];
+  var limbMask = new Uint8Array(RUN_W * RUN_H);
+
+  function beachUpper(d) {
+    var a = runners[d];
+    if (a.upper) return a.upper;
+    var c = makeCanvas(34, 48), g = c.getContext("2d");
+    var ps = PAL_SERYOZHA, pt = PAL_TAYA;
+    if (d === 0) {
+      // Seryozha upper body (origin hip hx=17, hy=35; facing right, 1px crisp dark outlines)
+      // Trousers hip socket cap (hides IK leg joins cleanly)
+      g.fillStyle = "#08090e";
+      g.fillRect(12, 33, 10, 4);
+      g.fillStyle = "#1b1e2b";
+      g.fillRect(13, 34, 8, 2);
+      g.fillStyle = "#353b52";
+      g.fillRect(19, 34, 2, 2);
+      // Black belt + silver buckle
+      g.fillStyle = "#0a0b10";
+      g.fillRect(13, 33, 8, 1);
+      g.fillStyle = ps.buckle;
+      g.fillRect(18, 33, 2, 1);
+      // All-black polo torso with crisp 1px outline & sunlit chest shading
+      g.fillStyle = "#08090e";
+      g.fillRect(12, 23, 10, 10);
+      g.fillStyle = ps.polo;
+      g.fillRect(13, 24, 8, 9);
+      g.fillStyle = ps.poloSh;
+      g.fillRect(13, 25, 2, 8);
+      g.fillStyle = ps.poloHi;
+      g.fillRect(18, 24, 3, 7);
+      // Crisp polo collar & subtle placket
+      g.fillStyle = "#32384c";
+      g.fillRect(15, 23, 5, 2);
+      g.fillStyle = "#0c0e14";
+      g.fillRect(19, 25, 1, 2);
+      // Neck
+      g.fillStyle = a.edge;
+      g.fillRect(15, 21, 5, 2);
+      g.fillStyle = ps.skinSh;
+      g.fillRect(16, 22, 3, 2);
+      // Head (3/4 joyful running profile, facing right)
+      g.fillStyle = a.edge;
+      g.fillRect(13, 15, 9, 7);
+      g.fillRect(14, 14, 7, 9);
+      g.fillStyle = ps.skin;
+      g.fillRect(14, 15, 7, 7);
+      g.fillStyle = ps.skinHi;
+      g.fillRect(18, 16, 3, 4);
+      g.fillStyle = ps.skinSh;
+      g.fillRect(14, 20, 4, 2);
+      // Expressive brow, blue-grey eye, warm blush & joyful smile
+      g.fillStyle = ps.hairOut;
+      g.fillRect(18, 16, 3, 1);
+      g.fillStyle = ps.eyeDark;
+      g.fillRect(19, 17, 1, 1);
+      g.fillStyle = ps.eye;
+      g.fillRect(19, 18, 1, 1);
+      g.fillStyle = "#eb9c86";
+      g.fillRect(18, 19, 1, 1);
+      g.fillStyle = "#c46e5d";
+      g.fillRect(19, 20, 2, 1);
+      // Fluffy curly medium-brown hair (voluminous crown, cleanly tapered at nape, sunset rim)
+      g.fillStyle = ps.hairOut;
+      g.fillRect(12, 11, 10, 4);
+      g.fillRect(13, 10, 3, 1);
+      g.fillRect(17, 10, 3, 1);
+      g.fillRect(11, 13, 4, 6);
+      g.fillRect(18, 13, 5, 3);
+      g.fillStyle = ps.hairMid;
+      g.fillRect(12, 12, 9, 3);
+      g.fillRect(12, 14, 3, 4);
+      g.fillRect(18, 14, 4, 2);
+      // Individual curl ringlet highlights + golden sunset rim
+      g.fillStyle = ps.hairHi;
+      g.fillRect(13, 11, 2, 1);
+      g.fillRect(17, 11, 2, 1);
+      g.fillRect(15, 13, 2, 1);
+      g.fillRect(12, 15, 2, 2);
+      g.fillRect(19, 14, 2, 1);
+      g.fillStyle = ps.hairGold;
+      g.fillRect(14, 11, 1, 1);
+      g.fillRect(18, 11, 1, 1);
+      g.fillRect(20, 14, 1, 1);
+      g.fillStyle = "#ffe0a3";
+      g.fillRect(21, 13, 1, 2);
+    } else {
+      // Taya upper body (origin hip hx=17, hy=35; facing right, 1px crisp dark outlines)
+      // Light-blue jeans waistband cap (hides IK denim leg joins cleanly)
+      g.fillStyle = a.legEdge;
+      g.fillRect(13, 33, 9, 4);
+      g.fillStyle = pt.jeans;
+      g.fillRect(14, 34, 7, 2);
+      g.fillStyle = pt.jeansHi;
+      g.fillRect(18, 34, 3, 2);
+      g.fillStyle = pt.jeansSh;
+      g.fillRect(14, 34, 2, 2);
+      // Signature 1px white tee hem peeking out between navy sweater and light-blue jeans!
+      g.fillStyle = pt.teeHem;
+      g.fillRect(14, 33, 7, 1);
+      g.fillStyle = "#c8d2e3";
+      g.fillRect(14, 33, 2, 1);
+      // Cozy dark-navy oversized knit sweater with 1px outline & sunlit highlight
+      g.fillStyle = a.sleeveEdge;
+      g.fillRect(12, 24, 10, 9);
+      g.fillStyle = pt.sweater;
+      g.fillRect(13, 25, 8, 8);
+      g.fillStyle = pt.sweaterSh;
+      g.fillRect(13, 26, 2, 7);
+      g.fillStyle = pt.sweaterHi;
+      g.fillRect(18, 25, 3, 6);
+      // Delicate gold pendant necklace glint
+      g.fillStyle = "#c99834";
+      g.fillRect(18, 26, 1, 1);
+      g.fillStyle = pt.pendant;
+      g.fillRect(19, 27, 1, 1);
+      // Neck
+      g.fillStyle = a.edge;
+      g.fillRect(15, 22, 4, 3);
+      g.fillStyle = pt.skinSh;
+      g.fillRect(16, 23, 2, 2);
+      // Head (slightly slimmer & shorter than Seryozha, joyful running smile)
+      g.fillStyle = a.edge;
+      g.fillRect(13, 16, 8, 7);
+      g.fillRect(14, 15, 6, 8);
+      g.fillStyle = pt.skin;
+      g.fillRect(14, 16, 6, 7);
+      g.fillStyle = pt.skinHi;
+      g.fillRect(17, 17, 3, 4);
+      g.fillStyle = pt.skinSh;
+      g.fillRect(14, 21, 3, 2);
+      // Expressive dark lash, warm hazel eye, rosy cheek & happy smile
+      g.fillStyle = pt.lash;
+      g.fillRect(18, 18, 2, 1);
+      g.fillStyle = pt.eye;
+      g.fillRect(19, 19, 1, 1);
+      g.fillStyle = "#f29ca6";
+      g.fillRect(18, 20, 1, 1);
+      g.fillStyle = "#db7984";
+      g.fillRect(19, 21, 1, 1);
+      // Flowing shoulder-length light-brown / dirty-blonde hair swept gently back by sea breeze!
+      g.fillStyle = pt.hairOut;
+      g.fillRect(13, 12, 8, 4);
+      g.fillRect(11, 14, 5, 11);
+      g.fillRect(9, 20, 5, 7);
+      g.fillRect(8, 24, 5, 3);
+      g.fillStyle = pt.hairMid;
+      g.fillRect(13, 13, 7, 3);
+      g.fillRect(12, 15, 4, 9);
+      g.fillRect(10, 20, 4, 6);
+      g.fillRect(9, 24, 4, 2);
+      // Silky sunlit blonde-brown strands & golden sunset rim
+      g.fillStyle = pt.hairHi;
+      g.fillRect(14, 13, 4, 1);
+      g.fillRect(13, 16, 2, 7);
+      g.fillRect(11, 21, 2, 4);
+      g.fillStyle = pt.hairGold;
+      g.fillRect(15, 14, 3, 1);
+      g.fillRect(13, 17, 1, 4);
+      g.fillRect(10, 24, 2, 1);
+      // Soft face-framing dirty-blonde side strand to collarbone
+      g.fillStyle = pt.hairMid;
+      g.fillRect(15, 17, 1, 7);
+      g.fillStyle = pt.hairHi;
+      g.fillRect(15, 18, 1, 4);
+      g.fillStyle = "#ffe4a8";
+      g.fillRect(20, 14, 1, 2);
+    }
+    return a.upper = c;
+  }
+
+  function runnerBob(u) {
+    // Lowest (+0.6px down) at mid-stance absorption (u=0.22, 0.72);
+    // Highest (-0.9px up) during light flight after push-off (u=0.47, 0.97).
+    return -0.15 + 0.75 * Math.cos(4 * Math.PI * (u - 0.22));
+  }
+
+  function hermite(p0, m0, p1, m1, t) {
+    var t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1;
+  }
+
+  // Exact zero-slide barefoot jog trajectory for a single leg at cycle u in [0, 1).
+  function beachFootPose(u) {
+    var ankleX, ankleY, toeX, toeY, planted = false;
+    if (u < BEACH_STANCE) {
+      planted = true;
+      var ballX = BEACH_HALF_SPAN - u * STRIDE; // recedes 1px per 1px world travel -> zero sliding
+      var roll = smoothstep(0.28, BEACH_STANCE, u);
+      ankleX = ballX - 0.7 - 0.2 * roll;
+      ankleY = 1.2 + 1.8 * roll;
+      toeX = ballX + 2.0;
+      toeY = 0.4;
+    } else {
+      var w = (u - BEACH_STANCE) / (1 - BEACH_STANCE);
+      ankleX = hermite(-BEACH_HALF_SPAN - 0.9, -3.0, BEACH_HALF_SPAN - 0.7, -3.0, w);
+      ankleY = lerp(3.0, 1.2, w) + 2.1 * Math.sin(Math.PI * w) * (1.12 - 0.30 * w);
+      var lift = smoothstep(0, 0.72, w);
+      toeX = ankleX + lerp(1.9, 2.5, lift);
+      toeY = Math.max(0.4, ankleY - lerp(2.1, 0.8, lift));
+    }
+    return { ax: ankleX, ay: ankleY, tx: toeX, ty: toeY, planted: planted };
+  }
+
+  // Analytic 2-bone IK in screen coords (+x right, +y down). bendDir: +1 forward (knee), -1 back/down (elbow).
+  function solve2BoneIK(x0, y0, x1, y1, L1, L2, bendDir) {
+    var dx = x1 - x0, dy = y1 - y0;
+    var d = Math.hypot(dx, dy);
+    var minD = Math.abs(L1 - L2) + 0.4;
+    var maxD = (L1 + L2) * 0.992;
+    if (d < 1e-4) { dx = 0; dy = 1; d = 1; }
+    var ux = dx / d, uy = dy / d;
+    var cd = clamp(d, minD, maxD);
+    var a = (L1 * L1 - L2 * L2 + cd * cd) / (2 * cd);
+    var h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    var jx = x0 + ux * a + bendDir * uy * h;
+    var jy = y0 + uy * a - bendDir * ux * h;
+    var ex = d > maxD ? x0 + ux * maxD : x1;
+    var ey = d > maxD ? y0 + uy * maxD : y1;
+    return [jx, jy, ex, ey];
+  }
+
+  // Stamp tapered limb capsules into limbMask (1=skin, 2=pants/jeans, 3=polo/sweater sleeve)
+  // and flush crisp 1px-outlined shaded pixels onto g.
+  function renderPixelLimb(g, segs, a, near, clampY, skipTopY) {
+    var minX = RUN_W, maxX = -1, minY = RUN_H, maxY = -1;
+    var i, x, y;
+    for (i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      var pad = Math.ceil(Math.max(s.r0, s.r1) + 2);
+      var bx0 = Math.max(1, Math.floor(Math.min(s.x0, s.x1) - pad));
+      var bx1 = Math.min(RUN_W - 2, Math.ceil(Math.max(s.x0, s.x1) + pad));
+      var by0 = Math.max(1, Math.floor(Math.min(s.y0, s.y1) - pad));
+      var by1 = Math.min(RUN_H - 2, Math.ceil(Math.max(s.y0, s.y1) + pad));
+      if (clampY != null && by1 > clampY) by1 = clampY;
+      if (bx0 < minX) minX = bx0;
+      if (bx1 > maxX) maxX = bx1;
+      if (by0 < minY) minY = by0;
+      if (by1 > maxY) maxY = by1;
+      var vx = s.x1 - s.x0, vy = s.y1 - s.y0;
+      var len2 = vx * vx + vy * vy || 1e-6;
+      var cVal = s.clothVal || 0;
+      var cT = s.clothT || 0;
+      for (y = by0; y <= by1; y++) {
+        for (x = bx0; x <= bx1; x++) {
+          var t = clamp(((x - s.x0) * vx + (y - s.y0) * vy) / len2, 0, 1);
+          var px = s.x0 + vx * t, py = s.y0 + vy * t;
+          var dist = Math.hypot(x - px, y - py);
+          var r = lerp(s.r0, s.r1, t);
+          if (cVal && cT > 0 && t <= cT && dist <= r + 0.30) {
+            limbMask[y * RUN_W + x] = cVal;
+          } else if (dist <= r && limbMask[y * RUN_W + x] < 2) {
+            limbMask[y * RUN_W + x] = 1;
+          }
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return;
+
+    var ox0 = Math.max(0, minX - 1), ox1 = Math.min(RUN_W - 1, maxX + 1);
+    var oy0 = Math.max(0, minY - 1), oy1 = Math.min(RUN_H - 1, maxY + 1);
+    var skinEdge = near ? a.edge : a.farEdge;
+    var skinMid = near ? a.skin : a.farSkin;
+    var skinHi = near ? a.hi : a.farSkin;
+    var skinSh = near ? a.shade : a.farShade;
+    var legEdge = near ? a.legEdge : a.farLegEdge;
+    var legMid = near ? a.legMid : a.farLegMid;
+    var legHi = near ? a.legHi : a.farLegMid;
+    var legSh = near ? a.legSh : a.farLegSh;
+    var slEdge = near ? a.sleeveEdge : a.farSleeveEdge;
+    var slMid = near ? a.sleeveMid : a.farSleeveMid;
+    var slHi = near ? a.sleeveHi : a.farSleeveMid;
+    var slSh = near ? a.sleeveSh : a.farSleeveSh;
+
+    for (y = oy0; y <= oy1; y++) {
+      var rowOff = y * RUN_W;
+      for (x = ox0; x <= ox1; x++) {
+        var v = limbMask[rowOff + x];
+        if (v === 0) {
+          if (skipTopY != null && y <= skipTopY) continue;
+          var nU = y > 0 ? limbMask[rowOff - RUN_W + x] : 0;
+          var nD = y < RUN_H - 1 ? limbMask[rowOff + RUN_W + x] : 0;
+          var nL = x > 0 ? limbMask[rowOff + x - 1] : 0;
+          var nR = x < RUN_W - 1 ? limbMask[rowOff + x + 1] : 0;
+          var adj = Math.max(nU, nD, nL, nR);
+          if (adj > 0) {
+            g.fillStyle = adj === 3 ? slEdge : adj === 2 ? legEdge : skinEdge;
+            g.fillRect(x, y, 1, 1);
+          }
+        } else {
+          var up0 = y > 0 ? limbMask[rowOff - RUN_W + x] === 0 : true;
+          var dn0 = y < RUN_H - 1 ? limbMask[rowOff + RUN_W + x] === 0 : true;
+          var lt0 = x > 0 ? limbMask[rowOff + x - 1] === 0 : true;
+          var rt0 = x < RUN_W - 1 ? limbMask[rowOff + x + 1] === 0 : true;
+          if (v === 3) {
+            g.fillStyle = (up0 || rt0) && !dn0 ? slHi : (lt0 || dn0) ? slSh : slMid;
+          } else if (v === 2) {
+            g.fillStyle = (up0 || rt0) && !dn0 ? legHi : (lt0 || dn0) ? legSh : legMid;
+          } else {
+            g.fillStyle = (up0 || rt0) && !dn0 ? skinHi : (lt0 || dn0) ? skinSh : skinMid;
+          }
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    for (y = minY; y <= maxY; y++) {
+      var rOff = y * RUN_W;
+      for (x = minX; x <= maxX; x++) limbMask[rOff + x] = 0;
+    }
+  }
+
+  function beachPairFrame(phase) {
+    if (beachFrames[phase]) return beachFrames[phase];
+    if (!beachUpper(0) || !beachUpper(1)) return null;
+    var c = makeCanvas(RUN_W, RUN_H), g = c.getContext("2d");
+
+    var u0 = ((phase + runners[0].phase) % STRIDE) / STRIDE;
+    var u1 = ((phase + runners[1].phase) % STRIDE) / STRIDE;
+    var bob0 = runnerBob(u0), bob1 = runnerBob(u1);
+    var ground0 = RUN_FOOT + runners[0].y, ground1 = RUN_FOOT + runners[1].y;
+    var hip0 = ground0 - 11.9 + bob0, hip1 = ground1 - 11.9 + bob1;
+    var sh0Y = hip0 + runners[0].shOffY, sh1Y = hip1 + runners[1].shOffY;
+
+    // Smoothly synchronized clasped hands hanging naturally at waist height between them.
+    var uMid = ((phase + 1.5) % STRIDE) / STRIDE;
+    var claspX = RUN_CX + 0.4 + Math.sin(2 * Math.PI * uMid) * 1.2;
+    var claspY = 0.5 * (sh0Y + sh1Y) + 5.2 + Math.cos(4 * Math.PI * uMid) * 0.4;
+
+    function drawRunnerLeg(d, near) {
+      var a = runners[d];
+      var u = d === 0 ? u0 : u1;
+      var q = (u + (near ? 0 : 0.5)) % 1;
+      var x = RUN_CX + a.x + (d === 0 ? (near ? -0.6 : 1.0) : (near ? 0.2 : 1.5));
+      var ground = d === 0 ? ground0 : ground1;
+      var hipY = (d === 0 ? hip0 : hip1) - 0.8;
+      var fp = beachFootPose(q);
+      var ik = solve2BoneIK(x, hipY, x + fp.ax, ground - fp.ay, LEG_L1, LEG_L2, 1);
+      var tx = ik[2] + (fp.tx - fp.ax), ty = ik[3] + (fp.ay - fp.ty);
+      var segs = [
+        { x0: x, y0: hipY, x1: ik[0], y1: ik[1], r0: 1.72, r1: 1.24, clothVal: 2, clothT: 1.0 },
+        { x0: ik[0], y0: ik[1], x1: ik[2], y1: ik[3], r0: 1.22, r1: 0.92, clothVal: 2, clothT: a.legCuffT },
+        { x0: ik[2], y0: ik[3], x1: tx, y1: ty, r0: 0.92, r1: 0.78 }
+      ];
+      renderPixelLimb(g, segs, a, near, ground - 1, null);
+    }
+
+    // True 3/4 RPG shoulder orientation (facing right):
+    //   Screen-LEFT shoulder = NEAR side (drawn IN FRONT of torso)
+    //   Screen-RIGHT shoulder = FAR side (drawn BEHIND torso)
+    //   Seryozha (left):  screen-left (NEAR) = free swinging arm;  screen-right (FAR) = clasped arm
+    //   Taya (right):     screen-left (NEAR) = clasped arm;        screen-right (FAR) = free swinging arm
+    function drawFreeArm(d) {
+      var a = runners[d];
+      var near = d === 0;
+      var u = d === 0 ? u0 : u1;
+      var legQ = (u + (near ? 0 : 0.5)) % 1;
+      var swing = Math.sin(2 * Math.PI * (legQ - 0.22));
+      var s01 = (swing + 1) * 0.5;
+      var sx = RUN_CX + a.x + (near ? -3.4 : 3.0);
+      var sy = (d === 0 ? sh0Y : sh1Y);
+      var th1 = near ? lerp(-0.62, 0.18, s01) : lerp(-0.50, 0.44, s01);
+      var bend = near ? lerp(0.42, 0.98, s01) : lerp(0.75, 1.38, s01);
+      var th2 = th1 + bend;
+      var ex = sx + Math.sin(th1) * ARM_L1, ey = sy + Math.cos(th1) * ARM_L1;
+      var hx = ex + Math.sin(th2) * ARM_L2, hy = ey + Math.cos(th2) * ARM_L2;
+      var segs = [
+        { x0: sx, y0: sy, x1: ex, y1: ey, r0: 0.96, r1: 0.84, clothVal: 3, clothT: a.sleeveT },
+        { x0: ex, y0: ey, x1: hx, y1: hy, r0: 0.82, r1: 0.90, clothVal: a.sleeveForeT > 0 ? 3 : 0, clothT: a.sleeveForeT }
+      ];
+      renderPixelLimb(g, segs, a, near, null, near ? Math.floor(sy) : null);
+    }
+
+    function drawClaspedArm(d) {
+      var a = runners[d];
+      var near = d === 1;
+      var sx = RUN_CX + a.x + (d === 0 ? 3.0 : -2.6);
+      var sy = (d === 0 ? sh0Y : sh1Y);
+      var ik = solve2BoneIK(sx, sy, claspX, claspY, CLASP_L1, CLASP_L2, d === 0 ? -1 : 1);
+      var segs = [
+        { x0: sx, y0: sy, x1: ik[0], y1: ik[1], r0: 0.94, r1: 0.82, clothVal: 3, clothT: a.sleeveT },
+        { x0: ik[0], y0: ik[1], x1: ik[2], y1: ik[3], r0: 0.80, r1: 0.86, clothVal: a.sleeveForeT > 0 ? 3 : 0, clothT: a.sleeveForeT }
+      ];
+      renderPixelLimb(g, segs, a, near, null, near ? Math.floor(sy) : null);
+    }
+
+    // Painter's order: Seryozha (far -> upper -> near), then Taya (far -> upper -> near).
+    drawRunnerLeg(0, false);
+    drawClaspedArm(0);
+    drawRunnerLeg(0, true);
+    g.drawImage(runners[0].upper, Math.round(RUN_CX + runners[0].x - runners[0].hx), Math.round(hip0 - runners[0].hy));
+    drawFreeArm(0);
+
+    drawRunnerLeg(1, false);
+    drawFreeArm(1);
+    drawRunnerLeg(1, true);
+    g.drawImage(runners[1].upper, Math.round(RUN_CX + runners[1].x - runners[1].hx), Math.round(hip1 - runners[1].hy));
+    drawClaspedArm(1);
+
+    // Warm interlocked-hands highlight right at the clasp.
+    g.fillStyle = "#ffe0cc";
+    g.fillRect(Math.round(claspX), Math.round(claspY), 1, 1);
+
+    return beachFrames[phase] = c;
+  }
+
+  function beachSand(g, distance, originX, baseY) {
+    g.save();
+    var pushPhase = Math.round(BEACH_STANCE * STRIDE);
+    for (var d = 0; d < runners.length; d++) {
+      var a = runners[d], last = Math.floor((distance + a.phase - pushPhase) / (STRIDE / 2));
+      for (var k = last; k >= Math.max(0, last - 4); k--) {
+        var push = k * (STRIDE / 2) + pushPhase - a.phase; // exact toe-off instant
+        if (push < 0) continue;
+        var age = (distance - push) / BEACH_SPEED;
+        var x = Math.round(originX + push + a.x - BEACH_HALF_SPAN + (k & 1 ? -1 : 1));
+        var y = baseY + a.y;
+        g.globalAlpha = Math.max(0, 0.30 - age * 0.16);
+        g.fillStyle = "#94643c";
+        g.fillRect(x - 1, y, 3, 1);
+        if (age >= 0 && age < 0.34) {
+          var p = age / 0.34;
+          g.globalAlpha = (1 - p) * 0.85;
+          for (var grain = 0; grain < 3; grain++) {
+            g.fillStyle = grain === 1 ? "#c79a63" : "#ffe3a6";
+            g.fillRect(
+              Math.round(x - 1 - p * (4 + grain * 2)),
+              Math.round(y - 1 - 4 * p * (1 - p) * (2.2 + grain * 0.9)),
+              grain === 0 ? 2 : 1,
+              1
+            );
+          }
+        }
+      }
+    }
+    g.restore();
+  }
+
+  function drawBeachRun(g, t, originX, baseY) {
+    var distance = Math.floor(Math.max(0, Math.min(t, SCENES[2].dur) - BEACH_START) * BEACH_SPEED);
+    var x = originX + distance, pair = beachPairFrame(distance % STRIDE);
+    if (pair) {
+      beachSand(g, distance, originX, baseY);
+      for (var d = 0; d < runners.length; d++) {
+        var a = runners[d];
+        var u = ((distance + a.phase) % STRIDE) / STRIDE;
+        var air = Math.max(0, -runnerBob(u));
+        drawContactShadow(g, x + a.x, baseY + a.y, Math.round(7 - air), 2, 0.24 - air * 0.04);
+      }
+      g.drawImage(pair, x - RUN_CX, baseY - RUN_FOOT);
+    }
+    return x;
+  }
+
   function renderScene3B(g, L, t) {
     var A = S.s3, BW = L.BW, cx = Math.round(BW * 0.5);
     var i;
@@ -2532,30 +3043,16 @@
     g.globalAlpha = 1;
     g.globalCompositeOperation = "source-over";
 
-    // Seryozha & Taya strolling barefoot along the glistening surf holding tropical drinks!
-    var walkProg = clamp((t - 5.2) / 5.8, 0, 1);
-    var pairX = lerp(cx - 64, cx + 18, walkProg);
-    var surfY = A.shoreY + 14;
-    var ph = t * 5.2;
+    // Seryozha & Taya running hand-in-hand barefoot along the glistening surf (2-bone IK, zero foot slide!)
+    var originX = Math.max(36, Math.round(cx - 118));
+    var surfY = A.shoreY + 15;
+    var pairX = drawBeachRun(g, t, originX, surfY);
 
-    // Tiny wet footprints trailing behind them on the golden sand
-    for (var fp = 1; fp <= 7; fp++) {
-      var fpx = Math.round(pairX - 10 - fp * 9);
-      if (fpx > 6 && fpx < pairX - 8) {
-        g.fillStyle = "rgba(128,84,48," + Math.max(0.08, 0.36 - fp * 0.04).toFixed(2) + ")";
-        g.fillRect(fpx, surfY - 1 + (fp & 1), 3, 1);
-        g.fillRect(fpx + 4, surfY + 2 - (fp & 1), 3, 1);
-      }
-    }
-
-    drawSeryozhaSide(g, pairX - 8, surfY, 1, ph, { moving: true, barefoot: true, swimwear: false, drinkCol: "#ffd859", sunsetRim: "#ffdca0" });
-    drawTayaSide(g, pairX + 7, surfY + 1, 1, ph + 0.4, { moving: true, barefoot: true, swimwear: false, drinkCol: "#ff6996", t: t, sunsetRim: "#ffdca0" });
-
-    // Floating hearts above barefoot strolling couple
+    // Floating hearts above barefoot beach run
     for (var hi = 0; hi < 2; hi++) {
       var hCycle = ((t * 0.45 + hi * 0.5) % 1);
-      var hx = Math.round(pairX + (hi ? 4 : -4) + Math.sin(t * 3 + hi * 2) * 3);
-      var hy = Math.round(surfY - 26 - hCycle * 22);
+      var hx = Math.round(pairX + (hi ? 6 : -6) + Math.sin(t * 3 + hi * 2) * 3);
+      var hy = Math.round(surfY - 42 - hCycle * 18);
       g.globalAlpha = clamp(Math.sin(hCycle * Math.PI) * 0.95, 0, 1);
       pixelHeart(g, hx, hy, 1, hi ? "#ffd15c" : "#ff5c93", "#fff0f6", "#bf245b");
     }
@@ -3214,6 +3711,13 @@
         st.flashPlayed = true;
         playFoley("clink", 0.08);
       }
+      if (t >= BEACH_START + 0.3) {
+        st.stepTimer -= dt;
+        if (st.stepTimer <= 0) {
+          st.stepTimer = 0.36;
+          playFoley("step_dirt", 0.04);
+        }
+      }
     } else if (S.scene === 3) {
       var ych = S.s4.yacht;
       var yachtX = Math.round(clamp(L.BW * 0.34 - ych.w * 0.56, 8, L.BW * 0.42 - ych.w * 0.5));
@@ -3445,6 +3949,26 @@
         });
       }
     }
+
+    // Seamless twilight card transition into «Через 60 лет · Наша дача»
+    if (S.farmFade) {
+      var progress = clamp(S.farmFade.t / Math.max(0.01, S.farmFade.dur), 0, 1);
+      ctx.save();
+      ctx.globalAlpha = smoothstep(0, 0.62, progress);
+      ctx.fillStyle = "#171322";
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+      var cardA = S.farmFade.card ? smoothstep(0.20, 0.56, progress) : 0;
+      if (cardA > 0) {
+        var cSize = snap8(clamp(H * 0.056, 24, 40)), cy = Math.round(H * 0.43);
+        var cRes = drawCrispText(ctx, "Прошли годы...", cx, cy, cSize, {
+          col: "#ffd866", shadow: "#6b381e", out: "#100c1e", maxW: W * 0.88, alpha: cardA
+        });
+        drawCrispText(ctx, "Через 60 лет · Наша дача", cx, cy + cRes.size + Math.round(10 * dpr), snap8(clamp(H * 0.032, 16, 24)), {
+          col: "#fff4d8", shadow: "#3a2216", out: "#100c1e", maxW: W * 0.88, alpha: cardA
+        });
+      }
+    }
   }
 
   /* ------------------------------------------------------------------ *
@@ -3459,6 +3983,13 @@
       t: parseFloat(cs.paddingTop) || 0,
       b: parseFloat(cs.paddingBottom) || 0
     };
+  }
+
+  function hasDachaTarget() {
+    return Boolean(
+      (S && typeof S.onContinueToFarm === "function") ||
+      (typeof window !== "undefined" && window.Seasons && typeof window.Seasons.openDacha === "function")
+    );
   }
 
   function updateUiLayout() {
@@ -3476,14 +4007,33 @@
     S.closeBtn.style.fontSize = fSize + "px";
 
     S.dock.style.bottom = "max(" + edgeV + "px, calc(env(safe-area-inset-bottom) + " + (edgeV - 2) + "px))";
+    S.dock.style.gap = compact || S.cssW <= 560 ? "6px" : "10px";
     S.prevBtn.style.minHeight = btnH + "px";
     S.prevBtn.style.minWidth = btnH + "px";
     S.nextBtn.style.minHeight = btnH + "px";
     S.nextBtn.style.minWidth = btnH + "px";
+    if (S.dots) updateSceneDots();
   }
 
   function updateSceneDots() {
     if (!S || !S.dots) return;
+    if (S.nextBtn) {
+      var last = S.scene === SCENES.length - 1 && hasDachaTarget();
+      var compactDacha = S.cssW <= 560 || S.cssH <= 330;
+      S.nextBtn.title = last ? "Через 60 лет · Наша дача" : "Следующая сцена (ArrowRight / Space)";
+      S.nextBtn.setAttribute("aria-label", last ? "Через 60 лет · Наша дача" : "Следующая сцена");
+      S.nextBtn.style.borderColor = last ? "#ffd866" : "#ff5c93";
+      S.nextBtn.style.color = last ? "#ffe896" : "#fff8ee";
+      S.nextBtn.style.padding = last ? (compactDacha ? "0 10px" : "0 14px") : "0 10px";
+      S.nextBtn.style.whiteSpace = "nowrap";
+      if (last) {
+        var lbl = document.createElement("span");
+        lbl.textContent = compactDacha ? "На дачу" : "Через 60 лет · Наша дача";
+        S.nextBtn.replaceChildren(lbl, makePixelIcon("media/sprites/ui/arrow_right.png", ">"));
+      } else {
+        S.nextBtn.replaceChildren(makePixelIcon("media/sprites/ui/arrow_right.png", ">"));
+      }
+    }
     for (var i = 0; i < S.dots.length; i++) {
       var d = S.dots[i];
       var active = i === S.scene;
@@ -3540,10 +4090,18 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Scene Switching with Smooth Cinematic Crossfade/Wipe
+   * Seamless Post-Epilogue Dacha Handoff & Scene Switching
    * ------------------------------------------------------------------ */
+  var FARM_OUTRO = 1.55;
+  function beginFarmExit(manual) {
+    if (!S || S.farmFade) return;
+    S.farmFade = { t: 0, dur: manual ? 0.36 : FARM_OUTRO, card: !manual };
+    if (manual) playUiCue("browse", "paper", 0.09);
+  }
+
   function goScene(nextIdx, dir, playSound) {
-    if (!S) return;
+    if (!S || S.farmFade) return;
+    if (nextIdx === SCENES.length && hasDachaTarget()) return beginFarmExit(playSound);
     var target = ((nextIdx % SCENES.length) + SCENES.length) % SCENES.length;
     if (S.buf && S.transBuf) {
       var tg = S.transBuf.getContext("2d");
@@ -3552,7 +4110,7 @@
       S.trans = { t: 0, dur: 0.72, dir: dir || 1 };
     }
     resetSceneState(target);
-    if (playSound) playFoley("paper", 0.08);
+    if (playSound) playUiCue("browse", "paper", 0.08);
   }
 
   /* ------------------------------------------------------------------ *
@@ -3561,6 +4119,10 @@
   function frame(now) {
     if (!S) return;
     S.raf = requestAnimationFrame(frame);
+    if (S.portraitPause && S.portraitPause.matches) {
+      S.last = now;
+      return;
+    }
     var dt = S.last ? (now - S.last) / 1000 : 0.016;
     S.last = now;
     if (!(dt > 0)) dt = 0.016;
@@ -3570,8 +4132,17 @@
     S.sceneT += dt;
 
     var curSc = SCENES[S.scene];
-    if (S.autoAdvance && S.sceneT >= curSc.dur) {
-      goScene(S.scene + 1, 1, false);
+    if (S.autoAdvance && !S.farmFade) {
+      if (S.scene === SCENES.length - 1 && hasDachaTarget() && S.sceneT >= curSc.dur - FARM_OUTRO) {
+        beginFarmExit(false);
+      } else if (S.sceneT >= curSc.dur) {
+        goScene(S.scene + 1, 1, false);
+        curSc = SCENES[S.scene];
+      }
+    }
+    if (S.farmFade) {
+      S.farmFade.t += dt;
+      if (S.farmFade.t >= S.farmFade.dur) { exit(true, null); return; }
     }
 
     updateCurrentScene(dt);
@@ -3624,7 +4195,22 @@
     var k = e.key, c = e.code;
     if (k === "Escape" || k === "Esc") {
       e.preventDefault(); e.stopPropagation();
-      exit();
+      exit(false);
+      return;
+    }
+    if (k === "Tab") {
+      var buttons = Array.prototype.slice.call(S.root.querySelectorAll("button"));
+      if (buttons.length) {
+        var first = buttons[0], last = buttons[buttons.length - 1];
+        if (!S.root.contains(document.activeElement) || (e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) {
+          e.preventDefault(); e.stopPropagation();
+          (e.shiftKey ? last : first).focus();
+        }
+      }
+      return;
+    }
+    if ((k === " " || k === "Spacebar" || c === "Space") && e.target && e.target.closest && e.target.closest(".epilogue-overlay button")) {
+      e.stopPropagation();
       return;
     }
     if (k === "ArrowRight" || c === "ArrowRight" || k === " " || k === "Spacebar" || c === "Space") {
@@ -3639,6 +4225,7 @@
     }
     if (k === "ArrowUp" || c === "ArrowUp" || c === "KeyW") {
       e.preventDefault(); e.stopPropagation();
+      if (!S.keyBoost && S.scene === 0) playUiCue("confirm", "whoosh", 0.05);
       S.keyBoost = true;
       return;
     }
@@ -3664,6 +4251,7 @@
     S.ptrId = e.pointerId;
     S.ptrStartX = e.clientX;
     S.ptrStartY = e.clientY;
+    if (!S.ptrBoost && S.scene === 0) playUiCue("confirm", "whoosh", 0.05);
     S.ptrBoost = true;
     if (e.cancelable) e.preventDefault();
   }
@@ -3691,12 +4279,43 @@
   function onResize() { resize(); }
   function prevent(e) { if (e.cancelable) e.preventDefault(); }
 
-  function exit() {
+  function exit(garden, cue) {
     if (!S) return;
+    if (cue !== null) playUiCue(cue || "back", "type_click", 0.08);
     var cb = S.onExit;
+    var farmCb = S.onContinueToFarm;
+    var goFarm = garden === true;
     stop();
+    if (goFarm) {
+      if (typeof farmCb === "function") {
+        try { farmCb({ fromEpilogue: true }); } catch (e) { if (window.console) console.error(e); }
+        return;
+      }
+      if (window.Seasons && typeof window.Seasons.openDacha === "function") {
+        if (typeof cb === "function" && cb.length > 0) {
+          try { cb(true); } catch (e) { if (window.console) console.error(e); }
+          return;
+        }
+        var storage = null;
+        try { storage = window.localStorage; } catch (e) { storage = null; }
+        window.Seasons.openDacha({
+          storage: storage,
+          fromEpilogue: true,
+          onClose: function () {
+            if (typeof cb === "function") {
+              try { cb(false); } catch (e) { if (window.console) console.error(e); }
+            }
+          }
+        });
+        return;
+      }
+      if (typeof cb === "function") {
+        try { cb(true); } catch (e) { if (window.console) console.error(e); }
+      }
+      return;
+    }
     if (typeof cb === "function") {
-      try { cb(); } catch (e) { if (window.console) console.error(e); }
+      try { cb(false); } catch (e) { if (window.console) console.error(e); }
     }
   }
 
@@ -3730,9 +4349,14 @@
   }
 
   function start(onExit, opts) {
+    window.__mdEpilogueOpen = true;
+    if (typeof window.__mdStopFinale === "function") {
+      try { window.__mdStopFinale(); } catch (e) { /* ignore */ }
+    }
     opts = opts || {};
     if (S) {
       if (typeof onExit === "function") S.onExit = onExit;
+      if (typeof opts.onContinueToFarm === "function") S.onContinueToFarm = opts.onContinueToFarm;
       if (typeof opts.scene === "number") goScene(opts.scene, 1, false);
       return;
     }
@@ -3742,6 +4366,10 @@
 
     S = {
       onExit: typeof onExit === "function" ? onExit : null,
+      onContinueToFarm: typeof opts.onContinueToFarm === "function" ? opts.onContinueToFarm : null,
+      farmFade: null,
+      priorFocus: document.activeElement,
+      portraitPause: window.matchMedia ? window.matchMedia("(orientation: portrait) and (max-width: 900px)") : null,
       font: fontFamily(),
       autoAdvance: opts.autoAdvance !== false,
       scene: startScene,
@@ -3770,7 +4398,11 @@
     var root = document.createElement("div");
     root.className = "epilogue-overlay";
     root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
     root.setAttribute("aria-label", "Эпилог · Серёжа и Тая");
+    var focusStyle = document.createElement("style");
+    focusStyle.textContent = ".epilogue-overlay button:focus-visible{outline:2px solid #8febed!important;outline-offset:2px}";
+    root.appendChild(focusStyle);
     root.style.cssText =
       "position:fixed;inset:0;left:0;top:0;right:0;bottom:0;z-index:80;background:#161124;overflow:hidden;" +
       "touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;";
@@ -3801,14 +4433,14 @@
     var closeLabel = document.createElement("span");
     closeLabel.textContent = "Закрыть";
     closeBtn.appendChild(closeLabel);
-    closeBtn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); exit(); });
+    closeBtn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); exit(false); });
     root.appendChild(closeBtn);
 
-    // Bottom-center compact scene switcher dock: [Prev] [4 scene dots] [Next]
+    // Bottom-center compact scene switcher dock: [Prev] [4 scene dots] [Next / Через 60 лет · Наша дача]
     var dock = document.createElement("div");
     dock.style.cssText =
       "position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:3;" +
-      "display:inline-flex;align-items:center;gap:10px;pointer-events:auto;";
+      "display:inline-flex;align-items:center;gap:10px;max-width:calc(100vw - 16px);pointer-events:auto;";
 
     var prevBtn = stylePixelBtn(document.createElement("button"));
     prevBtn.style.padding = "0 10px";
@@ -3845,8 +4477,9 @@
         db.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
         db.addEventListener("click", function (e) {
           e.preventDefault(); e.stopPropagation();
+          if (S.farmFade) return;
           if (idx !== S.scene) goScene(idx, idx > S.scene ? 1 : -1, true);
-          else { S.sceneT = 0; resetSceneState(idx); }
+          else { playUiCue("browse", "paper", 0.08); S.sceneT = 0; resetSceneState(idx); }
         });
         dotsWrap.appendChild(db);
         dots.push({ btn: db, fill: fill });
@@ -3874,6 +4507,7 @@
     S.dots = dots;
 
     (document.body || document.documentElement).appendChild(root);
+    try { closeBtn.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
 
     // Pre-build shared pixel sprites & soft additive glow maps
     S.lambo = buildLamborghiniSprite();
@@ -3913,6 +4547,7 @@
     if (!S) return;
     var st = S;
     S = null;
+    window.__mdEpilogueOpen = false;
     try { cancelAnimationFrame(st.raf); } catch (e) { /* ignore */ }
     if (st.listeners) {
       for (var i = 0; i < st.listeners.length; i++) {
@@ -3921,6 +4556,9 @@
       }
     }
     if (st.root && st.root.parentNode) st.root.parentNode.removeChild(st.root);
+    if (st.priorFocus && st.priorFocus.isConnected && typeof st.priorFocus.focus === "function") {
+      try { st.priorFocus.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
   }
 
   function isOpen() { return !!S; }

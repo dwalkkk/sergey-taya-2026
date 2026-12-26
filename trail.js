@@ -1072,23 +1072,36 @@
   }
 
   /* -------------------- Региональная архитектура и сюжетные пропы -------------------- */
-  // Южный кипарис «Орлёнка» (Регионы 1 и 4)
-  function drawSouthernCypress(ctx, x, y, s, t) {
+  // Южный кипарис «Орлёнка» (Регионы 1 и 4) с плавным ветром WorldWind (0 джиттера)
+  function drawSouthernCypress(ctx, x, y, s, t, calm) {
     const step = s || 2.6;
-    const px = makePx(ctx, x, y, step);
-    const sway = Math.round(Math.sin((t || 0) * 1.8 + x * 0.02) * 0.6);
-    drawUnifiedPropShadow(ctx, x, y, step, { kind: "tree", rootR: 3, rx: 6, ry: 3, trunkH: 14 });
+    const bx = Math.round(x);
+    const by = Math.round(y);
+    const px = makePx(ctx, bx, by, step);
+    const lean = treeLean({ x: bx, y: by }, t || 0, Boolean(calm)) * 0.85;
+    drawUnifiedPropShadow(ctx, bx, by, step, { kind: "tree", rootR: 3, rx: 6, ry: 3, trunkH: 14 });
+    // Неподвижный ствол у земли
     px(-2, -6, 4, 6, "#3b2618");
     px(-1, -6, 2, 6, "#69452c");
+    // Плавный наклон хвойной кроны вокруг вершины ствола (без рваного Math.round джиттера!)
     const layers = [
       [-6, 12, -11], [-7, 14, -17], [-6, 12, -23],
-      [-5, 10, -29], [-4, 8, -34], [-3 + sway, 6, -38], [-1 + sway, 3, -41],
+      [-5, 10, -29], [-4, 8, -34], [-3, 6, -38], [-1, 3, -41],
     ];
+    ctx.save();
+    if (Math.abs(lean) >= 0.0005) {
+      const pivotY = Math.round(by - 6 * step);
+      ctx.translate(bx, pivotY);
+      ctx.transform(1, 0, -lean, 1, 0, 0);
+      ctx.translate(-bx, -pivotY);
+    }
+    const cpx = makePx(ctx, bx, by, step);
     layers.forEach(([lx, lw, ly], idx) => {
-      px(lx - 1, ly, lw + 2, 6, "#132e1d");
-      px(lx, ly + 1, lw, 5, idx % 2 === 0 ? "#1f5934" : "#286e40");
-      px(lx + 1, ly + 1, Math.max(2, Math.floor(lw * 0.45)), 4, "#469656");
+      cpx(lx - 1, ly, lw + 2, 6, "#132e1d");
+      cpx(lx, ly + 1, lw, 5, idx % 2 === 0 ? "#1f5934" : "#286e40");
+      cpx(lx + 1, ly + 1, Math.max(2, Math.floor(lw * 0.45)), 4, "#469656");
     });
+    ctx.restore();
   }
 
   // Орлятский вечерний костёр с брёвнами для посиделок у моря (Регион 1)
@@ -1723,65 +1736,6 @@
       }
     }
 
-    // 3. Органичная лесная опушка по внешним сухопутным границам карты (не перекрывая Чёрное море и Байкал!)
-    if (S) {
-      const rng = mulberry32((cx * 733 + cy * 9917 + 42) >>> 0);
-      const borderTrees = [];
-      const addTree = (ax, ay) => {
-        const wx = x0 + ax * 2;
-        const wy = y0 + ay * 2;
-        if (isRoadAt(wx, wy, 50) || isWaterAt(wx, wy, 36)) return;
-        if (wx <= 2400 && wy > blackSeaShoreY(wx) - 68) return;
-        if (wx > baikalShoreX(wy) - 108 && wy >= 140 && wy <= 920) return;
-        borderTrees.push({ x: ax, y: ay, wx, wy, season: seasonAt(wx, wy), pick: rng() });
-      };
-      if (cy === 0) {
-        for (let ax = 10; ax < aw; ax += 22) {
-          const wx = x0 + ax * 2;
-          const depth = 22 + Math.round(smoothNoise(wx / 220, 1.3) * 28);
-          addTree(ax + Math.round((rng() - 0.5) * 12), 18 + Math.round(rng() * 14));
-          addTree(ax + Math.round((rng() - 0.5) * 14), depth + Math.round(rng() * 16));
-        }
-      }
-      if (cy === CHUNKS_Y - 1) {
-        for (let ax = 10; ax < aw; ax += 22) {
-          const wx = x0 + ax * 2;
-          if (wx < 2420) continue; // Юг запада и центра открыт к Чёрному морю!
-          const depth = 22 + Math.round(smoothNoise(wx / 220, 9.1) * 28);
-          addTree(ax + Math.round((rng() - 0.5) * 12), ah - 12 - Math.round(rng() * 14));
-          addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - Math.round(rng() * 16));
-        }
-      }
-      if (cx === 0) {
-        for (let ay = 20; ay < ah; ay += 22) {
-          const wy = y0 + ay * 2;
-          const depth = 22 + Math.round(smoothNoise(2.4, wy / 210) * 30);
-          addTree(18 + Math.round(rng() * 14), ay + Math.round((rng() - 0.5) * 12));
-          addTree(depth + Math.round(rng() * 18), ay + Math.round((rng() - 0.5) * 12));
-        }
-      }
-      if (cx === CHUNKS_X - 1) {
-        for (let ay = 20; ay < ah; ay += 22) {
-          const wy = y0 + ay * 2;
-          if (wy >= 110 && wy <= 960) continue; // Восток СВ открыт к озеру Байкал и Шаманке!
-          const depth = 22 + Math.round(smoothNoise(8.6, wy / 210) * 28);
-          addTree(aw - 18 - Math.round(rng() * 14), ay + Math.round((rng() - 0.5) * 12));
-          addTree(aw - depth - Math.round(rng() * 18), ay + Math.round((rng() - 0.5) * 12));
-        }
-      }
-      borderTrees.sort((a, b) => a.y - b.y);
-      borderTrees.forEach((tr) => {
-        if (tr.season === "winter") {
-          if (tr.pick < 0.65) S.drawPineTree(ctx, tr.x, tr.y, 1.5, "winter");
-          else S.drawBirchTree(ctx, tr.x, tr.y, 1.5, 0, "winter");
-        } else {
-          if (tr.pick < 0.45) S.drawRoundTree(ctx, tr.x, tr.y, 1.5, tr.season);
-          else if (tr.pick < 0.78) S.drawPineTree(ctx, tr.x, tr.y, 1.5, tr.season);
-          else S.drawBirchTree(ctx, tr.x, tr.y, 1.5, 0, tr.season);
-        }
-      });
-    }
-
     return c;
   }
 
@@ -1792,10 +1746,768 @@
     return chunkCache[idx];
   }
 
+  /* -------------------- Живая лесная опушка, плавный ветер WorldWind и окклюзия (0 getImageData!) -------------------- */
+  const quietWeather = (typeof window !== "undefined" && window.matchMedia)
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+
+  const forestSprites = new Map();
+  const treeItems = new WeakMap();
+  const isTree = (it) => it && (it.kind === "pine" || it.kind === "birch" || it.kind === "round_tree");
+
+  // 6 авторских форм лиственных крон и 6 профилей елей/сосен из v151
+  const BOUGHS = [
+    [[0,0,-2,7,-1,13,3,18,4,26,2,31,4,36],[-1,12,-5,18,-11,20,-14,25,-14,29],[3,18,8,21,12,22,15,28],[4,25,-1,28,-6,32,-5,36],[2,31,7,33,10,37]],
+    [[0,0,2,6,1,13,-2,18,-6,23,-7,30,-5,38],[1,11,6,16,8,23,12,27,12,33],[-5,22,-11,25,-15,25,-17,30],[-7,29,-11,32,-12,37],[8,23,5,28,5,33]],
+    [[0,0,3,6,3,12,-1,17,-6,21,-10,28,-9,34],[-1,17,4,18,9,23,12,23,14,26],[-6,21,-11,22,-16,26,-18,31],[-9,27,-4,30,-3,36],[9,23,8,28,11,32]],
+    [[0,0,-1,9,1,16,0,23,3,28,2,34,4,40],[1,15,-5,19,-9,25,-10,30],[0,22,5,23,10,29,9,34],[2,28,-3,31,-4,36],[2,34,7,36,8,39]],
+    [[0,0,-3,5,-3,10,1,15,3,20,1,25,4,31],[-3,9,-7,14,-13,15,-16,19,-17,25],[1,15,8,16,13,20,16,25],[3,20,-4,23,-8,28,-7,32],[13,20,10,25,11,29]],
+    [[0,0,2,6,0,12,0,17,-3,22,-3,28,-7,35],[0,12,-6,16,-10,17,-13,23,-12,28],[0,17,4,21,7,27,6,35],[-3,27,1,30,2,34],[4,21,10,22,14,26,15,32]],
+  ];
+  const LEAF_INKS = {
+    spring: [
+      ["#354e40","#52734b","#80a55c","#b2c877","#e1dc9c","#f6f1c8"],
+      ["#694655","#946474","#b97c87","#dca3a6","#f1c3ba","#fff0d6"],
+    ],
+    summer: [
+      ["#253f37","#365c44","#4e8052","#79a25f","#aac375","#d8d694"],
+      ["#25443a","#326448","#468653","#6ba35c","#97bf6d","#cad78c"],
+    ],
+    autumn: [
+      ["#68454a","#9b5541","#c37745","#de9d52","#efbe6b","#f9d99a"],
+      ["#62404a","#853e46","#a84b47","#c96b50","#e89465","#f6bb85"],
+      ["#665035","#937439","#b99845","#d8b454","#efd273","#f9e4a0"],
+    ],
+  };
+  const NEEDLE_INKS = {
+    winter: ["#304b51","#385d58","#46756a","#698f7e","#9db9a4"],
+    spring: ["#2b463d","#3c6550","#578463","#79a573","#abc589"],
+    summer: ["#263e3a","#335945","#477457","#66916a","#91ab75"],
+    autumn: ["#394b40","#485e46","#637950","#86945e","#b0aa72"],
+  };
+  const FIRS = [
+    [37,7,14,1,[1,0.86,0.68,0.49,0.30],[0.91,1,0.62,0.56,0.27]],
+    [40,12,11,-2,[0.81,1,0.85,0.58,0.28],[1,0.77,0.71,0.47,0.31]],
+    [33,6,16,3,[1,0.78,0.62,0.47],[0.70,0.96,0.59,0.35]],
+    [36,13,14,-3,[0.73,0.98,0.62,0.37],[1,0.64,0.76,0.32]],
+    [32,6,12,0,[0.90,1,0.67,0.40],[1,0.78,0.68,0.34]],
+    [39,9,13,2,[0.82,1,0.76,0.60,0.34],[1,0.79,0.84,0.48,0.25]],
+  ];
+
+  // Лесная опушка по внешним сухопутным границам карты (не перекрывает Чёрное море и Байкал!)
+  function buildForestEdge() {
+    const trees = [];
+    for (let cy = 0; cy < CHUNKS_Y; cy++) {
+      for (let cx = 0; cx < CHUNKS_X; cx++) {
+        if (cx !== 0 && cy !== 0 && cx !== CHUNKS_X - 1 && cy !== CHUNKS_Y - 1) continue;
+        const x0 = cx * CHUNK_SIZE;
+        const y0 = cy * CHUNK_SIZE;
+        const cw = Math.min(CHUNK_SIZE, W - x0);
+        const ch = Math.min(CHUNK_SIZE, H - y0);
+        const aw = Math.ceil(cw / 2);
+        const ah = Math.ceil(ch / 2);
+        const rng = mulberry32((cx * 733 + cy * 9917 + 42) >>> 0);
+        const addTree = (ax, ay) => {
+          const wx = x0 + ax * 2;
+          const wy = y0 + ay * 2;
+          if (isRoadAt(wx, wy, 50) || isWaterAt(wx, wy, 36)) return;
+          if (wx <= 2400 && wy > blackSeaShoreY(wx) - 68) return;
+          if (wx > baikalShoreX(wy) - 108 && wy >= 140 && wy <= 920) return;
+          const season = seasonAt(wx, wy);
+          const pick = rng();
+          const kind = season === "winter"
+            ? (pick < 0.62 ? "pine" : pick < 0.85 ? "birch" : "round_tree")
+            : (pick < 0.44 ? "round_tree" : pick < 0.76 ? "pine" : "birch");
+          trees.push({ x: Math.round(wx / 4) * 4, y: Math.round(wy / 4) * 4, s: 3, season, kind });
+        };
+        if (cy === 0) {
+          for (let ax = 10; ax < aw; ax += 22) {
+            const wx = x0 + ax * 2;
+            const depth = 22 + Math.round(smoothNoise(wx / 220, 1.3) * 28);
+            addTree(ax + Math.round((rng() - 0.5) * 12), 18 + Math.round(rng() * 14));
+            addTree(ax + Math.round((rng() - 0.5) * 14), depth + Math.round(rng() * 16));
+          }
+        }
+        if (cy === CHUNKS_Y - 1) {
+          for (let ax = 10; ax < aw; ax += 22) {
+            const wx = x0 + ax * 2;
+            if (wx < 2420) continue; // Юг запада и центра открыт к Чёрному морю!
+            const depth = 22 + Math.round(smoothNoise(wx / 220, 9.1) * 28);
+            addTree(ax + Math.round((rng() - 0.5) * 12), ah - 12 - Math.round(rng() * 14));
+            addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - Math.round(rng() * 16));
+          }
+        }
+        if (cx === 0) {
+          for (let ay = 20; ay < ah; ay += 22) {
+            const wy = y0 + ay * 2;
+            const depth = 22 + Math.round(smoothNoise(2.4, wy / 210) * 30);
+            addTree(18 + Math.round(rng() * 14), ay + Math.round((rng() - 0.5) * 12));
+            addTree(depth + Math.round(rng() * 18), ay + Math.round((rng() - 0.5) * 12));
+          }
+        }
+        if (cx === CHUNKS_X - 1) {
+          for (let ay = 20; ay < ah; ay += 22) {
+            const wy = y0 + ay * 2;
+            if (wy >= 110 && wy <= 960) continue; // Восток СВ открыт к озеру Байкал и Шаманке!
+            const depth = 22 + Math.round(smoothNoise(8.6, wy / 210) * 28);
+            addTree(aw - 18 - Math.round(rng() * 14), ay + Math.round((rng() - 0.5) * 12));
+            addTree(aw - depth - Math.round(rng() * 18), ay + Math.round((rng() - 0.5) * 12));
+          }
+        }
+      }
+    }
+    return trees;
+  }
+
+  function bakeTree(kind, season, v, flip) {
+    const canvas = document.createElement("canvas");
+    const ox = 25;
+    const oy = 46;
+    canvas.width = 60;
+    canvas.height = 60;
+    const g = canvas.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const pine = kind === "pine";
+    const birch = kind === "birch";
+    const winter = season === "winter";
+    drawUnifiedPropShadow(g, ox, oy, 1, {
+      kind: "tree",
+      rootR: 4,
+      rx: winter && !pine ? 8 : (pine ? 10 : 11),
+      ry: 3,
+      trunkH: pine ? 16 : 19,
+    });
+    const px = (x, h, w, d, col) => {
+      g.fillStyle = col;
+      g.fillRect(ox + Math.round(x), oy - Math.round(h), w, d);
+    };
+    const rng = mulberry32(1709 + v * 113 + (pine ? 41 : birch ? 919 : 0));
+    const bark = birch
+      ? ["#414553","#737982","#b5b4aa","#e9dfc9","#5b5860"]
+      : (winter
+        ? ["#493f4a","#725954","#9b7562","#c59a79","#695660"]
+        : ["#483c3b","#6c5143","#997556","#bd9369","#67554e"]);
+
+    function stick(a, width, taper, snow) {
+      const dots = [];
+      for (let j = 2; j < a.length; j += 2) {
+        const x0 = a[j - 2];
+        const h0 = a[j - 1];
+        const dx = a[j] - x0;
+        const dh = a[j + 1] - h0;
+        const n = Math.max(Math.abs(dx), Math.abs(dh), 1);
+        for (let i = 0; i < n || (i === n && j === a.length - 2); i++) {
+          const u = i / n;
+          const life = (j / 2 - 1 + u) / (a.length / 2 - 1);
+          dots.push([
+            Math.round(x0 + dx * u),
+            Math.round(h0 + dh * u),
+            Math.max(1, Math.round(width + (taper - width) * life)),
+            Math.abs(dx) > 0.7 * Math.abs(dh),
+          ]);
+        }
+      }
+      for (let i = 0; i < dots.length; i++) {
+        const [x, h, w] = dots[i];
+        px(x - (w >> 1), h + (w >> 1), w, w, w === 1 ? bark[4] : bark[0]);
+      }
+      for (let i = 0; i < dots.length; i++) {
+        const [x, h, w, ledge] = dots[i];
+        const l = x - (w >> 1);
+        const top = h + (w >> 1);
+        if (w >= 3) px(l + 1, top - 1, w - 2, w - 2, bark[birch ? 3 : 1]);
+        if (w >= 4) px(l + 1, top - 1, 1, Math.max(1, w - 3), bark[2]);
+        if (w >= 4 && i % 10 < 4) px(l + 1, h, 1, 1, bark[3]);
+        if (birch && w >= 3 && i % 8 === 3) px(l + (i % 3 ? w - 2 : 0), h, 2, 1, bark[0]);
+        if (snow && ledge && h > 10 && i % 12 > 2) {
+          px(l, top + 1, Math.max(1, w - 1), 1, "#b6cadd");
+          if (i % 12 > 4) px(l, top + 2, Math.max(1, w - 2), 1, "#f2eddb");
+        }
+      }
+    }
+
+    const rootWidth = birch ? 5 : 7;
+    if (winter) {
+      px(-8, 0, 15, 2, "#a4bacd");
+      px(-6, 2, 11, 2, "#c6d9e3");
+      px(-5, 3, 7, 2, "#edf0e7");
+    }
+    stick([-rootWidth, 0, -3, 1, 0, 5], 2, 4, false);
+    stick([rootWidth, 0, 3, 2, 0, 5], 2, 4, false);
+
+    if (pine) {
+      const [Ht, foot, span, leanF, L, R] = FIRS[v];
+      const p = NEEDLE_INKS[season] || NEEDLE_INKS.summer;
+      stick([0, 0, 0, 7, flip * leanF, Math.round(Ht * 0.56), flip * leanF, Ht - 1], 5, 1, false);
+      for (let k = 0; k < L.length; k++) {
+        const y = foot + Math.round(k * (Ht - foot - 6) / (L.length - 1));
+        const cx = Math.round(leanF * flip * (y / Ht));
+        const left = Math.round(span * (flip < 0 ? R[k] : L[k]));
+        const right = Math.round(span * (flip < 0 ? L[k] : R[k]));
+        const rise = k === L.length - 1 ? Ht - y : Math.round((Ht - foot) / L.length) + 5;
+        for (let x = -left; x <= right; x++) {
+          const u = Math.abs(x) / Math.max(1, x < 0 ? left : right);
+          const teeth = (Math.abs(x * 3 + k * 5) % 9 < 3) ? 1 : 0;
+          const ridge = Math.round(rise * (1 - Math.pow(u, 0.74)));
+          const hem = Math.round(2 * (1 - u)) + teeth - (u > 0.76 ? 2 : 0);
+          const top = y + ridge;
+          const bot = y - 1 + hem;
+          px(cx + x, top, 1, Math.max(1, top - bot + 1), p[0]);
+          if (top - bot > 1) px(cx + x, top - 1, 1, top - bot - 1, p[1]);
+          if (top - bot > 3) px(cx + x, top, 1, Math.max(1, Math.floor((top - bot) * 0.58)), p[x < 0 ? 3 : 2]);
+          if (x < 0 && (x + k * 2) % 6 === 0) px(cx + x, top, 2, 1, p[4]);
+          if (winter && u < 0.9 && ((x + left + k * 3) % 11 > 1 || u < 0.2)) {
+            px(cx + x, top + 1, 1, Math.min(3, top - bot + 1), "#afc7d4");
+            if (x < 2 || u < 0.55) px(cx + x, top + 1, 1, 1, "#edf0e6");
+          }
+        }
+      }
+    } else {
+      const limbs = BOUGHS[v].map((a) => a.map((n, i) => Math.round(
+        i % 2
+          ? n * (winter ? (birch ? 1.03 : 1) : (birch ? 0.88 : 0.81))
+          : n * flip * (birch ? 0.76 : 1)
+      )));
+      for (let k = limbs.length - 1; k >= 0; k--) {
+        const a = limbs[k];
+        const j = a.length - 4;
+        const x = a[j];
+        const h = a[j + 1];
+        const out = Math.sign(a[j + 2] - x) || ((k % 2 ? 1 : -1) * flip);
+        if (winter) {
+          const q = k === 0 ? 4 : 3;
+          stick([x, h, x - out * q, h + 2, x - out * (q + 1), h + 5 + (k + v) % 2], 2, 1, false);
+          if (k % 2 === 0) stick([a[2], a[3], a[2] + out * 3, a[3] + 3, a[2] + out * 3, a[3] + 6], 1, 1, false);
+        }
+        stick(a, k === 0 ? (birch ? 5 : 6) : 3, 1, winter);
+      }
+      if (winter) {
+        for (let m = 1; m < limbs.length; m++) {
+          const a = limbs[m];
+          let best = 2;
+          let score = 0;
+          for (let j = 2; j < a.length; j += 2) {
+            const q = Math.abs(a[j] - a[j - 2]) / (1 + Math.abs(a[j + 1] - a[j - 1]));
+            if (q > score) { best = j; score = q; }
+          }
+          if (score < 0.8) continue;
+          const dx = a[best] - a[best - 2];
+          const dh = a[best + 1] - a[best - 1];
+          const len = Math.abs(dx);
+          for (let i = 1; i < len; i++) {
+            const x = a[best - 2] + Math.sign(dx) * i;
+            const h = Math.round(a[best - 1] + dh * i / len) + 2;
+            px(x, h, 1, 2, "#b7cbdc");
+            px(x, h + 1, 1, 1, i % 5 === 0 ? "#dce4e8" : "#fbf2df");
+          }
+        }
+      } else {
+        const paletteList = LEAF_INKS[season] || LEAF_INKS.summer;
+        const swatch = season === "autumn"
+          ? (birch ? 2 : v % 3)
+          : (season === "spring" ? (birch || v % 3 !== 1 ? 0 : 1) : v % 2);
+        const p = paletteList[swatch % paletteList.length];
+        function tuft(cx, cy, rx, ry, front) {
+          for (let row = -ry; row <= ry; row++) {
+            const wide = Math.sqrt(Math.max(0, 1 - Math.pow(row / (ry + 0.35), 2)));
+            const a = Math.round(rx * wide) + (row % 3 === 0 ? 1 : 0);
+            const b = Math.round(rx * wide) + (row % 4 === 0 ? 1 : 0);
+            const h = cy - row;
+            px(cx - a, h, a + b + 1, 1, p[0]);
+            if (a + b > 2) px(cx - a + 1, h, a + b - 1, 1, row > ry * 0.57 ? p[1] : p[2]);
+            if (row < ry * 0.3 && a > 1) {
+              px(cx - a + 1, h, Math.max(1, Math.round((a + b) * (0.44 - (row / ry) * 0.18))), 1, p[3]);
+            }
+          }
+          for (let n = 0; n < rx + 1; n++) {
+            const x = cx + Math.round((rng() - 0.5) * rx * 1.35);
+            const h = cy + Math.round((rng() - 0.27) * ry);
+            px(x, h, 2, 1, p[n % 4 ? 3 : 4]);
+            if (n % 3 === 0) px(x - 1, h - 1, 2, 1, p[4]);
+            if (season === "spring" && (n + v) % 4 === 0) {
+              px(x, h, 2, 2, birch ? "#dbdd95" : "#e7b5b3");
+              px(x, h + 1, 1, 1, birch ? p[5] : "#fff0d8");
+            }
+          }
+          for (let n = 0; n < 3; n++) {
+            const x = cx - rx + 2 + Math.floor(rng() * Math.max(1, 2 * rx - 3));
+            const h = cy - ry + 1;
+            px(x, h, 2, birch ? 3 + (n % 2) : 2, p[n % 2 ? 1 : 2]);
+          }
+          if (front) px(cx - Math.floor(rx / 2), cy + ry - 2, 2, 1, p[4]);
+        }
+        const tips = limbs.map((a) => [a[a.length - 2], a[a.length - 1]]);
+        for (let j = tips.length - 1; j >= 0; j--) {
+          const [x, h] = tips[j];
+          tuft(x, h - 2, birch ? 3 + (j + v) % 2 : 4 + (j + v) % 2, birch ? 5 + (j % 2) : 4 + (j % 2), false);
+        }
+        const joint = limbs[0];
+        tuft(joint[6], joint[7] + 5, birch ? 6 : 8, birch ? 7 : 6, true);
+        const side = limbs[1];
+        tuft(side[4], side[5] + 2, birch ? 4 : 6, 5, true);
+      }
+    }
+    if (winter) {
+      px(-10, 0, 8, 2, "#b4cbd7");
+      px(-9, 1, 6, 1, "#f5f2e7");
+      px(-6, 2, 3, 1, "#e2e8e4");
+      px(3, 0, 6, 2, "#c6d9df");
+      px(4, 1, 4, 1, "#f5f2e7");
+      px(9, 0, 2, 1, "#e7ebdf");
+    } else {
+      px(-5, 1, 2, 2, "#617956");
+      px(-6, 2, 1, 2, "#93a264");
+      px(4, 1, 3, 1, "#747b51");
+    }
+    return { canvas, ox, oy };
+  }
+
+  function getTreeArt(item) {
+    let art = treeItems.get(item);
+    if (art) return art;
+    const season = item.season || seasonAt(item.x, item.y) || "summer";
+    const v = Math.floor(hash2(item.x, item.y) * 6);
+    const flip = hash2(item.y + 53, item.x - 19) < 0.5 ? -1 : 1;
+    const key = `${item.kind}:${season}:${v}:${flip}`;
+    art = forestSprites.get(key);
+    if (!art) {
+      art = bakeTree(item.kind, season, v, flip);
+      forestSprites.set(key, art);
+    }
+    treeItems.set(item, art);
+    return art;
+  }
+
+  const forkHeight = 13;
+  let sceneWindTime = 0;
+  let sceneWindCalm = false;
+
+  function treeLean(it, t, calm) {
+    if (calm) return 0;
+    const WW = window.WorldWind;
+    if (WW && typeof WW.getSway === "function") {
+      return (WW.getSway(it.x, it.y, t) || 0) * 0.040;
+    }
+    return 0;
+  }
+
+  function drawForestTree(ctx, item, t, calm) {
+    const art = getTreeArt(item);
+    if (!art) return;
+    const sc = Math.max(1, Math.round(item.s || 3));
+    const img = art.canvas;
+    const w = img.width;
+    const h = img.height;
+    const x = Math.round(item.x / sc) * sc - art.ox * sc;
+    const y = Math.round(item.y / sc) * sc - art.oy * sc;
+    const lean = treeLean(item, t || 0, Boolean(calm));
+    const fork = art.oy - forkHeight;
+
+    // Неподвижный ствол и тень у корней
+    ctx.drawImage(img, 0, fork, w, h - fork, x, y + fork * sc, w * sc, (h - fork) * sc);
+
+    // Плавный сдвиг кроны от бегущего фронта ветра WorldWind (0 джиттера, 0 getImageData!)
+    if (Math.abs(lean) < 0.0005) {
+      ctx.drawImage(img, 0, 0, w, fork, x, y, w * sc, fork * sc);
+    } else {
+      const pivotX = x + art.ox * sc;
+      const pivotY = y + fork * sc;
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.transform(1, 0, -lean, 1, 0, 0);
+      ctx.drawImage(img, 0, 0, w, fork, -art.ox * sc, -fork * sc, w * sc, fork * sc);
+      ctx.restore();
+    }
+
+    // Опадающие осенние листья с крон лиственных деревьев
+    if (item.kind !== "pine" && window.WorldWind && typeof window.WorldWind.fallingLeaves === "function") {
+      window.WorldWind.fallingLeaves(ctx, item, t || 0, seasonAt, Boolean(calm));
+    }
+  }
+
+  /* -------------------- Единый слой 16-bit nano/ пропов (0 getImageData!) -------------------- */
+  const NANO_FILE_MAP = {
+    bench_unified: "media/sprites/nano/bench_unified.png",
+    bench: "media/sprites/nano/bench_unified.png",
+    flower_bed_unified: "media/sprites/nano/flower_bed_unified.png",
+    bed: "media/sprites/nano/flower_bed_unified.png",
+    lamp_unified: "media/sprites/nano/lamp_unified.png",
+    lamp: "media/sprites/nano/lamp_unified.png",
+    photo_stand_unified: "media/sprites/nano/photo_stand_unified.png",
+    easel: "media/sprites/nano/photo_stand_unified.png",
+    chest_normal_closed: "media/sprites/nano/chest_normal_closed.png",
+    normal_closed: "media/sprites/nano/chest_normal_closed.png",
+    chest_normal_open: "media/sprites/nano/chest_normal_open.png",
+    normal_open: "media/sprites/nano/chest_normal_open.png",
+  };
+  const localNanoImgs = new Map();
+  const localNanoShadows = new Map();
+
+  function getLocalNanoImage(key) {
+    const path = NANO_FILE_MAP[key];
+    if (!path) return null;
+    let rec = localNanoImgs.get(path);
+    if (!rec) {
+      const img = new Image();
+      rec = { img, ready: false, failed: false };
+      img.decoding = "async";
+      img.onload = () => { rec.ready = img.naturalWidth > 0; };
+      img.onerror = () => { rec.failed = true; };
+      img.src = path;
+      localNanoImgs.set(path, rec);
+    }
+    return (rec.ready || (rec.img.complete && rec.img.naturalWidth > 0)) ? rec.img : null;
+  }
+
+  function getLocalNanoShadow(kind, w, h) {
+    const id = `${kind}:${w}x${h}`;
+    if (localNanoShadows.has(id)) return localNanoShadows.get(id);
+    const stamp = document.createElement("canvas");
+    stamp.width = w + 16;
+    stamp.height = h + 12;
+    const g = stamp.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const box = (xLeft, xRight, yBase, height, scale) => ({ kind: "box", xLeft, xRight, yBase, height, scale });
+    let spec = box(4, w - 5, h - 1, 20, 0.24);
+    if (kind === "bench") spec = box(3, 32, 19, 19, 0.23);
+    else if (kind === "easel") spec = box(2, 25, 35, 28, 0.25);
+    else if (kind === "lamp") spec = { kind: "oval", xOff: 8, yBase: 35, rx: 3, ry: 1, castY: 7, topRx: 5, topRy: 2 };
+    else if (kind === "bed") spec = box(3, 28, 20, 12, 0.45);
+    else if (kind === "chest") spec = box(4, 27, 27, 18, 0.30);
+
+    const S = window.PixelSprites;
+    if (S && typeof S.drawUnifiedShadow === "function") {
+      S.drawUnifiedShadow((rx, ry, rw, rh, col) => {
+        g.fillStyle = col;
+        g.fillRect(rx, ry, rw, rh);
+      }, spec);
+    } else {
+      g.fillStyle = "rgba(18, 24, 42, 0.26)";
+      g.fillRect(4, h - 2, Math.max(4, w - 4), 5);
+    }
+    localNanoShadows.set(id, stamp);
+    return stamp;
+  }
+
+  function drawLocalNanoCanvas(ctx, kind, img, x, y, under, over) {
+    if (!img || !img.naturalWidth) return false;
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const ox = w / 2;
+    const oy = kind === "bed" ? 17 : h;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(2 * Math.round(x / 2), 2 * Math.round(y / 2));
+    ctx.scale(2, 2);
+    ctx.drawImage(getLocalNanoShadow(kind, w, h), -ox, -oy);
+    ctx.translate(-ox, -oy);
+    if (under) under(ctx, img);
+    ctx.drawImage(img, 0, 0);
+    if (over) over(ctx, img);
+    ctx.restore();
+    return true;
+  }
+
+  function tryPixelSpritesNanoSprite(ctx, unifiedKey, shortKey, kind, x, y, under, over) {
+    const S = window.PixelSprites;
+    if (S && S.nanoWorld && typeof S.nanoWorld.draw === "function") {
+      if (S.nanoWorld.draw(ctx, shortKey, x, y, under || null, over || null)) return true;
+    }
+    if (S && typeof S.nanoSprite === "function") {
+      if (S.nanoSprite.length >= 4) {
+        if (S.nanoSprite(ctx, unifiedKey, x, y, under || null, over || null)) return true;
+        if (S.nanoSprite(ctx, shortKey, x, y, under || null, over || null)) return true;
+      } else {
+        const img = S.nanoSprite(unifiedKey) || S.nanoSprite(shortKey);
+        if (img && img.complete && img.naturalWidth > 0) {
+          return drawLocalNanoCanvas(ctx, kind, img, x, y, under, over);
+        }
+      }
+    }
+    const localImg = getLocalNanoImage(unifiedKey);
+    if (localImg) {
+      return drawLocalNanoCanvas(ctx, kind, localImg, x, y, under, over);
+    }
+    return false;
+  }
+
+  function carvedBenchHeart(c) {
+    c.fillStyle = "#c17d65";
+    c.fillRect(25, 3, 1, 1);
+    c.fillRect(27, 3, 1, 1);
+    c.fillRect(25, 4, 3, 1);
+    c.fillRect(26, 5, 1, 1);
+  }
+
+  const PHOTO_WINDOW = { x: 6, y: 17, w: 16, h: 10 };
+  function insetPhoto(c, img) {
+    const { x, y, w, h } = PHOTO_WINDOW;
+    c.fillStyle = "#46382e";
+    c.fillRect(x, y, w, h);
+    if (img && img.complete && img.naturalWidth > 0) {
+      const k = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+      const dw = Math.max(1, Math.round(img.naturalWidth * k));
+      const dh = Math.max(1, Math.round(img.naturalHeight * k));
+      c.drawImage(img, x + Math.floor((w - dw) / 2), y + Math.floor((h - dh) / 2), dw, dh);
+    } else {
+      c.fillStyle = "#81989a";
+      c.fillRect(x, y, w, h);
+      c.fillStyle = "#596d60";
+      c.fillRect(x, y + 6, w, 4);
+      c.fillStyle = "#edc98e";
+      c.fillRect(x + 3, y + 2, 2, 2);
+    }
+  }
+
+  function drawStreetLightPool(ctx, it) {
+    if (it.variant === "l_lamp") return;
+    const short = it.variant === "bollard";
+    const wide = it.variant === "double";
+    const step = Math.max(1, Math.round(it.s || 2));
+    const x = Math.round(it.x / step) * step;
+    const y = Math.round(it.y / step) * step;
+    const rx = short ? 6 : (wide ? 15 : 10);
+    const ry = short ? 2 : 4;
+    ctx.fillStyle = "rgba(255, 209, 127, 0.12)";
+    for (let j = -ry; j <= ry; j++) {
+      const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (j * j) / ((ry + 0.3) * (ry + 0.3)))));
+      ctx.fillRect(x - w * step, y + (j + 1) * step, w * 2 * step, step);
+    }
+  }
+
+  function drawStreetLightAir(ctx, it, t, calm) {
+    const S = window.PixelSprites;
+    const hasNative = Boolean(
+      (S && S.nanoWorld && S.nanoWorld.image && S.nanoWorld.image("lamp"))
+      || getLocalNanoImage("lamp_unified")
+    );
+    if (!hasNative && it.variant === "l_lamp") return;
+    const step = hasNative ? 2 : Math.max(1, Math.round(it.s || 2));
+    const x = Math.round(it.x / step) * step;
+    const y = Math.round(it.y / step) * step;
+    const short = !hasNative && it.variant === "bollard";
+    const h = hasNative ? 28 : (short ? 7 : 22);
+    const count = short ? 3 : 6;
+    const row = short ? 2 : 4;
+    ctx.save();
+    const baseAlpha = ctx.globalAlpha;
+    ctx.fillStyle = "#ffcf74";
+    for (let j = 0; j < count; j++) {
+      const half = (!hasNative && it.variant === "double" ? 7 : short ? 2 : 3) + j;
+      ctx.globalAlpha = baseAlpha * (0.095 - j * 0.011);
+      ctx.fillRect(x - half * step, y + (row * j - h) * step, 2 * half * step, row * step);
+    }
+    if (!calm && !short) {
+      ctx.fillStyle = "#fff2ae";
+      for (let j = 0; j < 3; j++) {
+        const a = t * (0.38 + j * 0.04) + j * 2.4 + it.x;
+        ctx.globalAlpha = baseAlpha * (0.30 + Math.sin(a * 2) * 0.24);
+        ctx.fillRect(
+          x + Math.round(5 * Math.sin(a)) * step,
+          y - Math.round(12 + 6 * Math.cos(a)) * step,
+          step,
+          step
+        );
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawNanoChest(ctx, sp, isOpen, ready, t, calm) {
+    const S = window.PixelSprites;
+    if (S && typeof S.nanoChest === "function") {
+      if (S.nanoChest(ctx, sp.x, sp.y, null, isOpen, ready, t, calm)) return;
+    }
+    if (S && S.nanoWorld && typeof S.nanoWorld.chest === "function") {
+      if (S.nanoWorld.chest(ctx, sp.x, sp.y, null, isOpen, ready, t, calm)) return;
+    }
+    const key = isOpen ? "chest_normal_open" : "chest_normal_closed";
+    const localImg = getLocalNanoImage(key);
+    if (localImg) {
+      const phase = calm ? 0.5 : (0.5 + 0.5 * Math.sin((t || 0) * 2.7 + sp.x * 0.012));
+      drawLocalNanoCanvas(ctx, "chest", localImg, sp.x, sp.y, null, (c) => {
+        if (!ready || phase <= 0.58) return;
+        const yy = isOpen ? 3 : 7;
+        c.fillStyle = "#fff0b5";
+        c.fillRect(8, yy, 1, 1);
+        if (phase > 0.9) {
+          c.fillStyle = "#e6c678";
+          c.fillRect(7, yy, 1, 1);
+          c.fillRect(8, yy - 1, 1, 1);
+        }
+      });
+      return;
+    }
+    if (S && S.drawChest) {
+      S.drawChest(ctx, sp.x, sp.y, 3, { open: isOpen, glow: ready, locked: false, t });
+    }
+  }
+
+  function drawNanoBench(ctx, it, t) {
+    const heartOver = it.withHeart ? carvedBenchHeart : null;
+    if (tryPixelSpritesNanoSprite(ctx, "bench_unified", "bench", "bench", it.x, it.y, null, heartOver)) return;
+    const S = window.PixelSprites;
+    if (!S) return;
+    if (S.drawBenchVariant) S.drawBenchVariant(ctx, it.x, it.y, it.s, it.variant || "classic", it.withHeart, t);
+    else if (S.drawBench) S.drawBench(ctx, it.x, it.y, it.s, it.withHeart, t);
+  }
+
+  function drawNanoLamp(ctx, it, lit, t, calm) {
+    if (lit) drawStreetLightAir(ctx, it, t, calm);
+    const S = window.PixelSprites;
+    if (S && typeof S.nanoLamp === "function") {
+      if (S.nanoLamp(ctx, it.x, it.y, lit)) return;
+    }
+    if (S && S.nanoWorld && typeof S.nanoWorld.lamp === "function") {
+      if (S.nanoWorld.lamp(ctx, it.x, it.y, lit)) return;
+    }
+    const dimOver = lit ? null : (c) => {
+      c.fillStyle = "#615c59"; c.fillRect(5, 6, 1, 1); c.fillRect(7, 6, 2, 1);
+      c.fillStyle = "#74767a"; c.fillRect(6, 7, 3, 2);
+      c.fillStyle = "#888d8b"; c.fillRect(7, 7, 2, 1);
+      c.fillStyle = "#514f52"; c.fillRect(9, 8, 1, 1);
+    };
+    if (tryPixelSpritesNanoSprite(ctx, "lamp_unified", "lamp", "lamp", it.x, it.y, null, dimOver)) return;
+    if (!S) return;
+    const fl = lit ? (calm ? 0.65 : (Math.sin(t * 2.2 + it.x * 0.05) * 0.25 + 0.65)) : false;
+    if (S.drawLampVariant) S.drawLampVariant(ctx, it.x, it.y, it.s, it.variant || "vintage", fl);
+    else if (S.drawStreetlamp) S.drawStreetlamp(ctx, it.x, it.y, it.s, fl);
+  }
+
+  function drawNanoFlowerBed(ctx, it) {
+    if (tryPixelSpritesNanoSprite(ctx, "flower_bed_unified", "bed", "bed", it.x, it.y, null, null)) return;
+    const S = window.PixelSprites;
+    if (S && S.drawFlowerBed) S.drawFlowerBed(ctx, it.x, it.y, it.s, it.season);
+  }
+
+  function drawNanoPhotoEasel(ctx, sp, img) {
+    const under = (c) => insetPhoto(c, img);
+    if (tryPixelSpritesNanoSprite(ctx, "photo_stand_unified", "easel", "easel", sp.x, sp.y, under, null)) return;
+    const S = window.PixelSprites;
+    if (S && S.drawPhotoSign) S.drawPhotoSign(ctx, sp.x, sp.y, 2, img);
+  }
+
+  /* -------------------- Точная проверка окклюзии подписей и имён (0 getImageData!) -------------------- */
+  const STORY_STRUCTURE_ENVELOPES = {
+    zvezdny_camp: { l: -150, r: 189, t: -190, b: 0 },
+    distance_ny: { l: -144, r: 174, t: -186, b: 0 },
+    yoshkar_visit: { l: -132, r: 168, t: -206, b: 0 },
+    orlyonok_flag: { l: -162, r: 201, t: -188, b: 0 },
+    irkutsk_baikal: { l: -144, r: 174, t: -180, b: 0 },
+    moscow_trip: { l: -156, r: 195, t: -192, b: 0 },
+    yoshkar_home: { l: -144, r: 174, t: -182, b: 0 },
+  };
+  const SOLID_DECOR_ENVELOPES = {
+    brugge_house: [-18, 26, -48],
+    siberian_house: [-24, 33, -40],
+    moscow_city_tower: [-30, 41, -78],
+    kremlin_tower: [-34, 35, -78],
+    phone_booth: [-10, 16, -28],
+    kiosk: [-22, 32, -38],
+    townhouse2: [-25, 36, -66],
+    house: [-22, 32, -46],
+    gazebo: [-21, 21, -42],
+    pergola: [-24, 24, -30],
+  };
+
+  function opaqueStructureAt(item, worldX, labelY, actorDepthY, landmark) {
+    if (!item || item.y <= actorDepthY) return false;
+    const key = landmark || item.landmark || item.kind;
+    let l;
+    let r;
+    let t;
+    let b = 0;
+    if (STORY_STRUCTURE_ENVELOPES[key]) {
+      const env = STORY_STRUCTURE_ENVELOPES[key];
+      l = env.l;
+      r = env.r;
+      t = env.t;
+      b = env.b;
+    } else if (SOLID_DECOR_ENVELOPES[key]) {
+      const s = item.s || 3;
+      const env = SOLID_DECOR_ENVELOPES[key];
+      l = env[0] * s;
+      r = env[1] * s;
+      t = env[2] * s;
+    } else {
+      return false;
+    }
+    const dx = worldX - item.x;
+    if (dx < l || dx > r) return false;
+    const dyTop = labelY - item.y;
+    const dyBot = (labelY + 14) - item.y;
+    return (dyTop >= t && dyTop <= b) || (dyBot >= t && dyBot <= b);
+  }
+
+  function treeCoversPoint(it, worldX, worldY, t, calm) {
+    const sc = Math.max(1, Math.round(it.s || 3));
+    const lean = treeLean(it, t, calm);
+    if (it.kind === "cypress") {
+      const h = (it.y - worldY) / sc;
+      if (h < 2 || h > 41) return false;
+      const dx = (worldX - it.x) / sc - Math.max(0, h - 6) * lean * 0.85;
+      const halfW = h < 8 ? 2.5 : Math.max(2, 7.2 * (1 - Math.max(0, h - 14) / 30));
+      return Math.abs(dx) <= halfW;
+    }
+    const h = (it.y - worldY) / sc;
+    if (h < 2 || h > 42) return false;
+    const dx = (worldX - it.x) / sc - Math.max(0, h - forkHeight) * lean;
+    if (h < 10) return Math.abs(dx) <= 3.5;
+    if (it.kind === "pine") {
+      const halfW = Math.max(2, 14 * (1 - (h - 7) / 34));
+      return Math.abs(dx) <= halfW;
+    }
+    // Лиственная крона (round_tree / birch) — овал над стволом
+    const rx = it.kind === "birch" ? 13 : 16;
+    const ry = 15;
+    const cy = 26;
+    const ex = dx / rx;
+    const ey = (h - cy) / ry;
+    return (ex * ex + ey * ey) <= 1;
+  }
+
+  // Проверяет, перекрыта ли точка надписи (worldX, labelY) непрозрачным зданием, стендом или кроной впереди героя
+  function isNameOccluded(worldX, labelY, actorDepthY) {
+    if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
+    const depthY = Number.isFinite(actorDepthY) ? actorDepthY : (labelY + 56);
+    for (let i = 0; i < spots.length; i++) {
+      const sp = spots[i];
+      if (sp.kind === "building" && !sp.isPavilion) {
+        if (opaqueStructureAt(sp, worldX, labelY, depthY, sp.landmark)) return true;
+      } else if (sp.kind === "memory") {
+        if (sp.y > depthY && Math.abs(worldX - sp.x) <= 26
+            && ((labelY >= sp.y - 72 && labelY <= sp.y) || (labelY + 14 >= sp.y - 72 && labelY + 14 <= sp.y))) {
+          return true;
+        }
+      }
+    }
+    for (let i = 0; i < decorItems.length; i++) {
+      const it = decorItems[i];
+      if (SOLID_DECOR_ENVELOPES[it.kind] && opaqueStructureAt(it, worldX, labelY, depthY)) return true;
+      if ((isTree(it) || it.kind === "cypress") && it.y + 1 > depthY
+          && Math.abs(it.x - worldX) < 92 && labelY > it.y - 160 && labelY < it.y + 2) {
+        if (treeCoversPoint(it, worldX, labelY, sceneWindTime, sceneWindCalm)
+            || treeCoversPoint(it, worldX, labelY + 14, sceneWindTime, sceneWindCalm)) {
+          return true;
+        }
+      }
+    }
+    for (let i = 0; i < forestEdge.length; i++) {
+      const tr = forestEdge[i];
+      if (tr.y + 1 <= depthY || Math.abs(tr.x - worldX) >= 92 || labelY <= tr.y - 160 || labelY >= tr.y + 2) continue;
+      if (treeCoversPoint(tr, worldX, labelY, sceneWindTime, sceneWindCalm)
+          || treeCoversPoint(tr, worldX, labelY + 14, sceneWindTime, sceneWindCalm)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /* -------------------- Споты, 7 зданий истории, сундуки глав, декор и коллайдеры -------------------- */
   const thumbImages = new Map();
   let spots = [];
   let decorItems = [];
+  let forestEdge = [];
   let obstacles = [];
   let storyPoints = {
     diary: null,
@@ -1861,6 +2573,7 @@
   function buildSpotsAndDecor(data) {
     spots = [];
     decorItems = [];
+    forestEdge = buildForestEdge();
     obstacles = [];
     const distanceLetters = [];
     storyPoints = {
@@ -2607,10 +3320,10 @@
   });
 
   /* -------------------- Отрисовка всех объектов декора -------------------- */
-  function drawDecorItem(pctx, it, t, story) {
+  function drawDecorItem(pctx, it, t, story, calm) {
     const S = window.PixelSprites;
     switch (it.kind) {
-      case "cypress": drawSouthernCypress(pctx, it.x, it.y, it.s, t); return;
+      case "cypress": drawSouthernCypress(pctx, it.x, it.y, it.s, t, calm); return;
       case "campfire": drawOrlyonokCampfire(pctx, it.x, it.y, it.s, t); return;
       case "city_sign": drawCityDistanceSign(pctx, it.x, it.y, it.s, t); return;
       case "phone_booth": drawWinterPhoneBooth(pctx, it.x, it.y, it.s, t); return;
@@ -2622,38 +3335,43 @@
       case "serge_post": drawBaikalSergePost(pctx, it.x, it.y, it.s, t); return;
       case "moscow_city_tower": drawMoscowCityTowers(pctx, it.x, it.y, it.s, t); return;
       case "kremlin_tower": drawKremlinTower(pctx, it.x, it.y, it.s, t); return;
+      case "pine":
+      case "birch":
+      case "round_tree":
+        drawForestTree(pctx, it, t, calm);
+        return;
+      case "flower_bed":
+        drawNanoFlowerBed(pctx, it);
+        return;
+      case "bench":
+      case "boulevard_bench":
+        drawNanoBench(pctx, it, t);
+        return;
+      case "lamp":
+      case "l_lamp":
+        drawNanoLamp(pctx, it, true, t, calm);
+        return;
       default: break;
     }
     if (!S) return;
     switch (it.kind) {
-      case "pine": S.drawPineTree(pctx, it.x, it.y, it.s, it.season); break;
-      case "birch": S.drawBirchTree(pctx, it.x, it.y, it.s, t, it.season || "winter"); break;
-      case "round_tree": S.drawRoundTree(pctx, it.x, it.y, it.s, it.season); break;
       case "bush": S.drawBush(pctx, it.x, it.y, it.s, it.season); break;
       case "rock": S.drawRock(pctx, it.x, it.y, it.s, it.winter); break;
       case "snow_mound": S.drawSnowMound(pctx, it.x, it.y, it.s); break;
-      case "flowers": S.drawFlowers(pctx, it.x, it.y, it.s, it.season); break;
-      case "flower_bed": S.drawFlowerBed(pctx, it.x, it.y, it.s, it.season); break;
+      case "flowers":
+        drawUnifiedPropShadow(pctx, it.x, it.y, it.s, { kind: "oval", rx: 5, ry: 1, castY: 1, yBase: 0 });
+        S.drawFlowers(pctx, it.x, it.y, it.s, it.season);
+        break;
       case "log": S.drawLog(pctx, it.x, it.y, it.s, it.winter); break;
       case "park_fountain": S.drawParkFountain(pctx, it.x, it.y, it.s, t); break;
       case "pergola": S.drawPergola(pctx, it.x, it.y, it.s, t); break;
       case "snowman": S.drawSnowman(pctx, it.x, it.y, it.s); break;
-      case "bench":
-        if (S.drawBenchVariant) S.drawBenchVariant(pctx, it.x, it.y, it.s, it.variant || "classic", it.withHeart, t);
-        else S.drawBench(pctx, it.x, it.y, it.s, it.withHeart, t);
-        break;
       case "house": S.drawHouseSmall(pctx, it.x, it.y, it.s, it.roof, it.winter); break;
       case "townhouse2": if (S.drawTownhouse2F) S.drawTownhouse2F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
       case "kiosk": if (S.drawKiosk) S.drawKiosk(pctx, it.x, it.y, it.s, it.kioskKind, t); break;
       case "gazebo": if (S.drawGazebo) S.drawGazebo(pctx, it.x, it.y, it.s, it.winter); break;
       case "planter": if (S.drawPlanterUrn) S.drawPlanterUrn(pctx, it.x, it.y, it.s, it.season); break;
       case "notice_board": if (S.drawNoticeBoard) S.drawNoticeBoard(pctx, it.x, it.y, it.s, it.winter); break;
-      case "lamp": {
-        const fl = Math.sin(t * 5 + it.x * 0.05) * 0.5 + 0.5;
-        if (S.drawLampVariant) S.drawLampVariant(pctx, it.x, it.y, it.s, it.variant || "vintage", fl);
-        else S.drawStreetlamp(pctx, it.x, it.y, it.s, fl);
-        break;
-      }
       default: break;
     }
   }
@@ -2663,8 +3381,16 @@
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
     const S = window.PixelSprites;
+    const WW = window.WorldWind;
     const snapCamX = Math.floor(camX / 2) * 2;
     const snapCamY = Math.floor(camY / 2) * 2;
+    const isCalm = Boolean(o.calm || (quietWeather && quietWeather.matches));
+    const rainLevel = typeof o.rainLevel === "number" ? o.rainLevel : 0;
+    const weatherQuality = typeof o.quality === "number"
+      ? o.quality
+      : (typeof o.weatherStep === "number" ? o.weatherStep : 1);
+    sceneWindTime = t || 0;
+    sceneWindCalm = isCalm;
 
     pctx.save();
     const sx = (typeof o.scaleX === "number" && o.scaleX > 0) ? o.scaleX : 0.5;
@@ -2706,6 +3432,11 @@
     const maxY = snapCamY + vh + padY;
     const renderList = [];
     const story = o.story || null;
+
+    // 1а. Осенние лужи с кругами от дождя (слой земли до всех объектов!)
+    if (WW && typeof WW.puddles === "function") {
+      WW.puddles(pctx, snapCamX, snapCamY, vw, vh, t, rainLevel, seasonAt, isWaterAt, isCalm);
+    }
 
     // 1б. Анимированные морские волны Чёрного моря («Орлёнок»), блики канала Брюгге и искры Байкала
     if (maxY > 2130 && minX < 2380) {
@@ -2755,14 +3486,29 @@
       }
     }
 
+    // 1в. Живая лесная опушка по сухопутным границам карты (качается от WorldWind и честно Y-сортируется)
+    for (let i = 0; i < forestEdge.length; i++) {
+      const tree = forestEdge[i];
+      if (tree.x < snapCamX - 100 || tree.x > snapCamX + vw + 100
+          || tree.y < snapCamY - 38 || tree.y > snapCamY + vh + 186) continue;
+      renderList.push({
+        x: tree.x,
+        y: tree.y + 1,
+        draw: (c) => drawForestTree(c, tree, t, isCalm),
+      });
+    }
+
     // 2. Объёмные пропы и региональная архитектура с честной Y-сортировкой
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
+      if (it.kind === "lamp") {
+        drawStreetLightPool(pctx, it);
+      }
       let sortY = it.y;
       if (it.kind === "park_fountain") sortY = it.y + Math.round(7 * (it.s || 2.1));
       else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree" || it.kind === "cypress") sortY = it.y + 1;
-      renderList.push({ x: it.x, y: sortY, draw: (c) => drawDecorItem(c, it, t, story) });
+      renderList.push({ x: it.x, y: sortY, draw: (c) => drawDecorItem(c, it, t, story, isCalm) });
     }
 
     // 3 светящихся зимних письма на дороге расстояний (пока не собраны)
@@ -2806,7 +3552,7 @@
         renderList.push({
           x: sp.x,
           y: sp.y,
-          draw: (c) => S && S.drawChest && S.drawChest(c, sp.x, sp.y, 3, { open: isOpen, glow: isNext || !isOpen, locked: false, t }),
+          draw: (c) => drawNanoChest(c, sp, isOpen, isNext || !isOpen, t, isCalm || weatherQuality >= 4),
         });
       } else if (sp.kind === "building") {
         const bSeason = seasonAt(sp.x, sp.y);
@@ -2840,7 +3586,7 @@
         renderList.push({
           x: sp.x,
           y: sp.y,
-          draw: (c) => S && S.drawPhotoSign && S.drawPhotoSign(c, sp.x, sp.y, 2, img),
+          draw: (c) => drawNanoPhotoEasel(c, sp, img),
         });
       } else if (sp.kind === "story" && sp.storyId === "diary" && !(story && story.diaryFound)) {
         renderList.push({
@@ -2884,14 +3630,17 @@
         const nx = n.cx + n.dodgeX;
         const ny = n.cy + n.dodgeY;
         if (nx < nMinX || nx > nMaxX || ny < nMinY || ny > nMaxY) continue;
-        const mode = n.mode || seasonAt(nx, ny);
+        const mode = n.mode || n.homeSeason || seasonAt(nx, ny);
+        const drawDir = n.facingOverride || n.dir || "down";
+        const bx = 2 * Math.round(nx / 2);
+        const by = 2 * Math.round(ny / 2);
         renderList.push({
           x: nx,
           y: Math.round(ny),
           draw: (c) => {
-            S.drawNpcCharacter(c, n.preset, nx, ny, 2, n.frame, mode, n.dir);
+            S.drawNpcCharacter(c, n.preset, bx, by, 2, n.frame, mode, drawDir);
             if (n.bubble && Math.sin(t * 1.05 + i * 1.7) > 0.38 && S.drawNpcBubble) {
-              S.drawNpcBubble(c, nx, ny - 54, n.bubble, t + i * 0.4);
+              S.drawNpcBubble(c, bx, by - 54, n.bubble, t + i * 0.4);
             }
           },
         });
@@ -2901,6 +3650,19 @@
     renderList.sort((a, b) => a.y - b.y);
     for (let i = 0; i < renderList.length; i++) {
       renderList[i].draw(pctx);
+    }
+
+    // 6. Порывы ветра, весенне-летние птицы и капли осеннего дождя в мировых координатах (WorldWind)
+    if (WW) {
+      if (typeof WW.draw === "function") {
+        WW.draw(pctx, snapCamX, snapCamY, vw, vh, t, seasonAt, isCalm || weatherQuality >= 4);
+      }
+      if (typeof WW.birds === "function") {
+        WW.birds(pctx, snapCamX, snapCamY, vw, vh, t, seasonAt, isCalm);
+      }
+      if (typeof WW.drops === "function") {
+        WW.drops(pctx, snapCamX, snapCamY, vw, vh, t, rainLevel, seasonAt, weatherQuality, isCalm);
+      }
     }
 
     pctx.restore();
@@ -3024,39 +3786,49 @@
     const story = o.story || null;
     const snapCamX = Math.floor(camX / 2) * 2;
     const snapCamY = Math.floor(camY / 2) * 2;
+    const isCalm = Boolean(o.calm || (quietWeather && quietWeather.matches));
+    const weatherStep = Math.max(1, typeof o.quality === "number" ? o.quality : ((o && o.weatherStep) || 1));
     const minX = snapCamX - 220;
     const maxX = snapCamX + vw + 220;
     const minY = snapCamY - 140;
     const maxY = snapCamY + vh + 420;
 
-    const putLabel = (wx, wy, text, color, size) => {
-      if (CT && text) {
-        CT.label(wx, wy, text, { color: color || "#ffffff", size: size || 12, outline: "#261a14" });
+    // Чистая одиночная подпись строго внутри видимого экрана (без обрезки у краёв и без перекрытия передним зданием!)
+    const putLabel = (wx, wy, text, color, size, ownerDepthY) => {
+      if (!CT || !text) return;
+      const marginX = Math.max(48, Math.min(126, text.length * 4 + 16));
+      if (wx < snapCamX + marginX || wx > snapCamX + vw - marginX
+          || wy < snapCamY + 26 || wy > snapCamY + vh - 34) {
+        return;
       }
+      if (typeof ownerDepthY === "number" && isNameOccluded(wx, wy, ownerDepthY)) {
+        return;
+      }
+      CT.label(wx, wy, text, { color: color || "#ffffff", size: size || 12, outline: "#261a14" });
     };
 
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
       if (it.kind === "city_sign") {
-        putLabel(it.x, it.y - 66, it.text, "#ffe89e", 12);
+        putLabel(it.x, it.y - 66, it.text, "#ffe89e", 12, it.y);
       } else if (it.kind === "campfire") {
-        putLabel(it.x, it.y + 28, "Орлятский круг", "#ffd89b", 12);
+        putLabel(it.x, it.y + 28, "Орлятский круг", "#ffd89b", 12, it.y + 12);
       } else if (it.kind === "phone_booth") {
-        putLabel(it.x + 4, it.y - 74, "Связь сквозь города", "#dff2ff", 12);
+        putLabel(it.x + 4, it.y - 74, "Связь сквозь города", "#dff2ff", 12, it.y);
       } else if (it.kind === "brugge_house" && it.variant === 2) {
-        putLabel(it.x, it.y - 148, "Набережная Брюгге", "#fff0cf", 12);
+        putLabel(it.x, it.y - 148, "Набережная Брюгге", "#fff0cf", 12, it.y);
       } else if (it.kind === "shamanka_rock") {
-        putLabel(it.x, it.y - 112, "Скала Шаманка · Байкал", "#c7f8ff", 12);
+        putLabel(it.x, it.y - 112, "Скала Шаманка · Байкал", "#c7f8ff", 12, it.y);
       } else if (it.kind === "moscow_city_tower") {
-        putLabel(it.x, it.y - 252, "Москва-Сити", "#bfefff", 12);
+        putLabel(it.x, it.y - 252, "Москва-Сити", "#bfefff", 12, it.y);
       } else if (it.kind === "kremlin_tower") {
-        putLabel(it.x, it.y - 252, "Красная площадь", "#ffd7a8", 12);
+        putLabel(it.x, it.y - 252, "Красная площадь", "#ffd7a8", 12, it.y);
       } else if (it.kind === "park_fountain") {
-        putLabel(it.x, it.y + 42, "Закатный бульвар Йошкар-Олы", "#fff0c7", 12);
+        putLabel(it.x, it.y + 42, "Закатный бульвар Йошкар-Олы", "#fff0c7", 12, it.y + 16);
       } else if (it.kind === "kiosk") {
         const kLbl = it.kioskKind === "flowers" ? "Цветы" : (it.kioskKind === "bakery" ? "Пекарня" : "Кофе с собой");
-        putLabel(it.x, it.y - 126, kLbl, "#fff1c7", 12);
+        putLabel(it.x, it.y - 126, kLbl, "#fff1c7", 12, it.y);
       }
     }
 
@@ -3064,23 +3836,24 @@
       const sp = spots[i];
       if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY) continue;
       const isNear = o.nearSpotId === sp.id;
+      if (isNear && (sp.kind === "chest" || sp.kind === "story" || sp.kind === "finale")) continue;
       if (sp.kind === "chest") {
-        putLabel(sp.x, sp.y + 22, sp.label, isNear ? "#ffe066" : "#f5f4f0", 12);
+        putLabel(sp.x, sp.y + 22, sp.label, isNear ? "#ffe066" : "#f5f4f0", 12, sp.y + 4);
       } else if (sp.kind === "building" && !sp.isPavilion) {
-        let topOff = 224;
-        if (sp.landmark === "yoshkar_visit") topOff = 236;
-        else if (sp.landmark === "orlyonok_flag") topOff = 234;
-        else if (sp.landmark === "moscow_trip") topOff = 228;
+        let topOff = 212;
+        if (sp.landmark === "yoshkar_visit") topOff = 230;
+        else if (sp.landmark === "orlyonok_flag") topOff = 228;
         else if (sp.landmark === "distance_ny") topOff = 216;
-        const hudTopPad = Math.round(Math.max(28, Math.min(31, vh * 0.088)));
-        const by = Math.max(snapCamY + hudTopPad, Math.round(sp.y - topOff));
-        if (CT) {
-          CT.box(sp.x, by, sp.label, sp.place, isNear);
-        }
+        else if (sp.landmark === "irkutsk_baikal") topOff = 198;
+        else if (sp.landmark === "moscow_trip") topOff = 210;
+        else if (sp.landmark === "yoshkar_home") topOff = 204;
+        const by = Math.round(sp.y - topOff);
+        // Никаких тяжёлых прямоугольников CT.box и липких обрезанных краёв!
+        putLabel(sp.x, by, sp.label, isNear ? "#ffe066" : "#fff5db", 12, sp.y);
       } else if (sp.kind === "story" && sp.storyId === "diary" && !(story && story.diaryFound)) {
-        putLabel(sp.x, sp.y - 34, sp.label, "#ffe066", 12);
+        putLabel(sp.x, sp.y - 34, sp.label, "#ffe066", 12, sp.y);
       } else if (sp.kind === "finale") {
-        putLabel(sp.x, sp.y + 28, sp.label, "#ffe066", 12);
+        putLabel(sp.x, sp.y + 28, sp.label, "#ffe066", 12, sp.y + 6);
       }
     }
 
@@ -3114,18 +3887,24 @@
       }
     }
 
-    // Атмосферные сезонные частицы по текущему региону камеры
+    // Атмосферные сезонные частицы по текущему региону камеры (в осени листья падают с крон через WorldWind!)
+    if (isCalm) return;
     const curSeason = seasonAt(snapCamX + vw / 2, snapCamY + vh / 2);
+    if (curSeason === "autumn") return;
     const camPar = 0.00024;
-    WEATHER.forEach((p) => {
+    WEATHER.forEach((p, wIdx) => {
+      if (weatherStep > 1 && (wIdx % weatherStep !== 0)) return;
+      const closeSnow = curSeason === "winter" && p.layer === 2;
+      if (closeSnow && Math.floor(wIdx / 3) % 4 !== 0) return;
+      const fall = closeSnow ? p.speed * 0.58 : p.speed;
       const parScale = 0.45 + p.layer * 0.35;
-      const swayAmp = curSeason === "autumn" ? 0.026 : (curSeason === "spring" ? 0.022 : 0.015);
+      const swayAmp = curSeason === "spring" ? 0.022 : 0.015;
       const camShiftX = -(snapCamX * camPar * parScale);
       const camShiftY = -(snapCamY * camPar * parScale);
       const fx = ((((p.x + camShiftX + t * p.drift + Math.sin(t * (1.15 + p.layer * 0.25) + p.phase) * swayAmp) % 1) + 1) % 1);
       const fy = curSeason === "summer"
         ? ((((p.y + camShiftY - t * p.speed * 0.36 + Math.cos(t * 1.35 + p.phase) * 0.024) % 1) + 1) % 1)
-        : ((((p.y + camShiftY + t * p.speed) % 1) + 1) % 1);
+        : ((((p.y + camShiftY + t * fall) % 1) + 1) % 1);
       const sx = Math.round((fx * vw) / 2) * 2;
       const sy = Math.round((fy * vh) / 2) * 2;
       const spinFrame = Math.floor(t * p.spin + p.phase) & 3;
@@ -3167,11 +3946,6 @@
           ctx.fillStyle = `rgba(255, 246, 196, ${moteA.toFixed(2)})`;
           ctx.fillRect(sx, sy, 2, 2);
         }
-      } else {
-        ctx.fillStyle = p.variant === 1 ? "rgba(212, 114, 26, 0.90)" : "rgba(204, 68, 30, 0.90)";
-        ctx.fillRect(sx, sy, 4, 2);
-        ctx.fillStyle = p.variant >= 2 ? "rgba(255, 224, 88, 0.92)" : "rgba(245, 132, 48, 0.92)";
-        ctx.fillRect(sx + 1, sy - 1, 2, 2);
       }
     });
   }
@@ -3287,62 +4061,220 @@
     }
   }
 
-  /* -------------------- Живые жители и друзья 7 регионов (24 NPC) -------------------- */
+  /* -------------------- Живые жители и друзья 7 регионов (19 уникальных NPC) -------------------- */
   let worldNpcs = [];
+  const NPC_WALK_CYCLE = [1, 0, 2, 0];
 
   function buildWorldNpcs() {
     const specs = [
-      // Регион 1: ВДЦ «Орлёнок» · лагерь «Звёздный» (1 ноября 2024)
-      { id: "or1", preset: "alina", mode: "autumn", pts: [[720, southRoadY(720) + 52], [1040, southRoadY(1040) + 52]], speed: 28, quote: "Первого ноября в «Звёздном» такой тёплый морской вечер — самые судьбоносные встречи начинаются здесь!" },
-      { id: "or2", preset: "sasha", mode: "autumn", x: 505, y: 1938, dir: "left", bubble: "music", quote: "В орлятском кругу у костра песни под гитару слышно до самого прибоя!" },
-      { id: "or3", preset: "olya", mode: "autumn", x: 965, y: 1956, dir: "left", bubble: "chat", quote: "Какая вы светлая пара! Пусть ваша лагерная искра горит через любые города" },
-      { id: "or4", preset: "max", mode: "autumn", pts: [[westRoadX(1540) - 48, 1540], [westRoadX(1800) - 48, 1800]], speed: 32, quote: "Чёрное море в «Орлёнке» шумит так, что хочется запомнить эту смену навсегда" },
+      // Регион 1: ВДЦ «Орлёнок» · лагерь «Звёздный» (1 ноября 2024, 3 NPC)
+      {
+        id: "or1", name: "Алина", preset: "alina", mode: "autumn",
+        pts: [[720, southRoadY(720) + 52], [1040, southRoadY(1040) + 52]], speed: 28,
+        quotes: [
+          "Первого ноября в «Звёздном» такой тёплый морской вечер — самые судьбоносные встречи начинаются именно здесь!",
+          "Чёрное море в «Орлёнке» шумит так мягко, что хочется запомнить эту смену навсегда.",
+          "Когда ветер с моря качает кипарисы, кажется, будто сам «Орлёнок» улыбается вам.",
+        ],
+      },
+      {
+        id: "or2", name: "Саша", preset: "sasha", mode: "autumn",
+        x: 505, y: 1938, dir: "left", bubble: "music",
+        quotes: [
+          "В орлятском кругу у костра песни под гитару слышно до самого прибоя!",
+          "Присаживайтесь погреться к огню — искры сегодня летят прямо к созвездиям.",
+          "Лучшие воспоминания из «Звёздного» всегда пахнут морем и дымком вечернего костра.",
+        ],
+      },
+      {
+        id: "or3", name: "Оля", preset: "olya", mode: "autumn",
+        x: 965, y: 1956, dir: "left", bubble: "chat",
+        quotes: [
+          "Какая вы светлая пара! Пусть ваша орлятская искра горит через любые города.",
+          "У корпуса «Звёздный» вечерами так уютно светятся панорамные окна.",
+          "Если пойдёте по западной дороге на север, окажетесь на снежной трассе расстояний!",
+        ],
+      },
 
-      // Регион 2: Йошкар-Ола — Иркутск · Год на расстоянии и 30 декабря 2025
-      { id: "ds1", preset: "babushka", mode: "winter", pts: [[510, northRoadY(510) - 48], [760, northRoadY(760) - 48]], speed: 24, quote: "Четыре тысячи километров — не преграда, когда два сердца каждый день на связи!" },
-      { id: "ds2", preset: "egor", mode: "winter", pts: [[980, northRoadY(980) + 48], [1260, northRoadY(1260) + 48]], speed: 32, quote: "Пять часовых поясов разницы, а вы всё равно засыпали и просыпались с сообщениями друг другу!" },
-      { id: "ds3", preset: "sonya", mode: "winter", x: 805, y: 598, dir: "right", bubble: "heart", quote: "В предновогоднюю ночь тридцатого декабря сбываются самые заветные признания!" },
-      { id: "ds4", preset: "ded", mode: "winter", pts: [[westRoadX(820) + 46, 820], [westRoadX(1090) + 46, 1090]], speed: 24, quote: "С наступающим, родные! Целый год берегли тепло через всю страну — молодцы" },
+      // Регион 2: Йошкар-Ола ↔ Иркутск · Год на расстоянии и 30 декабря 2025 (3 NPC)
+      {
+        id: "ds1", name: "Бабушка Галина", preset: "babushka", mode: "winter",
+        pts: [[510, northRoadY(510) - 48], [760, northRoadY(760) - 48]], speed: 24,
+        quotes: [
+          "Четыре тысячи километров от Йошкар-Олы до Иркутска — не преграда, когда два сердца на связи!",
+          "Снежок сегодня пушистый, но ваши тёплые письма согревают всю эту зимнюю дорогу.",
+          "Берегите друг друга, родные — такую верность через всю страну редко встретишь.",
+        ],
+      },
+      {
+        id: "ds2", name: "Егор", preset: "egor", mode: "winter",
+        pts: [[980, northRoadY(980) + 48], [1260, northRoadY(1260) + 48]], speed: 32,
+        quotes: [
+          "Пять часов разницы между Йошкар-Олой и Иркутском, а вы всё равно засыпали с сообщениями друг другу!",
+          "Вон там у дороги стоит тёплая телефонная будка — оттуда будто слышен ваш ночной смех.",
+          "Целый год расстояния сделал вашу встречу ещё драгоценнее.",
+        ],
+      },
+      {
+        id: "ds3", name: "Соня", preset: "sonya", mode: "winter",
+        x: 805, y: 598, dir: "right", bubble: "heart",
+        quotes: [
+          "В предновогоднюю ночь тридцатого декабря сбываются самые заветные признания!",
+          "Гирлянды на этом домике горят специально ради того самого момента «Мы вместе!».",
+          "Загляните вдоль трассы — на снегу светятся три тёплых конверта сквозь километры.",
+        ],
+      },
 
-      // Регион 3: Тая приехала в Йошкар-Олу · Набережная Брюгге
-      { id: "yo1", preset: "katya", mode: "spring", pts: [[1640, 336], [2080, 336]], speed: 30, quote: "Набережная Брюгге сегодня как из сказки — добро пожаловать в Йошкар-Олу!" },
-      { id: "yo2", preset: "ilya", mode: "spring", x: 2075, y: 636, dir: "right", bubble: "chat", quote: "Из кофейни на набережной пахнет свежим рафом и тёплой выпечкой!" },
-      { id: "yo3", preset: "vika", mode: "spring", pts: [[1680, northRoadY(1680) + 48], [2020, northRoadY(2020) + 48]], speed: 34, quote: "Как же радостно видеть встречу после долгой дороги — вы прямо светитесь!" },
+      // Регион 3: Встреча в Йошкар-Оле · Набережная Брюгге (3 NPC)
+      {
+        id: "yo1", name: "Катя", preset: "katya", mode: "spring",
+        pts: [[1640, 336], [2080, 336]], speed: 30,
+        quotes: [
+          "Набережная Брюгге сегодня как из сказки — добро пожаловать в Йошкар-Олу!",
+          "Разноцветные пряничные домики так красиво отражаются в воде канала Малой Кокшаги.",
+          "Весной прогулка по каменному мостику Брюгге вдвоём — настоящее маленькое чудо.",
+        ],
+      },
+      {
+        id: "yo2", name: "Илья", preset: "ilya", mode: "spring",
+        x: 2075, y: 636, dir: "right", bubble: "chat",
+        quotes: [
+          "Из кофейни на Набережной Брюгге пахнет свежим рафом и тёплой выпечкой!",
+          "Самое уютное место в Йошкар-Оле, чтобы согреться после долгой дороги из Сибири.",
+          "Берите два горячих какао и присаживайтесь на лавочку у канала!",
+        ],
+      },
+      {
+        id: "yo3", name: "Вика", preset: "vika", mode: "spring",
+        pts: [[1680, northRoadY(1680) + 48], [2020, northRoadY(2020) + 48]], speed: 34,
+        quotes: [
+          "Как же радостно видеть встречу после долгого ожидания — вы прямо светитесь!",
+          "Весна в Йошкар-Оле в этом году особенная — цветут все аллеи вокруг Брюгге.",
+          "Отсюда на юг ведёт дорога прямо к весеннему «Орлёнку» и площади флагов!",
+        ],
+      },
 
-      // Регион 4: 20 апреля · Орлёнок и Знаменная группа
-      { id: "fl1", preset: "artem", mode: "spring", x: 1850, y: 1922, dir: "right", bubble: "chat", quote: "Двадцатое апреля! Встать вместе в Знаменную группу «Орлёнка» — настоящая гордость!" },
-      { id: "fl2", preset: "polina", mode: "spring", x: 2070, y: 1922, dir: "left", quote: "Флаги над весенним морем развиваются в такт вашему парадному шагу!" },
-      { id: "fl3", preset: "denis", mode: "spring", pts: [[1620, southRoadY(1620) - 48], [1830, southRoadY(1830) - 48]], speed: 34, quote: "Вернуться в «Орлёнок» уже вдвоём и исполнить общую мечту — это легендарно!" },
+      // Регион 4: 20 апреля · «Орлёнок» и Знаменная группа (3 NPC)
+      {
+        id: "fl1", name: "Артём", preset: "artem", mode: "spring",
+        x: 1850, y: 1922, dir: "right", bubble: "chat",
+        quotes: [
+          "Двадцатое апреля! Встать вместе в Знаменную группу «Орлёнка» — настоящая гордость!",
+          "Сколько репетиций и стараний было вложено, и вот вы стоите плечом к плечу под знамёнами!",
+          "На этой парадной площади весенний морской ветер поднимает флаги выше всех.",
+        ],
+      },
+      {
+        id: "fl2", name: "Полина", preset: "polina", mode: "spring",
+        x: 2070, y: 1922, dir: "left",
+        quotes: [
+          "Флаги над весенним морем развеваются в такт вашему парадному шагу!",
+          "Вернуться в «Орлёнок» уже вдвоём — это как открыть вторую главу любимой книги.",
+          "Аллея кипарисов у берега сегодня особенно зелёная и торжественная.",
+        ],
+      },
+      {
+        id: "fl3", name: "Денис", preset: "denis", mode: "spring",
+        pts: [[1620, southRoadY(1620) - 48], [1830, southRoadY(1830) - 48]], speed: 34,
+        quotes: [
+          "Исполнить общую мечту в «Орлёнке» двадцатого апреля — это по-настоящему легендарно!",
+          "Послушайте, как чайки и весенний прибой приветствуют Знаменную группу.",
+          "На востоке отсюда уже ждёт золотой закатный бульвар Йошкар-Олы!",
+        ],
+      },
 
-      // Регион 5: 12 июня · Иркутск и скала Шаманка на Байкале
-      { id: "bk1", preset: "ded", mode: "summer", x: 3255, y: 584, dir: "right", bubble: "chat", quote: "Посмотрите на мыс Бурхан и скалу Шаманка — Байкал сегодня прозрачный, как бирюза!" },
-      { id: "bk2", preset: "mama", mode: "summer", pts: [[2680, northRoadY(2680) - 48], [2980, northRoadY(2980) - 48]], speed: 28, quote: "Добро пожаловать в Иркутск! Двенадцатого июня на Байкале особенное солнце" },
-      { id: "bk3", preset: "sasha", mode: "summer", pts: [[eastRoadX(760) - 46, 760], [eastRoadX(1020) - 46, 1020]], speed: 34, quote: "С высокого утёса над Байкалом получаются самые счастливые снимки вдвоём!" },
+      // Регион 5: 12 июня · Иркутск и скала Шаманка на Байкале (3 NPC)
+      {
+        id: "bk1", name: "Дедушка Николай", preset: "ded", mode: "summer",
+        x: 3255, y: 584, dir: "right", bubble: "chat",
+        quotes: [
+          "Посмотрите на мыс Бурхан и скалу Шаманка — Байкал сегодня прозрачный, как бирюза!",
+          "На сибирском столбе сэргэ цветные ленточки хранят самые добрые пожелания путникам.",
+          "Присядьте на лавочку над утёсом — такого вида на Байкал вы не забудете никогда.",
+        ],
+      },
+      {
+        id: "bk2", name: "Тётя Вера", preset: "mama", mode: "summer",
+        pts: [[2680, northRoadY(2680) - 48], [2980, northRoadY(2980) - 48]], speed: 28,
+        quotes: [
+          "Добро пожаловать в Иркутск! Двенадцатого июня на Байкале особенное солнце.",
+          "У нас в Иркутске резные бирюзовые наличники берегут тепло каждого дома.",
+          "Сибирь встречает вас открытым небом и свежим байкальским ветром!",
+        ],
+      },
+      {
+        id: "bk3", name: "Никита", preset: "school_m1", mode: "summer",
+        pts: [[eastRoadX(760) - 46, 760], [eastRoadX(1020) - 46, 1020]], speed: 34,
+        quotes: [
+          "С высокого золотого утёса над Байкалом получаются самые счастливые снимки вдвоём!",
+          "Вода у скалы Шаманка блестит на солнце так ярко, что глаз не оторвать.",
+          "Если пойдёте на юг по восточному проспекту, попадёте прямо в летнюю Москву!",
+        ],
+      },
 
-      // Регион 6: Лето в Москве · Красная площадь и Сити
-      { id: "ms1", preset: "alina", mode: "summer", pts: [[2740, moscowRoadY(2740) + 48], [3080, moscowRoadY(3080) + 48]], speed: 34, quote: "Вечерняя Москва сияет: слева небоскрёбы Сити, впереди огни Красной площади!" },
-      { id: "ms2", preset: "max", mode: "summer", x: 3320, y: 1528, dir: "left", bubble: "heart", quote: "Летние прогулки по Москве вдвоём запоминаются на всю жизнь!" },
-      { id: "ms3", preset: "olya", mode: "summer", pts: [[3180, moscowRoadY(3180) - 48], [3440, moscowRoadY(3440) - 48]], speed: 30, quote: "Под огнями московских бульваров время летит незаметно!" },
+      // Регион 6: Лето в Москве · Красная площадь и Москва-Сити (2 NPC)
+      {
+        id: "ms1", name: "Максим", preset: "max", mode: "summer",
+        pts: [[2740, moscowRoadY(2740) + 48], [3080, moscowRoadY(3080) + 48]], speed: 34,
+        quotes: [
+          "Летняя Москва сияет: слева стеклянные башни Москва-Сити, впереди огни Красной площади!",
+          "В лучах вечернего солнца небоскрёбы Сити переливаются всеми оттенками голубого.",
+          "Московские бульвары летом созданы для долгих прогулок за руку.",
+        ],
+      },
+      {
+        id: "ms2", name: "Варя", preset: "school_f1", mode: "summer",
+        x: 3320, y: 1528, dir: "left", bubble: "heart",
+        quotes: [
+          "Вечерние гирлянды Красной площади и бой курантов Спасской башни — чистая магия!",
+          "Летние поездки в Москву вдвоём запоминаются на всю жизнь.",
+          "От московских огней рукой подать на юг — к родному закатному бульвару Йошкар-Олы!",
+        ],
+      },
 
-      // Регион 7: Возвращение в Йошкар-Олу · Закатный бульвар и Lamborghini
-      { id: "fn1", preset: "egor", mode: "summer", x: 3040, y: blvdY(3040) - 54, dir: "right", bubble: "chat", quote: "Вот это Lamborghini Huracan на бульваре! Готова мчать вас прямо в закат!" },
-      { id: "fn2", preset: "sonya", mode: "summer", pts: [[2580, blvdY(2580) + 54], [2880, blvdY(2880) + 54]], speed: 30, quote: "После Москвы так уютно вернуться вдвоём в тёплый летний вечер Йошкар-Олы" },
-      { id: "fn3", preset: "vika", mode: "summer", x: FINALE_PLAZA.x - 92, y: FINALE_PLAZA.y + 64, dir: "right", bubble: "heart", quote: "От «Звёздного» и Байкала — к закатной трассе! Счастливой дороги вам, Серёжа и Тая!" },
-      { id: "fn4", preset: "ilya", mode: "summer", x: FINALE_PLAZA.x + 92, y: FINALE_PLAZA.y + 64, dir: "left", quote: "Впереди у вас весь мир и самые красивые закаты!" },
+      // Регион 7: Возвращение в Йошкар-Олу · Закатный бульвар и Финал (2 NPC)
+      {
+        id: "fn1", name: "Паша", preset: "school_m2", mode: "summer",
+        x: 3040, y: blvdY(3040) - 54, dir: "right", bubble: "chat",
+        quotes: [
+          "Вот это Lamborghini Huracan на закатном бульваре! Готова мчать вас прямо в закат!",
+          "После всех городов — от «Орлёнка» и Байкала до Москвы — такой тёплый финал в Йошкар-Оле!",
+          "Загляните на закатные качели и к фонтану — загадайте желание на новые маршруты.",
+        ],
+      },
+      {
+        id: "fn2", name: "Ксюша", preset: "school_f2", mode: "summer",
+        pts: [[2580, blvdY(2580) + 54], [2880, blvdY(2880) + 54]], speed: 30,
+        quotes: [
+          "После шумной Москвы так уютно вернуться вдвоём в золотой летний вечер Йошкар-Олы!",
+          "У финальной арки-сердца весь бульвар светится тёплым закатным светом.",
+          "От «Звёздного» и Байкала — к закатной трассе! Счастливой дороги вам, Серёжа и Тая!",
+        ],
+      },
     ];
 
-    worldNpcs = specs.map((sp, i) => ({
-      ...sp,
-      cx: sp.pts ? sp.pts[0][0] : sp.x,
-      cy: sp.pts ? sp.pts[0][1] : sp.y,
-      wp: 1,
-      pause: (i % 4) * 0.7,
-      dir: sp.dir || "down",
-      frame: 0,
-      animT: i * 0.5,
-      dodgeX: 0,
-      dodgeY: 0,
-    }));
+    worldNpcs = specs.map((sp, i) => {
+      const startX = sp.pts ? sp.pts[0][0] : sp.x;
+      const startY = sp.pts ? sp.pts[0][1] : sp.y;
+      return {
+        ...sp,
+        homeSeason: seasonAt(startX, startY),
+        quote: (sp.quotes && sp.quotes[0]) || "",
+        quoteIdx: 0,
+        cx: startX,
+        cy: startY,
+        wp: 1,
+        pause: (i % 4) * 0.7,
+        dir: sp.dir || "down",
+        frame: 0,
+        walkDistance: (i * 11) % 44,
+        animT: 0,
+        dodgeX: 0,
+        dodgeY: 0,
+        talkLock: 0,
+        facingOverride: null,
+      };
+    });
   }
 
   function updateNpcs(dt, player, car) {
@@ -3352,7 +4284,27 @@
     const carActive = Boolean(car && car.driving);
     for (let i = 0; i < worldNpcs.length; i++) {
       const n = worldNpcs[i];
-      if (n.pts && n.pts.length >= 2) {
+      const wasLocked = n.talkLock > 0;
+      if (wasLocked) {
+        n.talkLock = Math.max(0, n.talkLock - stepDt);
+        if (n.talkLock <= 0) {
+          n.facingOverride = null;
+        }
+      }
+      const halted = n.talkLock > 0 || Boolean(n.facingOverride);
+
+      if (halted) {
+        n.frame = 0;
+        if (n.facingOverride) {
+          n.dir = n.facingOverride;
+        } else if (player && typeof player.x === "number" && typeof player.y === "number") {
+          const pdx = player.x - (n.cx + n.dodgeX);
+          const pdy = player.y - (n.cy + n.dodgeY);
+          n.dir = Math.abs(pdy) > Math.abs(pdx)
+            ? (pdy > 0 ? "down" : "up")
+            : (pdx > 0 ? "right" : "left");
+        }
+      } else if (n.pts && n.pts.length >= 2) {
         if (n.pause > 0) {
           n.pause -= stepDt;
           n.frame = 0;
@@ -3363,15 +4315,19 @@
           const d = Math.hypot(dx, dy);
           if (d < 4) {
             n.wp = (n.wp + 1) % n.pts.length;
-            n.pause = 1.4 + (i % 3) * 0.9;
+            n.pause = 1.6 + (i % 3) * 0.9;
             n.frame = 0;
           } else {
             const mv = Math.min(d, (n.speed || 32) * stepDt);
             n.cx += (dx / d) * mv;
             n.cy += (dy / d) * mv;
-            n.dir = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? "down" : "up") : (dx > 0 ? "right" : "left");
-            n.animT += stepDt * ((n.speed || 32) > 44 ? 8.5 : 5.8);
-            n.frame = (Math.floor(n.animT) % 2) + 1;
+            const prev = n.pts[(n.wp + n.pts.length - 1) % n.pts.length];
+            const sx = target[0] - prev[0];
+            const sy = target[1] - prev[1];
+            n.dir = Math.abs(sy) > Math.abs(sx) ? (sy > 0 ? "down" : "up") : (sx > 0 ? "right" : "left");
+            n.walkDistance = ((n.walkDistance || 0) + mv) % 44;
+            const stride = Math.floor(n.walkDistance / 11);
+            n.frame = NPC_WALK_CYCLE[stride & 3];
           }
         }
       } else {
@@ -3399,6 +4355,12 @@
       n.dodgeX += (tgtDx - n.dodgeX) * ease;
       n.dodgeY += (tgtDy - n.dodgeY) * ease;
     }
+  }
+
+  function getWorldNpcs() {
+    if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
+    if (!worldNpcs.length) buildWorldNpcs();
+    return worldNpcs;
   }
 
   function findNearNpc(wx, wy) {
@@ -3507,6 +4469,9 @@
     init(data) {
       for (let i = 0; i < chunkCache.length; i++) chunkCache[i] = null;
       minimapBaseCanvas = null;
+      if (window.PixelSprites && window.PixelSprites.nanoWorld && typeof window.PixelSprites.nanoWorld.preload === "function") {
+        window.PixelSprites.nanoWorld.preload();
+      }
       buildSpotsAndDecor(data || window.LOVE_DATA);
       buildWorldNpcs();
     },
@@ -3540,7 +4505,10 @@
     draw,
     drawOverlay,
     drawMinimap,
+    isNameOccluded,
+    opaqueStructureAt,
     updateNpcs,
+    getWorldNpcs,
     findNearNpc,
     getNpcCount,
   };

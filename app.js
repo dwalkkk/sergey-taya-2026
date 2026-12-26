@@ -3,6 +3,8 @@
    ========================================================================== */
 (function () {
   "use strict";
+  if (window.__mdVersionBlocked) return;
+  window.PixelSprites?.nanoWorld?.preload?.();
 
   const STORAGE_VIEWED = "st2026_viewed_v1";
   const STORAGE_MONTH = "st2026_month_v1";
@@ -138,7 +140,7 @@
     mapBaseVW: 0,
     mapBaseVH: 0,
     cinematic: null,
-    input: { up: false, down: false, left: false, right: false, drift: false },
+    input: { up: false, down: false, left: false, right: false, drift: false, sprint: false },
     debugCollisions: (() => { try { return new URLSearchParams(window.location.search).get("debug") === "1"; } catch { return false; } })(),
     nearSpot: null,
     footprints: [],
@@ -642,12 +644,88 @@
     }
   }
 
+  const releaseHeldMapInputs = new Set();
+  const narrowPortrait = window.matchMedia("(orientation: portrait) and (max-width: 900px)");
+  let rotationPaused = false;
+  let portraitFocusReturn = null;
+
+  function isPortraitGameViewport() {
+    return window.innerWidth <= 900 && window.innerHeight > window.innerWidth;
+  }
+
+  function syncRotationPause() {
+    const next = isPortraitGameViewport() && !isIosInstallRequired();
+    const rot = $("rotate-overlay");
+    if (rot) rot.style.display = next ? "flex" : "none";
+    if (next === rotationPaused) return;
+    rotationPaused = next;
+    clearInputs();
+    const app = $("app");
+    if (next) {
+      portraitFocusReturn = document.activeElement;
+      for (const mover of [state.player, state.trailCar, state.car]) {
+        if (!mover) continue;
+        mover.vx = 0;
+        mover.vy = 0;
+      }
+      if (app) app.inert = true;
+      if (typeof Sfx !== "undefined") {
+        Sfx.stopEngine();
+        if (Sfx.silenceSpeech) Sfx.silenceSpeech();
+      }
+      if (typeof pauseDialogueReveal === "function") pauseDialogueReveal();
+    } else {
+      if (app) app.inert = false;
+      if (typeof resumeDialogueReveal === "function") resumeDialogueReveal();
+      if (portraitFocusReturn && portraitFocusReturn.getClientRects && portraitFocusReturn.getClientRects().length) {
+        portraitFocusReturn.focus({ preventScroll: true });
+      }
+      portraitFocusReturn = null;
+    }
+  }
+
+  window.addEventListener("resize", syncRotationPause);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", syncRotationPause);
+  window.addEventListener("orientationchange", () => requestAnimationFrame(syncRotationPause));
+  if (narrowPortrait.addEventListener) narrowPortrait.addEventListener("change", syncRotationPause);
+  else if (narrowPortrait.addListener) narrowPortrait.addListener(syncRotationPause);
+
+  const heldActionKeys = new Set();
+  const heldShiftKeys = new Set();
+  const heldMoveKeys = new Set();
+  const movementNeedsUp = new Set();
+  const calHeldDirs = [];
+
+  function actionCode(e) {
+    if (["KeyE", "Space", "Enter", "NumpadEnter"].includes(e.code)) return e.code;
+    return ({ e: "KeyE", "у": "KeyE", " ": "Space", enter: "Enter" })[e.key && e.key.toLowerCase()] || "";
+  }
+
+  function movementCode(e) {
+    return /^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code)
+      ? e.code
+      : ({ w: "KeyW", a: "KeyA", s: "KeyS", d: "KeyD", "ц": "KeyW", "ф": "KeyA", "ы": "KeyS", "в": "KeyD" })[e.key && e.key.toLowerCase()];
+  }
+
+  function resetPhysicalKeys() {
+    heldShiftKeys.clear();
+    heldMoveKeys.clear();
+    movementNeedsUp.clear();
+    calHeldDirs.length = 0;
+    if (typeof calWalker !== "undefined") calWalker.queuedDir = null;
+    if (heldActionKeys.size) needsActionRelease = true;
+    clearInputs();
+  }
+
   function clearInputs() {
+    for (const release of releaseHeldMapInputs) release();
     state.input.up = false;
     state.input.down = false;
     state.input.left = false;
     state.input.right = false;
     state.input.drift = false;
+    state.input.sprint = false;
+    for (const code of heldMoveKeys) movementNeedsUp.add(code);
     const driftBtn = $("btn-car-drift");
     if (driftBtn) driftBtn.classList.remove("is-drifting");
     state.joyVec = null;
@@ -661,11 +739,10 @@
     state.trail.route = [];
     state.trail.pendingSit = null;
     state.trail.pendingSpot = null;
-    document.querySelectorAll(".dpad-btn").forEach((b) => b.classList.remove("is-pressed"));
-    const joyBase = $("joy-base");
-    const joyKnob = $("joy-knob");
-    if (joyBase) joyBase.classList.add("hidden");
-    if (joyKnob) joyKnob.style.transform = "translate(0px, 0px)";
+    const joyEl = $("touch-dpad");
+    const mcKnob = $("mc-joy-knob");
+    if (joyEl) joyEl.classList.remove("is-active");
+    if (mcKnob) mcKnob.style.transform = "translate3d(0px, 0px, 0)";
   }
 
   function resumeActiveScreenLoop() {
@@ -686,13 +763,18 @@
     }
   }
 
-  window.addEventListener("blur", clearInputs);
+  window.addEventListener("blur", resetPhysicalKeys);
+  window.addEventListener("pagehide", () => { if (state.screen === "finale") stopFinaleCanvas(); });
   window.addEventListener("pageshow", () => {
     resumeActiveScreenLoop();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) clearInputs();
-    else resumeActiveScreenLoop();
+    if (document.hidden) {
+      clearInputs();
+      if (state.screen === "finale") stopFinaleCanvas();
+    } else {
+      resumeActiveScreenLoop();
+    }
   });
 
   /* ==================== ЭКРАН 1: ЗИМНИЙ СТАРТ ==================== */
@@ -1074,7 +1156,53 @@
       tctx.restore();
     }
 
-    return { resizeText, clear, begin, label, tag, box };
+    function focus(wx, wy, text) {
+      if (!ensure() || !text) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const small = (canvas.clientHeight || 390) <= 500;
+      const u = Math.max(1, Math.round(dpr * (small ? 1 : 1.55)));
+      const font = Math.max(8, 8 * Math.round((small ? 12 : 16) * dpr / 8));
+      const ax = Math.round((wx - camX) * kx);
+      const ay = Math.round((wy - camY) * ky);
+      if (ax < 0 || ax > canvas.width || ay > canvas.height + 6 * u) return;
+      tctx.save();
+      tctx.font = font + 'px "MinecraftPixel", monospace';
+      const maxW = Math.max(40, canvas.width - 12 * u);
+      const pad = 4 * u;
+      const lines = [];
+      for (const word of text.split(/\s+/)) {
+        const last = lines.length - 1;
+        const joined = last < 0 ? word : lines[last] + " " + word;
+        if (last < 0 || tctx.measureText(joined).width > maxW - 2 * pad) lines.push(word);
+        else lines[last] = joined;
+      }
+      const w = Math.min(maxW, Math.ceil(Math.max(...lines.map((s) => tctx.measureText(s).width))) + 2 * pad);
+      const h = lines.length * font + 4 * u;
+      const arrowH = 8 * u;
+      const tip = Math.max(h + arrowH + 5 * u, ay - 2 * u);
+      const top = tip - h - arrowH - u;
+      const left = Math.round(Math.max(2 * u, Math.min(canvas.width - w - 2 * u, ax - w / 2)));
+      tctx.fillStyle = "#302018";
+      tctx.fillRect(left, top, w, h);
+      drawPixelBorder(left, top, w, h, u, "#ffd36b");
+      tctx.fillStyle = "#fff6d3";
+      tctx.textAlign = "center";
+      tctx.textBaseline = "middle";
+      lines.forEach((s, i) => tctx.fillText(s, Math.round(left + w / 2), top + 2 * u + (i + 0.5) * font, maxW - 2 * pad));
+      const rows = ["...###...", "...#+#...", "...#+#...", "#########", ".#+++++#.", "..#+++#..", "...#+#...", "....#...."];
+      rows.forEach((r, j) => {
+        for (let i = 0; i < r.length; i++) {
+          if (r[i] !== ".") {
+            tctx.fillStyle = r[i] === "#" ? "#3a271b" : (i === 3 ? "#fff0b0" : "#ffc347");
+            tctx.fillRect(ax + (i - 4) * u, tip - arrowH + j * u, u, u);
+          }
+        }
+      });
+      tctx.restore();
+      return { left: left / canvas.width, top: top / canvas.height, width: w / canvas.width, height: (h + arrowH + u) / canvas.height };
+    }
+
+    return { resizeText, clear, begin, label, tag, box, focus };
   })();
   window.CrispText = CrispText;
 
@@ -1284,13 +1412,15 @@
     paper: "media/sfx/foley_paper.mp3",
   };
 
+  let catalogCache;
   function getSfxCatalog() {
-    return Object.assign(
-      {},
-      DEFAULT_SFX_FILES,
-      window.SFX_CATALOG || {},
-      (localOverrideActive && isLocalhostHost()) ? localSfxCatalog : {}
-    );
+    const base = window.SFX_CATALOG;
+    const cozy = window.SFX_COZY_CATALOG;
+    const local = localOverrideActive && isLocalhostHost() ? localSfxCatalog : null;
+    if (!catalogCache || catalogCache.base !== base || catalogCache.cozy !== cozy || catalogCache.local !== local) {
+      catalogCache = { base, cozy, local, files: Object.assign({}, DEFAULT_SFX_FILES, base, cozy, local) };
+    }
+    return catalogCache.files;
   }
 
   function dataUriToArrayBuffer(uri) {
@@ -1303,6 +1433,15 @@
     return bytes.buffer;
   }
 
+  const FINALE_CUE_GAP_MS = 240;
+  const PRODUCTION_AUDIO_MIX = Object.freeze({
+    fireworks: 0.38,
+    finaleCards: 0.57,
+    footsteps: 1.00,
+    uiClicks: 0.52,
+    finaleLowpassHz: 1200,
+  });
+  const audioMix = window.AudioTuning?.createMix?.(PRODUCTION_AUDIO_MIX) ?? PRODUCTION_AUDIO_MIX;
   const Sfx = (function createSfx() {
     const buffers = new Map();
     const loading = new Map();
@@ -1316,11 +1455,42 @@
     let footstepBus = null;
     let dialogueBus = null;
     let sfxBus = null;
+    let uiBus = null;
+    let transportBus = null;
+    let storyBus = null;
+    let finaleFilter = null;
+    const finaleBuses = {};
     let engineNode = null;
     let engineGain = null;
-    let lastStep = 0;
     let lastTypeTick = 0;
     let typeTickCount = 0;
+    let uiCueCount = 0;
+    let lastUiCue = "";
+    let lastUiCueFile = "";
+    let lastUiCueAt = -Infinity;
+    let inputSequence = 0;
+    let activeInput = 0;
+    let lastUiInput = 0;
+    let cueGeneration = 0;
+    let catalogSignature = "";
+    const transportAttempts = new Map();
+    const storyAttempts = new Map();
+    const recentCueEvents = [];
+    let mediaFallbackArmed = false;
+    const mediaShots = new Set();
+    const uiSounds = {
+      click: ["ui_browse", 0.16], browse: ["ui_browse", 0.16],
+      back: ["ui_back", 0.17], confirm: ["ui_confirm", 0.19],
+      dialogue: ["ui_dialogue", 0.13], page: ["ui_page", 0.14],
+      pickup: ["ui_pickup", 0.26], achievement: ["ui_achievement", 0.23],
+    };
+    const transportSounds = {
+      car_door_open: [0.15, "clink"],
+      car_door_close: [0.10, "punch"],
+      room_door_open: [0.14, "clink"],
+      room_door_close: [0.12, "punch"],
+    };
+    let lastFinaleStart = -Infinity;
     let lastStepSurface = "";
     let currentDuck = 1.0;
 
@@ -1332,10 +1502,13 @@
       natureBus: sliderToGain(audioSettings.nature),
       dialogueBus: audioSettings.typingOn ? sliderToGain(audioSettings.typing) : 0.0,
       sfxBus: 1.0,
+      uiBus: 1.0,
+      storyBus: 1.0,
+      transportBus: 1.0,
     };
 
     function ac() { return ambientMusic.ctx; }
-    function enabled() { return Boolean(ambientMusic.on && audioSettings.enabled && ac()); }
+    function enabled() { return Boolean(ambientMusic.on && audioSettings.enabled && (ac() || mediaFallbackArmed) && !document.hidden); }
 
     function applyParamSmooth(param, target, immediate) {
       const c = ac();
@@ -1354,12 +1527,21 @@
 
     function syncBuses(immediate) {
       busGainTargets.masterBus = (ambientMusic.on && audioSettings.enabled) ? 1.0 : 0.0;
-      busGainTargets.footstepBus = sliderToGain(audioSettings.steps);
+      busGainTargets.footstepBus = sliderToGain(audioSettings.steps) * audioMix.footsteps;
       busGainTargets.ambienceDuckBus = currentDuck;
       busGainTargets.treesBus = sliderToGain(audioSettings.trees);
       busGainTargets.natureBus = sliderToGain(audioSettings.nature);
       busGainTargets.dialogueBus = audioSettings.typingOn ? sliderToGain(audioSettings.typing) : 0.0;
       busGainTargets.sfxBus = 1.0;
+      const underVoice = currentDuck < 0.99;
+      busGainTargets.storyBus = underVoice ? 0.66 : 1.0;
+      busGainTargets.uiBus = busGainTargets.storyBus * audioMix.uiClicks;
+      busGainTargets.finaleFireworks = 0.36 * audioMix.fireworks;
+      busGainTargets.finaleCards = 0.48 * audioMix.finaleCards;
+      busGainTargets.finaleUi = 0.42 * busGainTargets.uiBus;
+      busGainTargets.finaleStory = 0.42 * busGainTargets.storyBus;
+      busGainTargets.transportBus = underVoice ? 0.53 : 1.0;
+      for (const entry of mediaShots) applyMediaVolume(entry);
 
       if (!masterBus) return;
       applyParamSmooth(masterBus.gain, busGainTargets.masterBus, immediate);
@@ -1369,13 +1551,17 @@
       applyParamSmooth(natureBus.gain, busGainTargets.natureBus, immediate);
       applyParamSmooth(dialogueBus.gain, busGainTargets.dialogueBus, immediate);
       applyParamSmooth(sfxBus.gain, busGainTargets.sfxBus, immediate);
+      applyParamSmooth(uiBus.gain, busGainTargets.uiBus, immediate);
+      applyParamSmooth(storyBus.gain, busGainTargets.storyBus, immediate);
+      applyParamSmooth(finaleFilter.frequency, audioMix.finaleLowpassHz, immediate);
+      for (const [mix, bus] of Object.entries(finaleBuses)) applyParamSmooth(bus.gain, busGainTargets[mix], immediate);
+      applyParamSmooth(transportBus.gain, busGainTargets.transportBus, immediate);
     }
 
     function ensureBuses() {
       const c = ac();
       if (!c) return false;
       if (!masterBus) {
-        // Safety limiter на мастере (-2 dB, knee 6, ratio 8, attack 3ms, release 120ms), строго один выход на динамики
         masterLimiter = c.createDynamicsCompressor();
         masterLimiter.threshold.value = -2;
         masterLimiter.knee.value = 6;
@@ -1396,7 +1582,6 @@
         natureBus = c.createGain();
         natureBus.connect(ambienceDuckBus);
 
-        // Тёплый 16-bit Stardew low-pass (5200 Hz) на шагах — убирает резкий цифровой верх без глухоты
         const stepLp = c.createBiquadFilter();
         stepLp.type = "lowpass";
         stepLp.frequency.value = 5200;
@@ -1410,6 +1595,27 @@
 
         sfxBus = c.createGain();
         sfxBus.connect(masterBus);
+        uiBus = c.createGain();
+        uiBus.connect(sfxBus);
+        storyBus = c.createGain();
+        storyBus.connect(sfxBus);
+        finaleFilter = c.createBiquadFilter();
+        finaleFilter.type = "lowpass";
+        finaleFilter.Q.value = 0.65;
+        const softKnee = c.createDynamicsCompressor();
+        softKnee.threshold.value = -18;
+        softKnee.knee.value = 12;
+        softKnee.ratio.value = 3;
+        softKnee.attack.value = 0.008;
+        softKnee.release.value = 0.16;
+        finaleFilter.connect(softKnee);
+        softKnee.connect(sfxBus);
+        for (const mix of ["finaleFireworks", "finaleCards", "finaleUi", "finaleStory"]) {
+          finaleBuses[mix] = c.createGain();
+          finaleBuses[mix].connect(finaleFilter);
+        }
+        transportBus = c.createGain();
+        transportBus.connect(sfxBus);
 
         syncBuses(true);
       }
@@ -1425,9 +1631,10 @@
 
       let abPromise;
       const isLocalOverrideUrl = url.indexOf("media/sfx/local/") === 0;
-      if (!isLocalOverrideUrl && window.SFX_DATA && window.SFX_DATA[url]) {
+      const embedded = !isLocalOverrideUrl && (window.SFX_COZY_PRIME?.[url] || window.SFX_OFFLINE?.[url] || window.SFX_DATA?.[url]);
+      if (embedded) {
         try {
-          abPromise = Promise.resolve(dataUriToArrayBuffer(window.SFX_DATA[url]));
+          abPromise = Promise.resolve(dataUriToArrayBuffer(embedded));
         } catch {
           abPromise = Promise.reject(new Error("b64"));
         }
@@ -1460,46 +1667,298 @@
       return Array.isArray(v) ? v : [v];
     }
 
+    let primed = false;
     function preloadAll() {
+      if (!ac() || !audioSettings.enabled) return;
       const cat = getSfxCatalog();
-      // В первую очередь декодируем клики субтитров и шаги, чтобы пролог звучал с первой же буквы
-      const priority = ["type_click", "step_snow", "step_wood", "step_stone", "step_carpet", "trees_wind"];
-      priority.forEach((k) => list(k).forEach((u) => load(u)));
-      Object.keys(cat).forEach((k) => {
-        if (!priority.includes(k)) list(k).forEach((u) => load(u));
-      });
+      const signature = JSON.stringify(cat);
+      if (signature === catalogSignature) return;
+      catalogSignature = signature;
+      primed = true;
+      const priority = ["ui_confirm", "ui_browse", "ui_back", "ui_dialogue", "ui_page", "ui_pickup", "type_click", "step_snow", "step_wood", "step_stone", "step_carpet", "trees_wind"];
+      const first = state.screen === "calendar" ? "ui_page" : "ui_confirm";
+      const queue = [...new Set([first, "ui_page", "car_door_open", ...priority, ...Object.keys(cat)]
+        .filter((k) => k !== "nature_pond").flatMap((k) => list(k)))];
+      async function primeNext() {
+        while (queue.length && catalogSignature === signature) await load(queue.shift());
+      }
+      for (let i = 0; i < 4; i++) primeNext();
     }
 
+    const remainingVariants = new Map();
     function pickNoRepeat(name) {
       const l = list(name);
       if (!l.length) return null;
       if (l.length === 1) return l[0];
       const prev = lastPickIdx.get(name);
-      let idx = Math.floor(Math.random() * l.length);
-      if (idx === prev) idx = (idx + 1) % l.length;
+      if (name === "type_click" || name === "shake" || name.startsWith("step_")) {
+        let bag = remainingVariants.get(name);
+        if (!bag?.length || bag.source !== l) {
+          bag = l.map((_, i) => i);
+          bag.source = l;
+          if (prev != null && prev < l.length) [bag[prev], bag[l.length - 1]] = [bag[l.length - 1], prev];
+          remainingVariants.set(name, bag);
+        }
+        const count = bag.length === l.length && bag[bag.length - 1] === prev ? bag.length - 1 : bag.length;
+        const [index] = bag.splice(Math.floor(Math.random() * count), 1);
+        lastPickIdx.set(name, index);
+        return l[index];
+      }
+      let idx = Math.floor(Math.random() * (l.length - (prev == null ? 0 : 1)));
+      if (prev != null && idx >= prev) idx++;
       lastPickIdx.set(name, idx);
       return l[idx];
     }
 
-    function playUrl(url, vol, rate, bus) {
+    function planDialogue(who) {
+      const clicks = list("type_click");
+      if (!clicks.length) return null;
+      const isHigher = ["taya", "girl", "barista"].includes(String(who || "").toLowerCase());
+      const file = isHigher ? (clicks[1] || clicks[0]) : clicks[0];
+      const beat = window.SFX_DIALOG_SECONDS?.[file];
+      return beat > 0 ? { file, rate: 1, beat, cps: 46 } : null;
+    }
+
+    let speechVersion = 0;
+    let speechGain = null;
+    let speechSource = null;
+    function silenceSpeech() {
+      speechVersion++;
+      if (speechGain) {
+        const source = speechSource;
+        const now = speechGain.context.currentTime;
+        speechGain.gain.setTargetAtTime(0, now, 0.009);
+        if (source) try { source.stop(now + 0.045); } catch {}
+        speechGain = null;
+        speechSource = null;
+      }
+      for (const entry of mediaShots) if (entry.group === "typing") {
+        entry.cancelled = true;
+        entry.audio.pause();
+        mediaShots.delete(entry);
+      }
+    }
+
+    function playUrl(url, vol, rate, bus, offset = 0, loop = false) {
       const c = ac();
-      if (!c || !ensureBuses()) return null;
+      if (!enabled() || !c || c.state !== "running" || !ensureBuses()) return null;
       const b = buffers.get(url);
       if (!b) { load(url); return null; }
       const src = c.createBufferSource();
       src.buffer = b;
+      src.loop = loop;
       src.playbackRate.value = rate || 1;
       const g = c.createGain();
       g.gain.value = vol;
+      if (bus === dialogueBus) { speechGain = g; speechSource = src; }
       src.connect(g);
       g.connect(bus || sfxBus);
-      src.start();
+      src.onended = () => {
+        if (speechSource === src) { speechSource = null; speechGain = null; }
+        src.disconnect();
+        g.disconnect();
+      };
+      src.start(0, Math.min(Math.max(0, offset), Math.max(0, b.duration - 0.03)));
       return src;
+    }
+
+    function recordCue(kind, group, file, backend) {
+      if (group === "ui") {
+        lastUiCue = kind;
+        lastUiCueFile = file;
+        uiCueCount += 1;
+      }
+      recentCueEvents.push({ kind, group, file, backend, ms: Math.round(performance.now()) });
+      if (recentCueEvents.length > 48) recentCueEvents.shift();
+    }
+
+    function applyMediaVolume(entry) {
+      const gainByGroup = {
+        transport: busGainTargets.transportBus, ui: busGainTargets.uiBus, story: busGainTargets.storyBus,
+        steps: busGainTargets.footstepBus, typing: busGainTargets.dialogueBus, effects: busGainTargets.sfxBus,
+      };
+      const gain = entry.mix ? busGainTargets[entry.mix] * 0.75 : (gainByGroup[entry.group] ?? 1);
+      entry.audio.volume = Math.min(1, Math.max(0, entry.volume * gain));
+    }
+
+    function cancelMediaShots() {
+      for (const entry of mediaShots) {
+        entry.cancelled = true;
+        try { if (entry.cancel) entry.cancel(); else entry.audio.pause(); } catch {}
+      }
+      mediaShots.clear();
+    }
+
+    function mayStartFinaleShot(run, reserved = false) {
+      return typeof finaleOwns === "function" && finaleOwns(run) && !finaleCalm() && !finaleCovered() &&
+        run.shots.size - (reserved ? 1 : 0) < 2 && performance.now() - lastFinaleStart >= FINALE_CUE_GAP_MS;
+    }
+
+    function playMediaCue(kind, group, file, vol, rate, offset, voiceSync, owner, mix) {
+      if (!mediaFallbackArmed || !enabled() || !file || mediaShots.size >= 12) return false;
+      if (group === "ui") {
+        for (const entry of mediaShots) {
+          if (entry.group === "ui" && !entry.started) {
+            entry.cancelled = true;
+            entry.audio.pause();
+            mediaShots.delete(entry);
+          }
+        }
+      }
+      const audio = new Audio();
+      const entry = { audio, group, mix, volume: vol, started: false, cancelled: false };
+      if (owner) audio.muted = true;
+      const generation = cueGeneration;
+      const deadline = performance.now() + (group === "ui" ? 500 : 545);
+      const release = () => { mediaShots.delete(entry); owner?.shots.delete(cancel); };
+      const cancel = () => { entry.cancelled = true; audio.pause(); release(); };
+      entry.cancel = cancel;
+      owner?.shots.add(cancel);
+      audio.preload = "auto";
+      audio.playbackRate = rate;
+      audio.loop = false;
+      if ("preservesPitch" in audio) audio.preservesPitch = false;
+      else if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = false;
+      applyMediaVolume(entry);
+      if (offset > 0) audio.addEventListener("loadedmetadata", () => {
+        if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(offset, Math.max(0, audio.duration - 0.03));
+      }, { once: true });
+      audio.addEventListener("error", release, { once: true });
+      if (voiceSync?.loop) {
+        let restarting = false;
+        const restart = () => {
+          if (restarting || entry.cancelled || !entry.started || !mediaShots.has(entry) ||
+              !enabled() || generation !== cueGeneration || rotationPaused || document.hidden) return;
+          restarting = true;
+          setTimeout(() => {
+            restarting = false;
+            if (entry.cancelled || !mediaShots.has(entry) || !enabled() ||
+                generation !== cueGeneration || rotationPaused || document.hidden) return;
+            try {
+              audio.currentTime = 0;
+              const promise = audio.play();
+              if (promise) promise.catch(release);
+            } catch { release(); }
+          }, 0);
+        };
+        audio.addEventListener("ended", restart);
+        audio.addEventListener("pause", () => {
+          if (audio.ended || (Number.isFinite(audio.duration) && audio.currentTime >= audio.duration - 0.035)) restart();
+        });
+      } else {
+        audio.addEventListener("ended", release, { once: true });
+      }
+      const markStarted = () => {
+        if (entry.cancelled || (owner && !finaleOwns(owner))) { audio.pause(); release(); return; }
+        if (entry.started || !mediaShots.has(entry)) return;
+        if (!enabled() || generation !== cueGeneration || performance.now() > deadline) {
+          audio.pause(); release(); return;
+        }
+        if (owner) {
+          if (!mayStartFinaleShot(owner, true)) { cancel(); return; }
+          lastFinaleStart = performance.now();
+          audio.muted = false;
+        }
+        entry.started = true;
+        audio.removeEventListener("timeupdate", observeProgress);
+        recordCue(kind, group, file, "html-audio");
+        voiceSync?.onStart?.();
+      };
+      const observeProgress = () => {
+        if (!audio.paused && !audio.ended && audio.currentTime > 0) markStarted();
+      };
+      audio.addEventListener("playing", markStarted, { once: true });
+      audio.addEventListener("timeupdate", observeProgress);
+      audio.src = file;
+      if (kind === "dialogue_voice") {
+        audio.defaultPlaybackRate = rate;
+        audio.playbackRate = rate;
+        audio.addEventListener("loadedmetadata", () => { audio.playbackRate = rate; }, { once: true });
+      }
+      mediaShots.add(entry);
+      try {
+        const promise = audio.play();
+        if (promise) promise.then(observeProgress, release);
+        const later = (fn) => owner ? finaleLater(owner, fn, 20) : setTimeout(fn, 20);
+        const probeStart = () => {
+          if (entry.started || entry.cancelled || !mediaShots.has(entry)) return;
+          if (performance.now() > deadline) { if (owner) cancel(); return; }
+          observeProgress();
+          if (!entry.started) later(probeStart);
+        };
+        later(probeStart);
+      } catch {
+        release();
+        return false;
+      }
+      return true;
+    }
+
+    function dispatchCue(kind, group, url, vol, rate, fallback, offset = 0, voiceSync = null, owner = null) {
+      const burst = kind === "card_spread" ? "finaleCards" : /^(firework|firework_launch)$/.test(kind) ? "finaleFireworks" : null;
+      if ((owner || burst) && !mayStartFinaleShot(owner)) return false;
+      const onHeart = state.screen === "finale" && !window.__mdEpilogueOpen && !window.__mdDachaOpen;
+      const mix = burst || (onHeart && group === "ui" ? "finaleUi" :
+        onHeart && (group === "story" || group === "effects") ? "finaleStory" : null);
+      if (mix) vol = Math.min(vol, mix === "finaleCards" ? 0.16 : 0.30);
+      const c = ac();
+      if (!enabled()) return false;
+      if (!c) {
+        const mediaFile = url || (fallback ? pickNoRepeat(fallback) : null);
+        return playMediaCue(kind, group, mediaFile, vol, rate, url ? offset : 0, voiceSync, owner, mix);
+      }
+      if (c.state === "closed" || !ensureBuses()) return false;
+      const alternate = fallback ? pickNoRepeat(fallback) : null;
+      const generation = cueGeneration;
+      const deadline = performance.now() + (group === "transport" ? 260 : 205);
+      const busByGroup = { transport: transportBus, ui: uiBus, story: storyBus, steps: footstepBus, typing: dialogueBus, effects: sfxBus };
+      const bus = finaleBuses[mix] || busByGroup[group] || sfxBus;
+      const soundUrl = url || alternate;
+      if (!soundUrl) return false;
+
+      const speechId = speechVersion;
+      const submit = (target) => {
+        if ((owner && !finaleOwns(owner)) || (group === "typing" && speechId !== speechVersion)) return;
+        if (!enabled() || ac() !== c || generation !== cueGeneration || performance.now() > deadline) return;
+        if (c.state === "suspended" || c.state === "interrupted") {
+          if (owner) finaleLater(owner, () => submit(target), 18);
+          else setTimeout(() => submit(target), 18);
+          return;
+        }
+        if (owner && !mayStartFinaleShot(owner)) return;
+        const source = playUrl(target, vol, rate, bus, target === url ? offset : 0, Boolean(voiceSync?.loop));
+        if (!source) return;
+        if (owner) {
+          lastFinaleStart = performance.now();
+          const cancel = () => { try { source.disconnect(); source.stop(); } catch {} };
+          owner.shots.add(cancel);
+          source.addEventListener("ended", () => owner.shots.delete(cancel), { once: true });
+        }
+        recordCue(kind, group, target, "webaudio");
+        voiceSync?.onStart?.();
+      };
+      if (buffers.has(soundUrl)) submit(soundUrl);
+      else load(soundUrl).then((decoded) => {
+        if (decoded) submit(soundUrl);
+        else if (alternate && alternate !== soundUrl) {
+          if (buffers.has(alternate)) submit(alternate);
+          else load(alternate).then((ok) => { if (ok) submit(alternate); });
+        }
+      });
+      return true;
+    }
+
+    function syncMediaDucking() {
+      const want = (state.voicePlaying || (memVideo && !memVideo.paused && !memVideo.muted)) ? 0.22 : 1;
+      if (Math.abs(want - currentDuck) > 0.001) {
+        currentDuck = want;
+        syncBuses(false);
+      }
     }
 
     function makeLoop(url, bus) {
       const c = ac();
-      if (!c || !ensureBuses()) return null;
+      if (!enabled() || !c || c.state !== "running" || !ensureBuses()) return null;
       const b = buffers.get(url);
       if (!b) { load(url); return null; }
       const node = c.createBufferSource();
@@ -1514,6 +1973,11 @@
     }
 
     function setMasterMute(muted) {
+      cueGeneration++;
+      if (muted) cancelMediaShots();
+      lastUiCueAt = -Infinity;
+      transportAttempts.clear();
+      storyAttempts.clear();
       audioSettings.enabled = !muted;
       ambientMusic.on = !muted;
       syncBuses(false);
@@ -1521,28 +1985,78 @@
 
     return {
       preloadAll,
+      primeGesture() { if (!primed) preloadAll(); },
       setMasterMute,
       syncBuses,
       has(name) { return list(name).some((u) => buffers.has(u)); },
+      syncMediaDucking,
+      noteTrustedInput() {
+        const input = ++inputSequence;
+        activeInput = input;
+        setTimeout(() => { if (activeInput === input) activeInput = 0; }, 0);
+      },
+      armMediaFallback() { mediaFallbackArmed = true; },
+      cancelPending() { cueGeneration++; cancelMediaShots(); },
+      ui(kind = "click") {
+        if (!enabled()) return false;
+        const now = performance.now();
+        if (activeInput ? activeInput === lastUiInput : now - lastUiCueAt < 55) return false;
+        const [key, level] = uiSounds[kind] || uiSounds.click;
+        lastUiInput = activeInput;
+        lastUiCueAt = now;
+        return dispatchCue(kind, "ui", pickNoRepeat(key), level * (0.95 + Math.random() * 0.10),
+          0.98 + Math.random() * 0.04, kind === "page" ? "paper" : "step_wood");
+      },
+      story(kind) {
+        if (!enabled() || !uiSounds[kind]) return false;
+        const now = performance.now();
+        const previous = storyAttempts.get(kind) ?? -Infinity;
+        if (now - previous < 100) return false;
+        storyAttempts.set(kind, now);
+        const [key, level] = uiSounds[kind];
+        return dispatchCue(kind, "story", pickNoRepeat(key), level, 0.985 + Math.random() * 0.03, "clink");
+      },
+      transport(kind, volume, fallback) {
+        if (!enabled()) return false;
+        const now = performance.now();
+        const previous = transportAttempts.get(kind) ?? -Infinity;
+        if (now - previous < 70) return false;
+        transportAttempts.set(kind, now);
+        const [level, defaultFallback, offset] = transportSounds[kind] || [0.18, null, 0];
+        return dispatchCue(kind, "transport", pickNoRepeat(kind), volume == null ? level : volume,
+          0.985 + Math.random() * 0.03, fallback ?? defaultFallback, offset || 0);
+      },
       step(surface) {
         const resolved = list(`step_${surface}`).length ? String(surface) : "grass";
         lastStepSurface = resolved;
         if (!enabled() || audioSettings.steps <= 0.001) return;
-        const now = performance.now();
-        if (now - lastStep < 220) return;
-        lastStep = now;
         const u = pickNoRepeat(`step_${resolved}`);
-        // Тактильная 16-bit Stardew вариация высоты (±5.5%) и громкости (±1.5 dB) без эффекта «пулемёта»
         const rate = 0.945 + Math.random() * 0.11;
-        const vol = 0.24 * (0.84 + Math.random() * 0.35);
-        if (u) playUrl(u, vol, rate, footstepBus);
+        const contact = { snow: 0.87, grass: 0.94, dirt: 0.96, stone: 1.0, wood: 0.95, leaves: 0.84, carpet: 0.78 }[resolved] ?? 0.94;
+        const vol = 0.16 * contact * (0.85 + Math.random() * 0.31);
+        if (u) dispatchCue("step_" + resolved, "steps", u, vol, rate);
       },
       previewStep() {
         if (!enabled() || audioSettings.steps <= 0.001) return;
         const surf = state.interior ? interiorSurface() : (state.screen === "map" ? trailSurfaceAt(state.player.x, state.player.y) : "wood");
         const resolved = list(`step_${surf}`).length ? surf : "wood";
         const u = pickNoRepeat(`step_${resolved}`);
-        if (u) playUrl(u, 0.22, 1.0, footstepBus);
+        if (u) dispatchCue("step_" + resolved, "steps", u, 0.16, 1.0);
+      },
+      silenceSpeech,
+      dialogueTurn(final) {
+        silenceSpeech();
+        if (final || rotationPaused || document.hidden || !enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return;
+        const file = pickNoRepeat("ui_dialogue");
+        if (file) dispatchCue("dialog_next", "typing", file, 0.08, 0.98 + Math.random() * 0.04);
+      },
+      planDialogue,
+      dialogueVoice(who, text = "", voiceSync = null, plan = planDialogue(who, text)) {
+        if (rotationPaused || document.hidden || !enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return false;
+        silenceSpeech();
+        if (!plan || !dispatchCue("dialogue_voice", "typing", plan.file, 0.11, plan.rate, null, 0, voiceSync)) return false;
+        typeTickCount++;
+        return true;
       },
       typeTick() {
         if (!ambientMusic.on || !audioSettings.enabled || !audioSettings.typingOn || audioSettings.typing <= 0.001) return false;
@@ -1550,42 +2064,39 @@
         if (now - lastTypeTick < 58) return false;
         lastTypeTick = now;
         typeTickCount += 1;
-        if (!ac()) return true;
         const u = pickNoRepeat("type_click");
-        const rate = 0.95 + Math.random() * 0.10;
-        const vol = 0.19 * (0.90 + Math.random() * 0.18);
-        if (u) playUrl(u, vol, rate, dialogueBus);
+        if (u) dispatchCue("type_click", "typing", u, 0.11, 0.96 + Math.random() * 0.08);
         return true;
       },
       previewTypeTick() {
-        if (!enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return;
-        const u = pickNoRepeat("type_click");
-        if (u) playUrl(u, 0.19, 1.0, dialogueBus);
+        this.dialogueVoice("taya");
       },
-      play(name, vol) {
+      gymNote(index, perfect) {
         if (!enabled()) return;
+        const bank = index === 6 ? "gym_note" : perfect ? "gym_star" : index % 2 ? "gym_bell" : "gym_note";
+        const file = list(bank)[index];
+        if (file) dispatchCue("gym_note", "effects", file, perfect ? 0.225 : 0.19, 1);
+      },
+      play(name, vol, owner = null) {
+        if (!enabled() || (owner && !finaleOwns(owner))) return false;
         const u = pickNoRepeat(name);
-        if (u) playUrl(u, vol == null ? 0.16 : vol, 0.95 + Math.random() * 0.1, sfxBus);
+        return Boolean(u) && dispatchCue(name, "effects", u, vol == null ? 0.16 : vol, 0.95 + Math.random() * 0.1, null, 0, null, owner);
       },
       foley(name, vol) {
         if (!enabled()) return;
+        if (name === "page") name = "paper";
         const key = list(name).length ? name : (list(`step_${name}`).length ? `step_${name}` : "step_leaves");
         const u = pickNoRepeat(key);
-        if (u) playUrl(u, vol == null ? 0.14 : vol, 0.93 + Math.random() * 0.14, sfxBus);
+        if (u) dispatchCue(key, "effects", u, vol == null ? 0.14 : vol, 0.93 + Math.random() * 0.14);
       },
       updateNature(mode, baseLevel, pondWeight, treesFactor) {
-        const wantDuck = (state.voicePlaying || (memVideo && !memVideo.paused && !memVideo.muted)) ? 0.22 : 1.0;
-        if (Math.abs(wantDuck - currentDuck) > 0.001) {
-          currentDuck = wantDuck;
-          syncBuses(false);
-        }
+        syncMediaDucking();
         const c = ac();
         if (!c || !ensureBuses()) return;
 
         const isOn = Boolean(ambientMusic.on && audioSettings.enabled);
         const lv = baseLevel == null ? 0.34 : baseLevel;
         const tf = treesFactor == null ? (mode && mode !== "none" ? 1.0 : 0.0) : treesFactor;
-        // Плавная живая модуляция порыва ветра в листве (0.84..1.0 с периодом ~14 с)
         const gust = 0.92 + 0.08 * Math.sin((performance.now() * 0.001) * ((Math.PI * 2) / 14.0));
         const targets = {
           trees_wind: {
@@ -1644,15 +2155,22 @@
         const c = ac();
         const url = list("engine")[0];
         if (!enabled() || engineNode || !url) return;
-        const lp = makeLoop(url, sfxBus);
+        const lp = makeLoop(url, transportBus);
         if (!lp) return;
         engineNode = lp.node;
         engineGain = lp.gain;
         engineGain.gain.setTargetAtTime(0.09, c.currentTime, 0.25);
       },
       setEngineSpeed(k) {
-        if (engineNode) engineNode.playbackRate.value = 0.78 + Math.max(0, Math.min(1, k)) * 0.75;
-        else if (state.trailCar.driving || state.car) this.startEngine();
+        const c = ac();
+        const target = 0.80 + Math.max(0, Math.min(1, k)) * 0.56;
+        if (engineNode && c) {
+          try {
+            engineNode.playbackRate.setTargetAtTime(target, c.currentTime, 0.08);
+          } catch {
+            engineNode.playbackRate.value = target;
+          }
+        } else if (state.trailCar.driving || state.car) this.startEngine();
       },
       stopEngine() {
         const c = ac();
@@ -1664,6 +2182,7 @@
       },
       invalidateKeys(keysIterable) {
         const keys = Array.from(keysIterable || []);
+        catalogSignature = "";
         buffers.forEach((_, u) => {
           if (String(u).indexOf("media/sfx/local/") === 0) {
             buffers.delete(u);
@@ -1708,6 +2227,7 @@
             typingOn: Boolean(audioSettings.typingOn),
             typing: audioSettings.typing,
           },
+          mix: { ...audioMix },
           busGains: {
             masterBus: Math.round(busGainTargets.masterBus * 10000) / 10000,
             footstepBus: Math.round(busGainTargets.footstepBus * 10000) / 10000,
@@ -1716,10 +2236,17 @@
             natureBus: Math.round(busGainTargets.natureBus * 10000) / 10000,
             dialogueBus: Math.round(busGainTargets.dialogueBus * 10000) / 10000,
             sfxBus: Math.round(busGainTargets.sfxBus * 10000) / 10000,
+            uiBus: Math.round(busGainTargets.uiBus * 10000) / 10000,
+            transportBus: Math.round(busGainTargets.transportBus * 10000) / 10000,
           },
           activeLoops,
           loadedCount: buffers.size,
           typeTickCount,
+          uiCueCount,
+          lastUiCue,
+          lastUiCueFile,
+          contextState: ac()?.state || (mediaFallbackArmed ? "html-audio" : "not-created"),
+          recentCueEvents: recentCueEvents.slice(),
           lastStepSurface,
           localOverrideActive: Boolean(localOverrideActive && isLocalhostHost()),
           localOverrideKeys: [...localOverrideKeys],
@@ -1727,7 +2254,24 @@
       },
     };
   })();
+  Sfx.syncBuses(true);
+  window.addEventListener("md-audio-tuning", () => Sfx.syncBuses(false));
   window.__playFoley = (name, vol) => Sfx.foley(name, vol);
+  window.__playUiCue = (kind) => Sfx.ui(kind);
+  window.__mdPlayStep = (surface) => Sfx.step(String(surface || "grass").replace(/^step_/, ""));
+  window.__mdPlaySfx = (key, volume, who) => {
+    if (typeof key !== "string") return false;
+    if (key.startsWith("step_")) return window.__mdPlayStep(key);
+    if (key === "blip" || key === "type_click") return Sfx.dialogueVoice(who === "taya" ? "taya" : "sergey");
+    if (key === "room_door_open" || key === "room_door_close") return Sfx.transport(key, volume, "clink");
+    if (["pickup", "ui_pickup", "ach", "achievement", "ui_achievement"].includes(key)) {
+      return Sfx.story(key.includes("pickup") ? "pickup" : "achievement");
+    }
+    const ui = { click: "click", browse: "browse", ui_browse: "browse", ui_confirm: "confirm", confirm: "confirm", back: "back", ui_back: "back", page: "page" };
+    if (Object.hasOwn(ui, key)) return Sfx.ui(ui[key]);
+    if (key.startsWith("firework")) return false;
+    return Sfx.play(key, volume);
+  };
   window.__sfxState = () => Object.assign(Sfx.getState(), {
     catalogFor: (k) => Sfx.listKey(k),
   });
@@ -1739,8 +2283,10 @@
     if (!ambientMusic.on || !audioSettings.enabled) return;
     if (kind === "horn") {
       Sfx.play("horn", 0.14);
-    } else if (kind === "ach") {
-      Sfx.foley("paper", 0.16);
+    } else if (kind === "ach" || kind === "pickup") {
+      Sfx.story(kind === "ach" ? "achievement" : kind);
+    } else {
+      Sfx.ui(kind === "blip" ? "dialogue" : kind);
     }
   }
 
@@ -1763,6 +2309,15 @@
     if (lm === "distance_ny") return "carpet";
     if (lm === "irkutsk_baikal") return state.player.y < 290 ? "wood" : "stone";
     return "stone";
+  }
+
+  const shotMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const trailRain = { inside: false, clock: 0, next: 0, showers: 0, raining: false, level: 0, open: 0 };
+  function advanceTrailRain(dt) {
+    const outside = state.screen === "map" && !state.interior && !state.seasonActive;
+    const autumn = outside && window.TrailWorld?.seasonAt?.(state.player.x, state.player.y) === "autumn";
+    const onFoot = outside && !state.trailCar.driving && !state.actionCutscene;
+    window.WorldWind?.stepRain?.(trailRain, autumn, onFoot, dt, shotMotion.matches);
   }
 
   function updateMapNatureAmbience() {
@@ -1793,7 +2348,7 @@
     const season = TW.seasonAt(state.player.x, state.player.y);
     const mode = season === "winter" ? "winter" : season === "autumn" ? "autumn" : "summer";
     const nearWater = Boolean(TW.isWaterAt && TW.isWaterAt(state.player.x, state.player.y, 140));
-    Sfx.updateNature(mode, 0.34, nearWater ? 0.35 : 0, 1.0);
+    Sfx.updateNature(mode, mode === "autumn" ? 0.34 * trailRain.level : 0.34, nearWater ? 0.35 : 0, 1.0);
   }
 
   function pxHeartsHtml(hp, maxHp) {
@@ -1932,20 +2487,36 @@
     syncSoundSettingsPanelUI();
   }
 
-  function ensureAudioUnlocked() {
-    if (isIosInstallRequired()) return;
+  function ensureAudioUnlocked(event) {
+    if (!audioSettings.enabled || isIosInstallRequired() || (event && !event.isTrusted)) return;
+    if (event) Sfx.noteTrustedInput();
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
+      if (!AC) {
+        if (typeof Audio === "function" && (event?.isTrusted || navigator.userActivation?.isActive)) Sfx.armMediaFallback();
+        return;
+      }
       if (!ambientMusic.ctx) ambientMusic.ctx = new AC();
-      if (ambientMusic.ctx.state === "suspended") ambientMusic.ctx.resume();
-      Sfx.preloadAll();
+      const ctx = ambientMusic.ctx;
+      if (ctx.state === "suspended" || ctx.state === "interrupted") ctx.resume().catch(() => {});
+      Sfx.primeGesture();
       Sfx.syncBuses(false);
     } catch {}
   }
 
-  ["pointerdown", "keydown", "touchstart", "click"].forEach((ev) => {
+  ["pointerdown", "pointerup", "keydown", "touchstart", "touchend", "click"].forEach((ev) => {
     window.addEventListener(ev, ensureAudioUnlocked, { capture: true, passive: true });
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      Sfx.cancelPending();
+      Sfx.silenceSpeech();
+      if (typeof pauseDialogueReveal === "function") pauseDialogueReveal();
+      Sfx.stopEngine();
+      Sfx.updateNature("none", 0, 0, 0);
+    } else if (typeof resumeDialogueReveal === "function") {
+      resumeDialogueReveal();
+    }
   });
 
   function setMasterSoundEnabled(nextOn) {
@@ -1957,6 +2528,8 @@
       ensureAudioUnlocked();
       Sfx.setMasterMute(false);
     } else {
+      if (typeof clearPendingDialogueVoice === "function") clearPendingDialogueVoice();
+      Sfx.silenceSpeech();
       Sfx.setMasterMute(true);
       Sfx.updateNature("none", 0, 0, 0);
       Sfx.stopEngine();
@@ -1969,10 +2542,16 @@
     return Boolean(panel && !panel.classList.contains("hidden"));
   }
 
-  function closeSoundSettingsPanel() {
+  let soundSettingsOpener = null;
+
+  function closeSoundSettingsPanel(restoreFocus = true) {
     const panel = $("sound-settings-panel");
     if (!panel || panel.classList.contains("hidden")) return false;
     panel.classList.add("hidden");
+    if (restoreFocus && soundSettingsOpener && soundSettingsOpener.getClientRects && soundSettingsOpener.getClientRects().length) {
+      soundSettingsOpener.focus({ preventScroll: true });
+    }
+    soundSettingsOpener = null;
     return true;
   }
 
@@ -1980,15 +2559,20 @@
     const panel = $("sound-settings-panel");
     if (!panel) return;
     if (!panel.classList.contains("hidden")) {
-      panel.classList.add("hidden");
+      closeSoundSettingsPanel();
       return;
     }
+    soundSettingsOpener = triggerEl || document.activeElement;
     clearInputs();
     ensureAudioUnlocked();
     const fromTitle = Boolean((triggerEl && triggerEl.id === "btn-title-music") || state.screen === "title");
+    playSfx("click");
     panel.classList.toggle("is-from-title", fromTitle);
     syncSoundSettingsPanelUI();
     panel.classList.remove("hidden");
+    queueMicrotask(() => {
+      if (isSoundSettingsPanelOpen()) $("btn-sound-close")?.focus({ preventScroll: true });
+    });
   }
 
   ["btn-music-toggle", "btn-title-music", "btn-trail-music"].forEach((id) => {
@@ -2253,18 +2837,149 @@
   /* ==================== RPG-ДИАЛОГИ, КВЕСТЫ И ДОСТИЖЕНИЯ ==================== */
   const SPEAKER_NAMES = {
     sergey: "СЕРЁЖА",
-    misha: "СЕРЁЖА",
     taya: "ТАЯ",
-    dasha: "ТАЯ",
     counselor: "ВОЖАТЫЙ «ОРЛЁНКА»",
     barista: "БАРИСТА НА БРЮГГЕ",
     cadet: "ЗНАМЕННАЯ ГРУППА",
+    npc: "ПРОХОЖИЙ",
   };
 
   function normalizeWho(who) {
-    if (who === "misha") return "sergey";
-    if (who === "dasha") return "taya";
-    return who || "sergey";
+    const raw = String(who || "").toLowerCase();
+    if (raw === "sergey" || raw === "boy") return "sergey";
+    if (raw === "taya" || raw === "girl") return "taya";
+    return raw || "sergey";
+  }
+
+  let interactCooldownUntil = 0;
+  let afterDialogueCooldown = 0;
+  let needsActionRelease = false;
+  function dialogueReleaseGuard() { return needsActionRelease || performance.now() < afterDialogueCooldown; }
+  const npcQuoteIdx = new Map();
+  let activeTalkingNpc = null;
+
+  function setInteractCooldown(ms = 380) {
+    interactCooldownUntil = Math.max(interactCooldownUntil, performance.now() + ms);
+  }
+  function isInteractOnCooldown() {
+    return dialogueReleaseGuard() || performance.now() < interactCooldownUntil;
+  }
+  function releaseTalkingNpc() {
+    if (activeTalkingNpc) {
+      activeTalkingNpc.talkLock = 0;
+      activeTalkingNpc.facingOverride = null;
+      activeTalkingNpc = null;
+    }
+  }
+  function nextNpcQuote(npc) {
+    if (!npc) return "Хорошего вам дня, ребята!";
+    const list = Array.isArray(npc.quotes) && npc.quotes.length
+      ? npc.quotes
+      : (npc.quote ? [npc.quote] : ["Хорошего вам дня, ребята!"]);
+    const key = npc.id || npc.name || "npc";
+    const idx = npcQuoteIdx.get(key) || 0;
+    const line = list[idx % list.length];
+    npcQuoteIdx.set(key, (idx + 1) % list.length);
+    return line;
+  }
+  function npcPoint(npc) {
+    return { x: (npc.cx ?? npc.x) + (npc.dodgeX || 0), y: (npc.cy ?? npc.y) + (npc.dodgeY || 0) };
+  }
+  function faceCardinal(dx, dy, fallback = "down") {
+    if (!dx && !dy) return fallback;
+    return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+  }
+  function handleNpcConversation(npc) {
+    if (!npc || state.dialogueSeq || state.dialogue.active || isInteractOnCooldown()) return;
+    playSfx("click");
+    const pos = npcPoint(npc);
+    const p = state.player;
+    const dx = pos.x - p.x;
+    const dy = pos.y - p.y;
+    p.dir = faceCardinal(dx, dy, p.dir);
+    p.facingLeft = p.dir === "left" || p.dir === "down_left" || p.dir === "up_left";
+    p.walkTimer = 0;
+    const npcFacing = faceCardinal(-dx, -dy, { up: "down", down: "up", left: "right", right: "left" }[p.dir] || "down");
+    npc.talkLock = 14;
+    npc.facingOverride = npcFacing;
+    npc.dir = npcFacing;
+    npc.frame = 0;
+    activeTalkingNpc = npc;
+    const line = nextNpcQuote(npc);
+    const preset = npc.preset || npc.look || npc.sprite || null;
+    const speaker = npc.name || "Прохожий";
+    playDialogueSeq(
+      [{ who: "npc", text: line, expr: "happy", speaker, actor: npc, npcPreset: preset, timer: 5.5 }],
+      () => {
+        releaseTalkingNpc();
+        setInteractCooldown(380);
+      },
+      { focus: { x: (p.x + pos.x) * 0.5, y: (p.y + pos.y) * 0.5 - 18, z: 1.56, zTouch: 1.44, talkAt: pos, npc } }
+    );
+  }
+
+  function resolvePortraitSeason() {
+    if (state.interior) {
+      const lm = state.interior.landmark;
+      if (lm === "zvezdny_camp") return "autumn";
+      if (lm === "distance_ny") return "winter";
+      if (lm === "orlyonok_flag") return "ceremonial";
+      return "summer";
+    }
+    if (window.TrailWorld && typeof window.TrailWorld.seasonAt === "function") {
+      return window.TrailWorld.seasonAt(state.player.x, state.player.y);
+    }
+    return "summer";
+  }
+
+  const portraitAliases = { narrator: "sergey", memory: "taya", house: "taya", sign: "sergey", neighbor: "npc", "серёжа": "sergey", "тая": "taya" };
+  function portraitInfo(key, actor) {
+    const raw = normalizeWho(key);
+    const who = portraitAliases[raw] || raw;
+    const presets = window.PixelSprites?.NPC_PRESET_KEYS || [];
+    if (presets.includes(who)) return { who: "npc", npcPreset: who };
+    if (who === "npc" || (!Object.hasOwn(SPEAKER_NAMES, who) && actor)) {
+      const preset = actor?.preset || actor?.look || actor?.sprite;
+      return { who: "npc", npcPreset: presets.includes(preset) ? preset : (preset || "alina") };
+    }
+    return { who: Object.hasOwn(SPEAKER_NAMES, who) ? who : "sergey", npcPreset: null };
+  }
+
+  let portraitInk = null;
+  function updateDialoguePortrait(tSec) {
+    const cv = $("rpg-portrait");
+    const d = state.dialogue;
+    if (!cv || !d.active) return;
+    if (cv.width !== 16 || cv.height !== 16) cv.width = cv.height = 16;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    if (!portraitInk) {
+      const source = document.createElement("canvas");
+      source.width = source.height = 20;
+      portraitInk = source.getContext("2d");
+    }
+    ctx.imageSmoothingEnabled = false;
+    if (portraitInk && window.PixelSprites?.drawPortrait16) {
+      try {
+        window.PixelSprites.drawPortrait16(portraitInk, { ...(d.portrait || { who: d.who }), npcPreset: d.npcPreset || d.portrait?.npcPreset || null, season: d.season, actor: d.actor }, tSec);
+        ctx.clearRect(0, 0, 16, 16);
+        ctx.drawImage(portraitInk.canvas, 0, 0, 16, 16);
+        return;
+      } catch {}
+    }
+    ctx.fillStyle = "#2e2839";
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = "#6a4637";
+    ctx.fillRect(4, 2, 8, 7);
+    ctx.fillStyle = "#f1c79f";
+    ctx.fillRect(5, 5, 6, 6);
+    ctx.fillStyle = "#322838";
+    ctx.fillRect(6, 7, 1, 1);
+    ctx.fillRect(9, 7, 1, 1);
+    ctx.fillStyle = "#bf825f";
+    ctx.fillRect(7, 9, 2, 1);
+    ctx.fillStyle = "#7597b3";
+    ctx.fillRect(3, 12, 10, 4);
   }
 
   function inferDialogueMeta(text) {
@@ -2278,16 +2993,110 @@
     return { who: "sergey", expr: "happy" };
   }
 
+  let pendingVoice = null;
+  let pendingVoicePlan = null;
+  function clearPendingDialogueVoice() {
+    clearTimeout(pendingVoice);
+    pendingVoice = null;
+    pendingVoicePlan = null;
+    state.dialogue.waitingVoice = false;
+  }
+  function openDialogueReveal(d) {
+    d.waitingVoice = false;
+    d.revealBase = d.typeTimer;
+    d.revealClockAt = performance.now();
+  }
+  function launchDialogueReveal(d) {
+    if (!d.active || d.shownLen >= d.fullText.length || rotationPaused || document.hidden) return;
+    d.waitingVoice = true;
+    d.voiceGateDeadline = performance.now() + 570;
+    const token = d.lineToken;
+    const onStart = () => {
+      if (d.active && d.lineToken === token && d.waitingVoice && d.shownLen < d.fullText.length && !rotationPaused && !document.hidden) {
+        openDialogueReveal(d);
+      }
+    };
+    if (!Sfx.dialogueVoice(d.who, d.fullText, { loop: true, onStart }, d.voicePlan)) openDialogueReveal(d);
+  }
+  function pauseDialogueReveal() {
+    const d = state.dialogue;
+    if (!d.active || d.shownLen >= d.fullText.length) return;
+    pausePendingDialogueVoice();
+    d.revealResume = !pendingVoicePlan;
+    d.revealClockAt = null;
+    d.waitingVoice = false;
+  }
+  function resumeDialogueReveal() {
+    const d = state.dialogue;
+    if (rotationPaused || document.hidden || !d.active || d.shownLen >= d.fullText.length) return;
+    if (pendingVoicePlan) {
+      resumePendingDialogueVoice();
+      return;
+    }
+    if (d.revealResume) {
+      d.revealResume = false;
+      launchDialogueReveal(d);
+    }
+  }
+  function completeDialogueReveal(d) {
+    clearPendingDialogueVoice();
+    Sfx.silenceSpeech();
+    d.revealClockAt = null;
+    d.revealResume = false;
+    d.shownLen = d.fullText.length;
+    d.typeTimer = d.shownLen;
+    const txt = $("rpg-text");
+    if (txt) txt.textContent = d.fullText;
+  }
+  function pausePendingDialogueVoice() {
+    if (!pendingVoicePlan || pendingVoice == null) return;
+    clearTimeout(pendingVoice);
+    pendingVoice = null;
+    pendingVoicePlan.remaining = Math.max(0, pendingVoicePlan.due - performance.now());
+  }
+  function resumePendingDialogueVoice() {
+    if (!pendingVoicePlan || pendingVoice != null || rotationPaused || document.hidden) return;
+    const plan = pendingVoicePlan;
+    plan.due = performance.now() + plan.remaining;
+    pendingVoice = setTimeout(() => {
+      pendingVoice = null;
+      pendingVoicePlan = null;
+      if (state.dialogue.active && state.dialogue.who === plan.speaker && state.dialogue.fullText === plan.utterance) {
+        launchDialogueReveal(state.dialogue);
+      }
+    }, plan.remaining);
+  }
+
   function showDialogue(who, text, opts) {
+    clearPendingDialogueVoice();
     const o = opts || {};
     const d = state.dialogue;
+    const source = String(text || "");
+    const baseWho = normalizeWho(who || inferDialogueMeta(source).who);
+    const actor = o.actor || null;
+    const baseAvatar = o.avatar || o.npcPreset || actor?.preset || actor?.look || actor?.sprite || baseWho;
     d.active = true;
-    d.who = normalizeWho(who);
+    d.actor = actor;
+    d.portrait = portraitInfo(baseAvatar, actor);
+    d.who = d.portrait.who;
+    d.npcPreset = o.npcPreset || d.portrait.npcPreset;
+    d.displayName = o.speaker || actor?.name || SPEAKER_NAMES[baseWho] || SPEAKER_NAMES[d.who] || "СЕРЁЖА";
+    d.season = o.season || resolvePortraitSeason();
     d.expr = o.expr || "happy";
-    d.fullText = String(text || "");
+    d.fullText = source;
     d.shownLen = 0;
     d.timer = o.timer || 4.4;
     d.typeTimer = 0;
+    d.lineToken = (d.lineToken || 0) + 1;
+    d.revealClockAt = null;
+    d.revealResume = false;
+    d.waitingVoice = false;
+    d.voicePlan = d.fullText.trim() ? Sfx.planDialogue(d.who, d.fullText) : null;
+    const clip = d.voicePlan?.beat;
+    const targetCps = d.voicePlan?.cps || 46;
+    const cycles = clip ? Math.max(1, Math.round(d.fullText.length / (targetCps * clip)), Math.ceil(d.fullText.length / (52 * clip))) : 0;
+    const duration = d.fullText.length === 1 ? 0.085 : (clip ? clip * cycles : d.fullText.length / targetCps);
+    d.revealRate = d.fullText.length ? d.fullText.length / duration : 46;
 
     const box = $("rpg-dialogue");
     const spk = $("rpg-speaker");
@@ -2295,16 +3104,36 @@
     const hintEl = $("rpg-next-hint");
     if (!box || !spk || !txt) return;
 
-    spk.textContent = o.speaker || SPEAKER_NAMES[d.who] || "СЕРЁЖА";
+    spk.textContent = d.displayName;
+    box.dataset.speaker = d.who || "sergey";
+    if (d.fullText.trim()) {
+      if (audioSettings.enabled && audioSettings.typingOn && audioSettings.typing > 0.001) {
+        if (!o.afterTurn) Sfx.dialogueTurn(false);
+        pendingVoicePlan = { speaker: d.who, utterance: d.fullText, remaining: 55, due: 0 };
+        resumePendingDialogueVoice();
+      } else {
+        openDialogueReveal(d);
+      }
+    }
     if (hintEl) hintEl.textContent = state.dialogueSeq ? "нажми, чтобы продолжить" : "далее";
     txt.textContent = "";
     box.classList.remove("hidden");
     document.body.classList.add("dialogue-open");
+    updateDialoguePortrait(performance.now() * 0.001);
   }
 
-  function hideDialogue() {
+  function hideDialogue(keepClosingSound = false) {
+    if (state.dialogue.active) {
+      afterDialogueCooldown = performance.now() + 380;
+      needsActionRelease = heldActionKeys.size > 0;
+      setInteractCooldown(380);
+    }
+    clearPendingDialogueVoice();
+    if (!keepClosingSound) Sfx.silenceSpeech();
     state.dialogue.active = false;
+    state.dialogue.actor = null;
     state.speechBubble = null;
+    releaseTalkingNpc();
     const box = $("rpg-dialogue");
     if (box) box.classList.add("hidden");
     document.body.classList.remove("dialogue-open");
@@ -2318,6 +3147,7 @@
     state.dialogueSeq = null;
     document.body.classList.remove("dialogue-seq-open");
     hideDialogue();
+    setInteractCooldown(380);
     if (cb) cb();
     return true;
   }
@@ -2362,7 +3192,10 @@
     document.body.classList.add("dialogue-seq-open");
     const first = lines[0];
     showDialogue(first.who || "sergey", first.text || "", {
+      ...first,
       expr: first.expr || "happy",
+      actor: first.actor || null,
+      npcPreset: first.npcPreset || null,
       speaker: first.speaker,
       timer: first.timer || 7.5,
     });
@@ -2373,21 +3206,25 @@
     if (!seq) return false;
     const d = state.dialogue;
     if (d.active && d.shownLen < d.fullText.length) {
-      d.shownLen = d.fullText.length;
-      const txt = $("rpg-text");
-      if (txt) txt.textContent = d.fullText;
+      completeDialogueReveal(d);
       return true;
     }
     seq.i += 1;
     if (seq.i < seq.lines.length) {
+      Sfx.dialogueTurn(false);
       const nxt = seq.lines[seq.i];
       showDialogue(nxt.who || "sergey", nxt.text || "", {
+        ...nxt,
+        afterTurn: true,
         expr: nxt.expr || "happy",
+        actor: nxt.actor || null,
+        npcPreset: nxt.npcPreset || null,
         speaker: nxt.speaker,
         timer: nxt.timer || 7.5,
       });
     } else {
       finishDialogueSeq();
+      if (!state.dialogue.active) Sfx.dialogueTurn(true);
     }
     return true;
   }
@@ -2557,32 +3394,38 @@
     updateLawnButtonLabel();
   }
 
-  function setSpeech(text, timer, who, expr) {
-    // Всплывающие подсказки не должны отменять диалог и его onDone.
+  function setSpeech(text, timer, who, expr, opts) {
     if (state.dialogueSeq) return;
     if (!text) { hideDialogue(); return; }
     const meta = who ? { who, expr: expr || "happy" } : inferDialogueMeta(text);
     state.speechBubble = { text, timer: timer || 4 };
-    showDialogue(meta.who, text, { expr: meta.expr, timer: timer || 4 });
+    showDialogue(meta.who, text, { ...(opts || {}), expr: meta.expr, timer: timer || 4 });
   }
 
   const VISIBLE_TYPE_CHAR_RE = /[A-Za-zА-Яа-яЁё0-9]/;
 
   function updateDialogue(dt) {
     const d = state.dialogue;
-    if (!d.active) return;
+    if (!d.active || rotationPaused || document.hidden) return;
+    if (activeTalkingNpc && activeTalkingNpc.talkLock < 6) activeTalkingNpc.talkLock = 10;
+    updateDialoguePortrait(performance.now() * 0.001);
     if (d.shownLen < d.fullText.length) {
+      if (pendingVoicePlan) return;
+      if (d.waitingVoice) {
+        if (performance.now() < d.voiceGateDeadline) return;
+        Sfx.silenceSpeech();
+        openDialogueReveal(d);
+      }
+      if (d.revealClockAt == null) openDialogueReveal(d);
       const prevLen = d.shownLen;
-      d.typeTimer += dt * 46;
-      const nextLen = Math.min(d.fullText.length, Math.floor(d.typeTimer));
-      if (nextLen > prevLen) {
-        const added = d.fullText.slice(prevLen, nextLen);
+      d.typeTimer = Math.min(d.fullText.length, (d.revealBase || 0) + (performance.now() - d.revealClockAt) * (d.revealRate || 46) / 1000);
+      const nextLen = Math.min(Math.max(0, d.fullText.length - 1), Math.floor(d.typeTimer) + 1);
+      if (d.typeTimer >= d.fullText.length) {
+        completeDialogueReveal(d);
+      } else if (nextLen > prevLen) {
         d.shownLen = nextLen;
         const txt = $("rpg-text");
         if (txt) txt.textContent = d.fullText.slice(0, d.shownLen);
-        if (VISIBLE_TYPE_CHAR_RE.test(added)) {
-          Sfx.typeTick();
-        }
       }
     } else {
       d.timer -= dt;
@@ -2593,19 +3436,19 @@
     }
   }
 
+  function advanceActiveDialogue() {
+    if (state.dialogueSeq) return advanceDialogueSeq();
+    const d = state.dialogue;
+    if (!d.active) return false;
+    if (d.shownLen < d.fullText.length) completeDialogueReveal(d);
+    else { Sfx.dialogueTurn(true); hideDialogue(true); }
+    return true;
+  }
+
   if ($("rpg-dialogue")) {
-    $("rpg-dialogue").addEventListener("click", () => {
-      if (state.dialogueSeq) {
-        advanceDialogueSeq();
-        return;
-      }
-      const d = state.dialogue;
-      if (d.shownLen < d.fullText.length) {
-        d.shownLen = d.fullText.length;
-        $("rpg-text").textContent = d.fullText;
-      } else {
-        hideDialogue();
-      }
+    $("rpg-dialogue").addEventListener("click", (e) => {
+      e.stopPropagation();
+      advanceActiveDialogue();
     });
   }
 
@@ -2875,10 +3718,85 @@
     }
   }
 
+  const drawnActors = Object.create(null);
+  function resetDrawnActors() {
+    for (const k in drawnActors) delete drawnActors[k];
+  }
+  function reportActor(key, x, y, height, grounded = true) {
+    if (!key || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    drawnActors[key] = { x, y, height: height || 58, grounded: grounded !== false };
+  }
+  window.__mdReportActor = reportActor;
+
+  const SPEAKER_GLOW_PAL = {
+    sergey: { core: "rgba(255, 224, 118, 0.56)", mid: "rgba(255, 190, 74, 0.24)", edge: "rgba(255, 190, 74, 0)" },
+    taya: { core: "rgba(255, 152, 196, 0.56)", mid: "rgba(255, 108, 168, 0.24)", edge: "rgba(255, 108, 168, 0)" },
+    counselor: { core: "rgba(176, 240, 140, 0.54)", mid: "rgba(124, 214, 106, 0.22)", edge: "rgba(124, 214, 106, 0)" },
+    barista: { core: "rgba(176, 240, 140, 0.54)", mid: "rgba(124, 214, 106, 0.22)", edge: "rgba(124, 214, 106, 0)" },
+    cadet: { core: "rgba(255, 212, 130, 0.56)", mid: "rgba(255, 174, 80, 0.24)", edge: "rgba(255, 174, 80, 0)" },
+    npc: { core: "rgba(176, 240, 140, 0.54)", mid: "rgba(124, 214, 106, 0.22)", edge: "rgba(124, 214, 106, 0)" },
+  };
+
+  function drawSpeakerBackGlow(ctx, cx, footY, who, t, sc = 2) {
+    if (!ctx || !Number.isFinite(cx) || !Number.isFinite(footY)) return;
+    const pal = SPEAKER_GLOW_PAL[who] || SPEAKER_GLOW_PAL.npc;
+    const pulse = 1 + 0.07 * Math.sin((t || 0) * 4.6);
+    const gx = Math.round(cx);
+    const gy = Math.round(footY - 12 * sc);
+    const r = Math.round(11.5 * sc * pulse);
+    ctx.save();
+    const grad = ctx.createRadialGradient(gx, gy, Math.max(2, r * 0.14), gx, gy, r);
+    grad.addColorStop(0, pal.core);
+    grad.addColorStop(0.55, pal.mid);
+    grad.addColorStop(1, pal.edge);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy, r * 0.86, r * 1.06, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  window.__mdDrawSpeakerBackGlow = drawSpeakerBackGlow;
+  window.__mdIsSpeakerNpc = (npcId) => Boolean(
+    state.dialogue && state.dialogue.active && state.dialogue.actor && state.dialogue.actor.id === npcId
+  );
+
+  function speakingActor() {
+    const d = state.dialogue;
+    if (!d.active) return null;
+    if (d.actor) {
+      const liveNpc = d.actor.id ? drawnActors[`npc:${d.actor.id}`] : null;
+      if (liveNpc) return { ...liveNpc, who: "npc" };
+      const nx = (typeof d.actor.cx === "number" ? d.actor.cx : d.actor.x) + (d.actor.dodgeX || 0);
+      const ny = (typeof d.actor.cy === "number" ? d.actor.cy : d.actor.y) + (d.actor.dodgeY || 0);
+      if (Number.isFinite(nx + ny)) return { x: nx, y: ny, height: 58, grounded: true, who: "npc" };
+    }
+    if (!["sergey", "taya"].includes(d.who)) return null;
+    if (state.car || state.trailCar.driving || state.gymLive || state.swing) return null;
+    if (drawnActors[d.who]) return { ...drawnActors[d.who], who: d.who };
+    const left = d.who === "taya";
+    const p = state.worldPose?.kind === "indoor_sit" || state.worldPose?.kind === "bench_sit" ? state.worldPose : state.player;
+    const offset = state.interior ? 14 : 16;
+    const bank = state.interior ? 0 : getCoupleBankShift(p.x, p.y, p.dir || "down");
+    return { x: p.x + bank + (left ? -offset : offset), y: p.y, height: state.interior ? 64 : 56, grounded: true, who: d.who };
+  }
+
+  function getActiveSpeakerKey() {
+    const a = speakingActor();
+    return a ? a.who : null;
+  }
+
   function getDesiredCameraZoom() {
+    const a = speakingActor();
+    const allowSpeakerZoom = a && !state.actionCutscene && !state.storyCutscene &&
+      !state.cinematic && !state.gymLive && !state.swing &&
+      Number.isFinite(a.x + a.y) &&
+      !(state.worldPose?.kind === "snow_angels");
+    if (allowSpeakerZoom) {
+      return { target: touchControls() ? 1.60 : 1.72, fx: a.x, fy: a.y - 26, speed: 5.5, isSpeaker: true };
+    }
     if (state.cinematic) {
       const kf = sampleCinematicFrame(state.cinematic);
-      return { target: Math.max(1, kf.z || 1.2), fx: kf.fx, fy: kf.fy, speed: 4.2 };
+      return { target: Math.max(1, kf.z || 1.35), fx: kf.fx, fy: kf.fy, speed: 4.5 };
     }
     if (state.interior && state.gymLive) {
       const cfg = GYM_ZOOM_CONFIGS[state.gymLive.gameId];
@@ -2898,22 +3816,22 @@
       return { target: isTouch ? 1.18 : 1.24, fx: state.worldPose.x, fy: state.worldPose.y - 16, speed: 3.8 };
     }
     if (!state.interior && state.worldPose && state.worldPose.kind === "snow_angels") {
-      return { target: 1.22, fx: state.worldPose.x, fy: state.worldPose.y, speed: 3.5 };
+      return { target: 1.38, fx: state.worldPose.x, fy: state.worldPose.y, speed: 3.8 };
     }
-    if (!state.interior && state.actionCutscene && state.actionCutscene.kind === "car_board") {
-      return { target: 1.16, fx: state.actionCutscene.carX, fy: state.actionCutscene.carY, speed: 3.2 };
+    if (!state.interior && state.actionCutscene && (state.actionCutscene.kind === "car_board" || state.actionCutscene.kind === "car_exit")) {
+      return { target: touchControls() ? 1.24 : 1.32, fx: state.actionCutscene.carX, fy: state.actionCutscene.carY, speed: 3.8 };
     }
     if (!state.interior && state.storyCutscene) {
-      return { target: 1.24, fx: state.storyCutscene.x, fy: state.storyCutscene.y, speed: 3.2 };
+      return { target: 1.44, fx: state.storyCutscene.x, fy: state.storyCutscene.y, speed: 3.8 };
     }
     if (state.dialogueSeq) {
       const isTouch = touchControls();
       const f = state.dialogueSeq.focus;
       const fx = f && typeof f.x === "number" ? f.x : state.player.x;
-      const fy = f && typeof f.y === "number" ? f.y : (state.player.y - 12);
-      const zDesktop = f && typeof f.z === "number" ? f.z : 1.18;
-      const zMobile = f && typeof f.zTouch === "number" ? f.zTouch : 1.10;
-      return { target: isTouch ? zMobile : zDesktop, fx, fy, speed: 3.6 };
+      const fy = f && typeof f.y === "number" ? f.y : (state.player.y - 16);
+      const zDesktop = f && typeof f.z === "number" ? Math.max(f.z, f.z <= 1.01 ? f.z : 1.56) : 1.58;
+      const zMobile = f && typeof f.zTouch === "number" ? Math.max(f.zTouch, f.zTouch <= 1.01 ? f.zTouch : 1.48) : 1.50;
+      return { target: isTouch ? zMobile : zDesktop, fx, fy, speed: 4.8 };
     }
     return { target: 1, fx: null, fy: null, speed: 5.2 };
   }
@@ -3192,6 +4110,13 @@
 
   /* ==================== ДВИЖОК ТРОПИНКИ 2026 (СТИЛЬ ВИДЕО) ==================== */
   const TRAIL_SPEED = 260;
+  function walkingSpeed(full) { return full * (state.input.sprint ? 1.42 : 1.0); }
+  function walkingBeat() { return state.input.sprint ? 0.092 : 0.125; }
+  const DIRS_8_NAMES = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"];
+  function vecToDir8Name(vx, vy) {
+    const oct = Math.round(Math.atan2(vy, vx) / (Math.PI / 4));
+    return DIRS_8_NAMES[((oct % 8) + 8) % 8];
+  }
   const TRAIL_FREE_OFF = 75;
   const TRAIL_MAX_OFF = 100;
   const TRAIL_SPRING = 2.2;
@@ -3602,6 +4527,371 @@
       }
     }
     return { x: curX, y: curY };
+  }
+
+  function getCoupleWalkingAnchors(x, y, indoor) {
+    const spacing = indoor ? 14 : (16 - 5 * smoothCover(trailRain.open));
+    return { tX: x - spacing, tY: y + 2, sX: x + spacing, sY: y - 2 };
+  }
+
+  function getTrailCarTransferPlan(x, y, angle, dir, party, exiting) {
+    const TW = window.TrailWorld;
+    const S = window.PixelSprites;
+    const doorLayoutFn = S && (S.getLamboDoorLayout || S.getAudiDoorLayout);
+    if (!TW || !doorLayoutFn) return null;
+    const snapX = Math.round(x / 2) * 2;
+    const snapY = Math.round(y / 2) * 2;
+    const drawDoors = doorLayoutFn(dir);
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const project = (u, v) => ({
+      x: x + c * u - s * v,
+      y: y + CAR_CENTER_Y_OFF + CAR_FORESHORTEN_Y * (s * u + c * v),
+    });
+    const corners = getCarObbCorners(x, y, angle);
+    const obs = TW.getObstacles().filter((o) => o.x1 >= x - 240 && o.x0 <= x + 240 && o.y1 >= y - 190 && o.y0 <= y + 190);
+    const validTransfer = (routes) => {
+      const inWorld = (pt) => pt && Number.isFinite(pt.x + pt.y) &&
+        pt.x >= 115 && pt.x <= TW.W - 115 && pt.y >= 125 && pt.y <= TW.H - 116;
+      const throughWall = (a, b, wall) => {
+        let start = 0, end = 1;
+        const axis = (pos, delta, low, high) => {
+          if (Math.abs(delta) < 1e-8) return pos > low && pos < high;
+          const u = (low - pos) / delta, v = (high - pos) / delta;
+          start = Math.max(start, Math.min(u, v));
+          end = Math.min(end, Math.max(u, v));
+          return start < end;
+        };
+        return axis(a.x, b.x - a.x, wall.x0 - 8, wall.x1 + 8) &&
+               axis(a.y, b.y - a.y, wall.y0 - 6, wall.y1 + 6);
+      };
+      return routes.every((points) => points?.length >= 2 && points.every(inWorld) &&
+        points.slice(1).every((b, i) => !obs.some((wall) => throughWall(points[i], b, wall))));
+    };
+    const safeFoot = (pt) => {
+      if (pt.x < 115 || pt.x > TW.W - 115 || pt.y < 125 || pt.y > TW.H - 116) return false;
+      const foot = { x0: pt.x - 8, x1: pt.x + 8, y0: pt.y - 6, y1: pt.y + 6 };
+      if (obs.some((b) => foot.x0 < b.x1 && foot.x1 > b.x0 && foot.y0 < b.y1 && foot.y1 > b.y0)) return false;
+      return !obbVsAabbMtv(corners, foot);
+    };
+    const between = (a, b) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 6));
+      for (let i = 0; i <= n; i++) {
+        const f = i / n;
+        if (!safeFoot({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f })) return false;
+      }
+      return true;
+    };
+    const pivots = [
+      [-104, 0], [-96, -68], [-96, 68], [-47, -72], [-47, 72], [18, -72], [18, 72],
+      [96, -68], [96, 68], [104, 0], [-120, -84], [-120, 84], [112, -84], [112, 84],
+    ].map(([u, v]) => project(u, v)).filter(safeFoot);
+    const path = (from, to) => {
+      if (!from || !to) return null;
+      const pts = [from, to, ...pivots];
+      const cost = pts.map((_, i) => (i ? Infinity : 0));
+      const previous = pts.map(() => -1);
+      const done = new Set();
+      for (;;) {
+        let cur = -1;
+        for (let i = 0; i < pts.length; i++) if (!done.has(i) && (cur < 0 || cost[i] < cost[cur])) cur = i;
+        if (cur < 0 || !Number.isFinite(cost[cur]) || cur === 1) break;
+        done.add(cur);
+        for (let i = 1; i < pts.length; i++) {
+          if (done.has(i) || i === cur) continue;
+          const d = Math.hypot(pts[i].x - pts[cur].x, pts[i].y - pts[cur].y);
+          if (cost[cur] + d < cost[i] && between(pts[cur], pts[i])) {
+            previous[i] = cur;
+            cost[i] = cost[cur] + d;
+          }
+        }
+      }
+      if (Number.isFinite(cost[1])) {
+        const result = [];
+        for (let i = 1; i >= 0; i = previous[i]) result.unshift(pts[i]);
+        return { points: result, length: cost[1] };
+      }
+      const hood = project(102, 0);
+      const trunk = project(-102, 0);
+      const mid = Math.hypot(from.x - hood.x, from.y - hood.y) <= Math.hypot(from.x - trunk.x, from.y - trunk.y) ? hood : trunk;
+      const lenFb = Math.hypot(mid.x - from.x, mid.y - from.y) + Math.hypot(to.x - mid.x, to.y - mid.y);
+      return { points: [from, mid, to], length: Math.max(1, lenFb) };
+    };
+    const doorway = (slotKey) => {
+      const d = drawDoors[slotKey];
+      if (!d) return null;
+      const sill = { x: snapX + d.x, y: snapY + d.y };
+      for (const spread of [22, 30, 38, 46]) {
+        const apron = { x: sill.x + d.ox * spread, y: sill.y + d.oy * spread };
+        if (!safeFoot(apron)) continue;
+        let blocked = false;
+        for (let i = 0; i <= 8; i++) {
+          const u = i / 8;
+          const px = sill.x + (apron.x - sill.x) * u;
+          const py = sill.y + (apron.y - sill.y) * u;
+          if (obs.some((o) => px + 6 > o.x0 && px - 6 < o.x1 && py + 4 > o.y0 && py - 4 < o.y1)) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) return { sill, apron, far: d.far, ox: d.ox, oy: d.oy, fx: d.fx, fy: d.fy };
+      }
+      return { sill, apron: { x: sill.x + d.ox * 24, y: sill.y + d.oy * 24 }, far: d.far, ox: d.ox, oy: d.oy, fx: d.fx, fy: d.fy };
+    };
+    const sDoor = doorway("sergey") || doorway("misha");
+    const tDoor = doorway("taya") || doorway("dasha");
+    if (!sDoor || !tDoor) return null;
+    const pickHoldSpot = (door) => {
+      const candidates = [
+        { x: door.apron.x + door.fx * 18 + door.ox * 6, y: door.apron.y + door.fy * 18 + door.oy * 6 },
+        { x: door.apron.x - door.fx * 18 + door.ox * 6, y: door.apron.y - door.fy * 18 + door.oy * 6 },
+        { x: door.apron.x + door.ox * 14, y: door.apron.y + door.oy * 14 },
+      ];
+      for (const pt of candidates) if (safeFoot(pt)) return pt;
+      return candidates[0];
+    };
+    const sHold = pickHoldSpot(tDoor);
+    const findExitStand = () => {
+      const rawCandidates = [
+        { x: tDoor.apron.x + tDoor.ox * 14, y: tDoor.apron.y + tDoor.oy * 14 },
+        { x: tDoor.apron.x + tDoor.ox * 22, y: tDoor.apron.y + tDoor.oy * 22 },
+        project(14, 82), project(14, -82), project(-49, 77), project(-49, -77),
+        project(-96, 0), project(96, 0), project(-99, 27), project(-99, -27),
+      ];
+      for (const st of rawCandidates) {
+        if (!safeFoot(st)) continue;
+        const a = getCoupleWalkingAnchors(st.x, st.y, false);
+        if (safeFoot({ x: a.sX, y: a.sY }) && safeFoot({ x: a.tX, y: a.tY })) return st;
+      }
+      return { x: tDoor.apron.x, y: tDoor.apron.y };
+    };
+    const stand = exiting ? findExitStand() : party;
+    const aStand = getCoupleWalkingAnchors(stand.x, stand.y, false);
+    const sStand = { x: aStand.sX, y: aStand.sY };
+    const tStand = { x: aStand.tX, y: aStand.tY };
+    const walkSpeed = 165;
+    const openDur = 0.22;
+    const stepDur = 0.44;
+    const closeDur = 0.20;
+
+    if (!exiting) {
+      const tToDoor = path(tStand, tDoor.apron);
+      const sToPass = path(sStand, sHold);
+      const sAround = path(sHold, sDoor.apron);
+      if (!validTransfer([tToDoor?.points, sToPass?.points, sAround?.points,
+        [sDoor.sill, sDoor.apron], [tDoor.sill, tDoor.apron]])) return null;
+      const walkToPassT = Math.max(0.32, Math.max(tToDoor.length, sToPass.length) / walkSpeed);
+      const tOpenStart = walkToPassT;
+      const tStepStart = tOpenStart + openDur;
+      const tStepEnd = tStepStart + stepDur;
+      const tCloseEnd = tStepEnd + closeDur;
+      const sWalkAroundStart = tCloseEnd + 0.04;
+      const sWalkAroundDur = Math.max(0.36, sAround.length / walkSpeed);
+      const sOpenStart = sWalkAroundStart + sWalkAroundDur;
+      const sStepStart = sOpenStart + openDur;
+      const sStepEnd = sStepStart + stepDur;
+      const sCloseEnd = sStepEnd + closeDur;
+      return {
+        exiting: false, stand, tDoor, sDoor, sHold, tToDoor, sToPass, sAround,
+        t: { tOpenStart, tStepStart, tStepEnd, tCloseEnd, sWalkAroundStart, sOpenStart, sStepStart, sStepEnd, sCloseEnd },
+        duration: sCloseEnd + 0.14,
+      };
+    } else {
+      const sAround = path(sDoor.apron, sHold);
+      const tToStand = path(tDoor.apron, tStand);
+      const sToStand = path(sHold, sStand);
+      if (!validTransfer([sAround?.points, tToStand?.points, sToStand?.points,
+        [sDoor.sill, sDoor.apron], [tDoor.sill, tDoor.apron]])) return null;
+      const sOpenStart = 0.08;
+      const sStepStart = sOpenStart + openDur;
+      const sStepEnd = sStepStart + stepDur;
+      const sCloseEnd = sStepEnd + closeDur;
+      const sWalkAroundStart = sCloseEnd + 0.04;
+      const sWalkAroundDur = Math.max(0.36, sAround.length / walkSpeed);
+      const tOpenStart = sWalkAroundStart + sWalkAroundDur;
+      const tStepStart = tOpenStart + openDur;
+      const tStepEnd = tStepStart + stepDur;
+      const tCloseEnd = tStepEnd + closeDur;
+      const walkOutStart = tCloseEnd + 0.02;
+      const walkOutDur = Math.max(0.26, Math.max(tToStand.length, sToStand.length) / walkSpeed);
+      return {
+        exiting: true, stand, tDoor, sDoor, sHold, sAround, tToStand, sToStand,
+        t: { sOpenStart, sStepStart, sStepEnd, sCloseEnd, sWalkAroundStart, tOpenStart, tStepStart, tStepEnd, tCloseEnd, walkOutStart, walkOutEnd: walkOutStart + walkOutDur },
+        duration: walkOutStart + walkOutDur + 0.14,
+      };
+    }
+  }
+
+  function getTrailCarTransferFrame(ac) {
+    const info = ac.transfer;
+    const ease = (u) => u * u * (3 - 2 * u);
+    const sat = (u) => Math.max(0, Math.min(1, u));
+    const t = Math.max(0, ac.t - (ac.pullDur || 0));
+    const T = info.t;
+    const result = {
+      kind: ac.kind,
+      t,
+      doors: { sergey: 0, taya: 0, misha: 0, dasha: 0 },
+      occupants: { sergey: false, taya: false, misha: false, dasha: false },
+      poses: {},
+    };
+    const walkRoute = (route, ratio) => {
+      if (!route || !route.points || !route.points.length) return { x: info.stand.x, y: info.stand.y, dir: "down" };
+      let left = sat(ratio) * Math.max(0, route.length || 0);
+      const pts = route.points;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        if (left <= len || i === pts.length - 1) {
+          const f = len > 0.001 ? sat(left / len) : 1;
+          return { x: a.x + dx * f, y: a.y + dy * f, dir: len > 0.5 ? vecToDir8Name(dx, dy) : "down" };
+        }
+        left -= len;
+      }
+      const last = pts[pts.length - 1];
+      return { x: last.x, y: last.y, dir: "down" };
+    };
+    const doorOpenAmount = (openStart, closeEnd) => {
+      if (t <= openStart || t >= closeEnd) return 0;
+      return ease(Math.min(sat((t - openStart) / 0.20), sat((closeEnd - t) / 0.20)));
+    };
+
+    if (!info.exiting) {
+      const tDoorAmt = doorOpenAmount(T.tOpenStart, T.tCloseEnd);
+      const sDoorAmt = doorOpenAmount(T.sOpenStart, T.sCloseEnd);
+      result.doors.taya = result.doors.dasha = tDoorAmt;
+      result.doors.sergey = result.doors.misha = sDoorAmt;
+      result.occupants.taya = result.occupants.dasha = t >= T.tStepEnd;
+      result.occupants.sergey = result.occupants.misha = t >= T.sStepEnd;
+
+      if (t < T.tOpenStart) {
+        const p = walkRoute(info.tToDoor, t / Math.max(0.01, T.tOpenStart));
+        result.poses.taya = { ...p, phase: "walk", draw: true, tuck: 0, far: info.tDoor.far };
+      } else if (t < T.tStepStart) {
+        const dFace = vecToDir8Name(info.tDoor.sill.x - info.tDoor.apron.x, info.tDoor.sill.y - info.tDoor.apron.y);
+        result.poses.taya = { x: info.tDoor.apron.x, y: info.tDoor.apron.y, dir: dFace, phase: "wait", draw: true, tuck: 0, far: info.tDoor.far };
+      } else if (t < T.tStepEnd) {
+        const k = ease(sat((t - T.tStepStart) / Math.max(0.01, T.tStepEnd - T.tStepStart)));
+        const dFace = vecToDir8Name(info.tDoor.sill.x - info.tDoor.apron.x, info.tDoor.sill.y - info.tDoor.apron.y);
+        result.poses.taya = {
+          x: info.tDoor.apron.x + (info.tDoor.sill.x - info.tDoor.apron.x) * k,
+          y: info.tDoor.apron.y + (info.tDoor.sill.y - info.tDoor.apron.y) * k,
+          dir: dFace, phase: "door", draw: true, tuck: k * 0.55, far: info.tDoor.far,
+        };
+      } else {
+        result.poses.taya = { x: info.tDoor.sill.x, y: info.tDoor.sill.y, dir: "down", phase: "seat", draw: false, tuck: 0, far: info.tDoor.far };
+      }
+
+      if (t < T.tOpenStart) {
+        const p = walkRoute(info.sToPass, t / Math.max(0.01, T.tOpenStart));
+        result.poses.sergey = { ...p, phase: "walk", draw: true, tuck: 0, far: info.tDoor.far };
+      } else if (t < T.sWalkAroundStart) {
+        const mFace = vecToDir8Name(info.tDoor.sill.x - info.sHold.x, info.tDoor.sill.y - info.sHold.y);
+        result.poses.sergey = { x: info.sHold.x, y: info.sHold.y, dir: mFace, phase: "wait", draw: true, tuck: 0, far: info.tDoor.far };
+      } else if (t < T.sOpenStart) {
+        const p = walkRoute(info.sAround, (t - T.sWalkAroundStart) / Math.max(0.01, T.sOpenStart - T.sWalkAroundStart));
+        result.poses.sergey = { ...p, phase: "walk", draw: true, tuck: 0, far: false };
+      } else if (t < T.sStepStart) {
+        const mFace = vecToDir8Name(info.sDoor.sill.x - info.sDoor.apron.x, info.sDoor.sill.y - info.sDoor.apron.y);
+        result.poses.sergey = { x: info.sDoor.apron.x, y: info.sDoor.apron.y, dir: mFace, phase: "wait", draw: true, tuck: 0, far: info.sDoor.far };
+      } else if (t < T.sStepEnd) {
+        const k = ease(sat((t - T.sStepStart) / Math.max(0.01, T.sStepEnd - T.sStepStart)));
+        const mFace = vecToDir8Name(info.sDoor.sill.x - info.sDoor.apron.x, info.sDoor.sill.y - info.sDoor.apron.y);
+        result.poses.sergey = {
+          x: info.sDoor.apron.x + (info.sDoor.sill.x - info.sDoor.apron.x) * k,
+          y: info.sDoor.apron.y + (info.sDoor.sill.y - info.sDoor.apron.y) * k,
+          dir: mFace, phase: "door", draw: true, tuck: k * 0.55, far: info.sDoor.far,
+        };
+      } else {
+        result.poses.sergey = { x: info.sDoor.sill.x, y: info.sDoor.sill.y, dir: "down", phase: "seat", draw: false, tuck: 0, far: info.sDoor.far };
+      }
+    } else {
+      const sDoorAmt = doorOpenAmount(T.sOpenStart, T.sCloseEnd);
+      const tDoorAmt = doorOpenAmount(T.tOpenStart, T.tCloseEnd);
+      result.doors.sergey = result.doors.misha = sDoorAmt;
+      result.doors.taya = result.doors.dasha = tDoorAmt;
+      result.occupants.sergey = result.occupants.misha = t < T.sStepStart;
+      result.occupants.taya = result.occupants.dasha = t < T.tStepStart;
+
+      if (t < T.sStepStart) {
+        result.poses.sergey = { x: info.sDoor.sill.x, y: info.sDoor.sill.y, dir: "down", phase: "seat", draw: false, tuck: 0, far: info.sDoor.far };
+      } else if (t < T.sStepEnd) {
+        const k = ease(sat((t - T.sStepStart) / Math.max(0.01, T.sStepEnd - T.sStepStart)));
+        const mFace = vecToDir8Name(info.sDoor.apron.x - info.sDoor.sill.x, info.sDoor.apron.y - info.sDoor.sill.y);
+        result.poses.sergey = {
+          x: info.sDoor.sill.x + (info.sDoor.apron.x - info.sDoor.sill.x) * k,
+          y: info.sDoor.sill.y + (info.sDoor.apron.y - info.sDoor.sill.y) * k,
+          dir: mFace, phase: "door", draw: true, tuck: (1 - k) * 0.55, far: info.sDoor.far,
+        };
+      } else if (t < T.sWalkAroundStart) {
+        const mFace = vecToDir8Name(info.sDoor.sill.x - info.sDoor.apron.x, info.sDoor.sill.y - info.sDoor.apron.y);
+        result.poses.sergey = { x: info.sDoor.apron.x, y: info.sDoor.apron.y, dir: mFace, phase: "wait", draw: true, tuck: 0, far: info.sDoor.far };
+      } else if (t < T.tOpenStart) {
+        const p = walkRoute(info.sAround, (t - T.sWalkAroundStart) / Math.max(0.01, T.tOpenStart - T.sWalkAroundStart));
+        result.poses.sergey = { ...p, phase: "walk", draw: true, tuck: 0, far: false };
+      } else if (t < T.walkOutStart) {
+        const mFace = vecToDir8Name(info.tDoor.sill.x - info.sHold.x, info.tDoor.sill.y - info.sHold.y);
+        result.poses.sergey = { x: info.sHold.x, y: info.sHold.y, dir: mFace, phase: "wait", draw: true, tuck: 0, far: info.tDoor.far };
+      } else {
+        const r = sat((t - T.walkOutStart) / Math.max(0.01, T.walkOutEnd - T.walkOutStart));
+        const p = walkRoute(info.sToStand, r);
+        result.poses.sergey = { ...p, dir: r >= 0.98 ? "down" : p.dir, phase: r < 0.98 ? "walk" : "wait", draw: true, tuck: 0, far: false };
+      }
+
+      if (t < T.tStepStart) {
+        result.poses.taya = { x: info.tDoor.sill.x, y: info.tDoor.sill.y, dir: "down", phase: "seat", draw: false, tuck: 0, far: info.tDoor.far };
+      } else if (t < T.tStepEnd) {
+        const k = ease(sat((t - T.tStepStart) / Math.max(0.01, T.tStepEnd - T.tStepStart)));
+        const dFace = vecToDir8Name(info.tDoor.apron.x - info.tDoor.sill.x, info.tDoor.apron.y - info.tDoor.sill.y);
+        result.poses.taya = {
+          x: info.tDoor.sill.x + (info.tDoor.apron.x - info.tDoor.sill.x) * k,
+          y: info.tDoor.sill.y + (info.tDoor.apron.y - info.tDoor.sill.y) * k,
+          dir: dFace, phase: "door", draw: true, tuck: (1 - k) * 0.55, far: info.tDoor.far,
+        };
+      } else if (t < T.walkOutStart) {
+        const dFace = vecToDir8Name(info.sHold.x - info.tDoor.apron.x, info.sHold.y - info.tDoor.apron.y);
+        result.poses.taya = { x: info.tDoor.apron.x, y: info.tDoor.apron.y, dir: dFace, phase: "wait", draw: true, tuck: 0, far: info.tDoor.far };
+      } else {
+        const r = sat((t - T.walkOutStart) / Math.max(0.01, T.walkOutEnd - T.walkOutStart));
+        const p = walkRoute(info.tToStand, r);
+        result.poses.taya = { ...p, dir: r >= 0.98 ? "down" : p.dir, phase: r < 0.98 ? "walk" : "wait", draw: true, tuck: 0, far: false };
+      }
+    }
+    return result;
+  }
+
+  function playTrailCarTransferSfx(ac) {
+    if (!ac.audioDone) ac.audioDone = new Set();
+    const t = Math.max(0, ac.t - (ac.pullDur || 0));
+    const T = ac.transfer.t;
+    const cue = (id, when, key, legacy) => {
+      if (t < when || ac.audioDone.has(id)) return;
+      ac.audioDone.add(id);
+      if (Sfx.transport) Sfx.transport(key);
+      else if (legacy) Sfx.foley(legacy, 0.13);
+    };
+    if (!ac.transfer.exiting) {
+      cue("tOpen", T.tOpenStart, "car_door_open", "clink");
+      if (t >= T.tOpenStart && !ac.audioDone.has("tSpark")) {
+        ac.audioDone.add("tSpark");
+        setSpeech("Прошу в нашу Lamborghini, Тая — пристёгивайся!", 2.4, "sergey", "love");
+        state.mapSparks.push({ x: ac.carX, y: ac.carY - 34, vx: 0, vy: -22, col: "#ff4d6d", life: 0.9, heart: true, gravity: 10 });
+      }
+      cue("tClose", T.tStepEnd, "car_door_close", "punch");
+      cue("tBelt", T.tStepEnd + 0.08, "car_belt");
+      cue("sOpen", T.sOpenStart, "car_door_open", "clink");
+      cue("sClose", T.sStepEnd, "car_door_close", "punch");
+      cue("sBelt", T.sStepEnd + 0.08, "car_belt");
+    } else {
+      cue("sOpen", T.sOpenStart, "car_door_open", "clink");
+      cue("sClose", T.sStepEnd, "car_door_close", "punch");
+      cue("tOpen", T.tOpenStart, "car_door_open", "clink");
+      if (t >= T.tOpenStart && !ac.audioDone.has("tHand")) {
+        ac.audioDone.add("tHand");
+        setSpeech("Осторожно, подай руку", 2.4, "sergey", "love");
+      }
+      cue("tClose", T.tStepEnd, "car_door_close", "punch");
+    }
   }
 
   function pickCarExitSpot(carX, carY, sideDir) {
@@ -4169,29 +5459,37 @@
         ? Math.max(150, Math.min((window.TrailWorld ? window.TrailWorld.H : 2560) - 150, p.y - 22))
         : car.y;
       const sideDir = (car.dir8 === 3 || car.dir8 === 4 || car.dir8 === 5) ? 4 : 0;
-      const sideAng = sideDir === 4 ? Math.PI : 0;
-      const safePark = needPullUp ? pickSafeCarParkSpot(parkX, parkY, sideAng) : { x: parkX, y: parkY };
-      if (!safePark || carHitsAnyObstacle(safePark.x, safePark.y, sideAng)) {
+      const parkAngle = needPullUp ? (sideDir === 4 ? Math.PI : 0) : (car.angle || 0);
+      const parkDir = needPullUp ? sideDir : ((car.dir8 || 0) % 8);
+      const safePark = needPullUp ? pickSafeCarParkSpot(parkX, parkY, parkAngle) : { x: parkX, y: parkY };
+      if (!safePark || carHitsAnyObstacle(safePark.x, safePark.y, parkAngle)) {
         setSpeech("Тут для Lamborghini тесновато. Давай выйдем на свободную дорогу!", 2.6, "sergey");
         return;
       }
-      car.dir8 = sideDir;
-      car.angle = sideAng;
-      car.facingLeft = sideDir === 4;
+      const transfer = getTrailCarTransferPlan(safePark.x, safePark.y, parkAngle, parkDir, p, false);
+      if (!transfer) {
+        setSpeech("Дверь загорожена. Подойдём с другой стороны?", 2.6, "sergey");
+        return;
+      }
+      car.dir8 = parkDir;
+      car.angle = parkAngle;
+      car.facingLeft = parkDir >= 3 && parkDir <= 5;
       car.drifting = false;
       car.driftAmount = 0;
       car.lastRearL = null;
       car.lastRearR = null;
+      const pullDur = needPullUp ? 0.48 : 0;
       state.actionCutscene = {
         kind: "car_board",
         t: 0,
-        pullDur: needPullUp ? 0.48 : 0,
-        dur: (needPullUp ? 0.48 : 0) + 2.55,
+        pullDur,
+        dur: pullDur + transfer.duration,
         fromCarX: needPullUp ? (safePark.x - (sideDir === 4 ? -140 : 140)) : safePark.x,
         fromCarY: safePark.y,
         carX: safePark.x,
         carY: safePark.y,
         sideDir,
+        transfer,
         startPX: p.x,
         startPY: p.y,
         openedPassSfx: false,
@@ -4200,32 +5498,27 @@
       };
       if (needPullUp) playSfx("horn");
     } else {
-      // Реалистичная кат-сцена высадки: Серёжа выходит, обходит капот и открывает дверь Тае!
-      const sideDir = (car.dir8 === 3 || car.dir8 === 4 || car.dir8 === 5) ? 4 : 0;
-      const sideAng = sideDir === 4 ? Math.PI : 0;
-      // Проверяем повёрнутый кузов и место для обоих до начала высадки.
-      if (carHitsAnyObstacle(state.player.x, state.player.y, sideAng)) {
+      const heading = car.angle || 0;
+      const dir = (car.dir8 || 0) % 8;
+      const sideDir = (dir >= 3 && dir <= 5) ? 4 : 0;
+      const { x, y } = state.player;
+      if (carHitsAnyObstacle(x, y, heading)) {
         setSpeech("Для парковки мало места. Отъедем чуть дальше?", 2.6, "taya");
         return;
       }
-      car.driving = false;
-      const oldAngle = car.angle;
-      car.angle = sideAng;
-      car.x = state.player.x;
-      car.y = state.player.y;
-      const exitPos = pickCarExitSpot(car.x, car.y, sideDir);
-      if (!exitPos) {
-        car.angle = oldAngle;
-        car.driving = true;
+      const transfer = getTrailCarTransferPlan(x, y, heading, dir, null, true);
+      if (!transfer) {
         setSpeech("Дверь не открыть. Отъедем чуть дальше?", 2.6, "taya");
         return;
       }
+      car.driving = false;
+      car.x = x;
+      car.y = y;
       car.vx = 0;
       car.vy = 0;
       car.brake = false;
       Sfx.stopEngine();
-      car.dir8 = sideDir;
-      car.facingLeft = sideDir === 4;
+      car.facingLeft = dir >= 3 && dir <= 5;
       car.drifting = false;
       car.driftAmount = 0;
       car.lastRearL = null;
@@ -4237,12 +5530,13 @@
       state.actionCutscene = {
         kind: "car_exit",
         t: 0,
-        dur: 1.65,
+        dur: transfer.duration,
         carX: car.x,
         carY: car.y,
         sideDir,
-        endX: exitPos.x,
-        endY: exitPos.y,
+        transfer,
+        endX: transfer.stand.x,
+        endY: transfer.stand.y,
         openedSfx: false,
       };
     }
@@ -4508,12 +5802,30 @@
     return window.innerHeight <= 500 || document.documentElement.classList.contains("force-touch");
   }
 
+  function isDiaryReading() {
+    return Boolean($("app") && $("app").classList.contains("is-diary-reading"));
+  }
+
   function setDiaryMobileOpen(open) {
     const panel = $("trail-chapters-panel");
     const toggleBtn = $("btn-diary-toggle");
     if (!panel) return;
     const next = Boolean(open) && isCollapsibleDiaryMode();
+    const wasOpen = panel.classList.contains("is-diary-open");
+    if (next && !wasOpen) clearInputs();
     panel.classList.toggle("is-diary-open", next);
+    if ($("app")) $("app").classList.toggle("is-diary-reading", next);
+    const drawer = $("diary-panel-body");
+    if (drawer) {
+      if (next) {
+        drawer.setAttribute("role", "dialog");
+        drawer.setAttribute("aria-modal", "true");
+        drawer.setAttribute("aria-label", "Наша история");
+        drawer.setAttribute("aria-describedby", "diary-pause-note");
+      } else {
+        for (const attr of ["role", "aria-modal", "aria-label", "aria-describedby"]) drawer.removeAttribute(attr);
+      }
+    }
     if (toggleBtn) {
       toggleBtn.setAttribute("aria-expanded", next ? "true" : "false");
     }
@@ -4660,8 +5972,7 @@
     } else if (spot.kind === "world_interact") {
       activateWorldInteract(spot);
     } else if (spot.kind === "npc_chat" && spot.npc) {
-      playSfx("click");
-      setSpeech(spot.npc.quote || "Какая вы счастливая пара — приятного путешествия!", 3.8, "taya", "happy");
+      handleNpcConversation(spot.npc);
     } else if (spot.kind === "finale") {
       startCinematic({
         id: "story_finale_gate",
@@ -4776,22 +6087,22 @@
           car.x = ac.carX;
           car.y = ac.carY;
           const bt = ac.t - ac.pullDur;
-          if (bt >= 0.52 && !ac.openedPassSfx) {
+          if (ac.transfer) playTrailCarTransferSfx(ac);
+          if (!ac.transfer && bt >= 0.52 && !ac.openedPassSfx) {
             ac.openedPassSfx = true;
-            Sfx.foley("clink", 0.16);
+            Sfx.transport("car_door_open");
             setSpeech("Прошу в нашу Lamborghini, Тая — пристёгивайся!", 2.4, "sergey", "love");
             state.mapSparks.push({ x: ac.carX, y: ac.carY - 34, vx: 0, vy: -22, col: "#ff4d6d", life: 0.9, heart: true, gravity: 10 });
           }
-          if (bt >= 1.48 && !ac.closedPassSfx) {
+          if (!ac.transfer && bt >= 1.48 && !ac.closedPassSfx) {
             ac.closedPassSfx = true;
-            Sfx.foley("punch", 0.10);
+            Sfx.transport("car_door_close");
           }
-          if (bt >= 2.12 && !ac.openedDrvSfx) {
+          if (!ac.transfer && bt >= 2.12 && !ac.openedDrvSfx) {
             ac.openedDrvSfx = true;
-            Sfx.foley("clink", 0.13);
+            Sfx.transport("car_door_open");
           }
         }
-        // Камера мягко держит машину и пару в центре
         p.x = ac.carX;
         p.y = ac.carY + 12;
         tr.x = p.x;
@@ -4809,7 +6120,7 @@
           p.y = car.y;
           tr.x = p.x;
           tr.y = p.y;
-          Sfx.foley("punch", 0.11);
+          if (!ac.transfer) Sfx.transport("car_door_close");
           Sfx.startEngine();
           setSpeech("Погнали вдвоём на Lamborghini навстречу закату!", 3.0, "taya", "happy");
           updateTrailNextButton();
@@ -4821,9 +6132,10 @@
         const car = ensureTrailCar();
         car.x = ac.carX;
         car.y = ac.carY;
+        if (ac.transfer) playTrailCarTransferSfx(ac);
         if (ac.t >= 0.55 && !ac.openedSfx) {
           ac.openedSfx = true;
-          Sfx.foley("clink", 0.15);
+          if (!ac.transfer) Sfx.transport("car_door_open");
           setSpeech("Осторожно, подай руку", 2.4, "sergey", "love");
         }
         p.x = ac.endX;
@@ -4835,7 +6147,7 @@
           p.dir = "down";
           p.frame = 0;
           saveTrailState();
-          Sfx.foley("punch", 0.09);
+          if (!ac.transfer) Sfx.transport("car_door_close");
           updateTrailNextButton();
           updateQuestPill();
         }
@@ -5100,8 +6412,9 @@
         tr.x = p.x;
         tr.y = p.y;
       } else {
-        const candX = Math.max(minX, Math.min(maxX, oldX + vx * TRAIL_SPEED * dt));
-        const candY = Math.max(minY, Math.min(maxY, oldY + vy * TRAIL_SPEED * dt));
+        const pace = walkingSpeed(TRAIL_SPEED);
+        const candX = Math.max(minX, Math.min(maxX, oldX + vx * pace * dt));
+        const candY = Math.max(minY, Math.min(maxY, oldY + vy * pace * dt));
         const res = resolveTrailObstacles(candX, candY, oldX, oldY, 13, 8);
         p.x = res.x;
         p.y = res.y;
@@ -5112,7 +6425,7 @@
       const dx = tr.targetX - oldX;
       const dy = tr.targetY - oldY;
       const dist = Math.hypot(dx, dy);
-      const step = (driving ? TRAIL_CAR_SPEED * 0.72 : TRAIL_SPEED) * dt;
+      const step = (driving ? TRAIL_CAR_SPEED * 0.72 : walkingSpeed(TRAIL_SPEED)) * dt;
       if (dist <= Math.max(8, step)) {
         let res;
         if (driving) {
@@ -5231,8 +6544,9 @@
       p.facingLeft = p.dir === "left";
       if (isMoving) {
         p.walkTimer += dt;
-        if (p.walkTimer >= 0.12) {
-          p.walkTimer = 0;
+        const beat = driving ? 0.12 : walkingBeat();
+        if (p.walkTimer >= beat) {
+          p.walkTimer %= beat;
           p.frame = (p.frame % 4) + 1;
           if (!driving && (p.frame === 1 || p.frame === 3)) {
             const surf = trailSurfaceAt(p.x, p.y);
@@ -5289,6 +6603,7 @@
 
   function drawTrailMap(ctx, vw, vh, t) {
     if (!window.TrailWorld) return;
+    resetDrawnActors();
     const TW = window.TrailWorld;
     const S = window.PixelSprites;
     const z = Math.max(1, state.camZoom.cur || 1);
@@ -5377,7 +6692,44 @@
       openDoorInfo = { id: ac.spotId, progress: dp };
     }
 
-    if (isCarCutscene) {
+    if (isCarCutscene && ac.transfer) {
+      const cx = Math.round(tcar.x / 2) * 2;
+      const cy = Math.round(tcar.y / 2) * 2;
+      const view = getTrailCarTransferFrame(ac);
+      const season = TW.seasonAt(cx, cy);
+      const sortY = getCarSortY(cy, tcar.angle);
+      const both = view.occupants.sergey && view.occupants.taya;
+      actors.push({
+        x: cx,
+        y: sortY,
+        draw: (c) => S.drawCar8(c, cx, cy, 2.4, tcar.col, tcar.dir8, {
+          snow: season === "winter",
+          people: both,
+          occupants: view.occupants,
+          doors: view.doors,
+          angle: tcar.angle,
+          moving: ac.kind === "car_board" && ac.t < (ac.pullDur || 0),
+          wheelPhase: tcar.wheelPhase || 0,
+          t,
+        }),
+      });
+      for (const who of ["sergey", "taya"]) {
+        const p = view.poses[who];
+        if (!p || !p.draw) continue;
+        const wf = p.phase === "walk" || p.phase === "door" ? 1 + (Math.floor(ac.t * 11) % 4) : 0;
+        const actorSortY = p.phase === "door" ? (sortY + 4) : (p.far && p.phase === "wait" ? (sortY + 3) : p.y);
+        actors.push({
+          x: p.x,
+          y: actorSortY,
+          draw: (c) => {
+            c.save();
+            const duckY = p.phase === "door" ? Math.round(6 * (p.tuck || 0)) : 0;
+            S.drawCharacter(c, who, p.x - 16, p.y - 46 + duckY, 2, wf, season, false, p.dir, { t });
+            c.restore();
+          },
+        });
+      }
+    } else if (isCarCutscene) {
       // РЕАЛИСТИЧНАЯ ЛЕВОРУЛЬНАЯ КАТ-СЦЕНА LAMBORGHINI HURACAN:
       // - sideDir === 0 (вправо, sgn=+1): ближняя дверь (cy+22) пассажирская (Тая), дальняя (cy-22) водительская (Серёжа).
       // - sideDir === 4 (влево, sgn=-1): дальняя дверь (cy-22) пассажирская (Тая), ближняя (cy+22) водительская (Серёжа).
@@ -5819,7 +7171,12 @@
             const sway = Math.round(Math.sin(t * 2.6) * 4);
             S.drawCharacter(c, "taya", bx - 10 + sway - 16, by - 46, 2, 0, season, false, "right", { t });
             S.drawCharacter(c, "sergey", bx + 10 + sway - 16, by - 46, 2, 0, season, false, "left", { t });
+            reportActor("taya", bx - 10 + sway, by, 56, true);
+            reportActor("sergey", bx + 10 + sway, by, 56, true);
             S.drawPixelHeart(c, bx - 6 + sway, by - 62 + Math.round(Math.cos(t * 4) * 2), 2, "#ff4d6d", "#ffe07d");
+          }
+          if (trailRain.open > 0.005 && wp.kind !== "snow_angels") {
+            drawPairUmbrella(c, trailRain.open);
           }
         },
       });
@@ -5874,7 +7231,23 @@
       });
     }
 
+    if (state.dialogue.active && state.dialogue.actor) {
+      const nAct = state.dialogue.actor;
+      const nx = (typeof nAct.cx === "number" ? nAct.cx : nAct.x) + (nAct.dodgeX || 0);
+      const ny = (typeof nAct.cy === "number" ? nAct.cy : nAct.y) + (nAct.dodgeY || 0);
+      if (Number.isFinite(nx + ny)) {
+        reportActor(nAct.id ? `npc:${nAct.id}` : "npc", nx, ny, 58, true);
+        actors.push({
+          x: nx,
+          y: Math.round(ny) - 0.1,
+          draw: (c) => drawSpeakerBackGlow(c, 2 * Math.round(nx / 2), 2 * Math.round(ny / 2), "npc", t, 2),
+        });
+      }
+    }
+
     const curActiveQuestId = getActiveQuestId();
+    const weatherStep = gameSettings.weather === "low" ? 4 : (gameSettings.weather === "medium" ? 2 : 1);
+    const isCalmWeather = false;
     // Прямой рендер открытого мира в видимый #map-canvas (без промежуточного off-DOM буфера mapPixCanvas!)
     TW.draw(ctx, camX, camY, viewW, viewH, t, {
       actors,
@@ -5891,6 +7264,10 @@
       hideNpcs: Boolean(state.cinematic && state.cinematic.hideNpcs),
       scaleX: zx,
       scaleY: zy,
+      rainLevel: trailRain.level,
+      calm: isCalmWeather,
+      quality: weatherStep,
+      weatherStep,
     });
 
     if ((cs && cs.kind === "july_bench") || state.debugCollisions) {
@@ -5931,8 +7308,12 @@
       story: state.story,
       activeQuestId: curActiveQuestId,
       isChestLocked: () => false,
-      waypoint: state.cinematic ? null : state.trail.waypoint,
+      waypoint: (state.cinematic || !gameSettings.showHints) ? null : state.trail.waypoint,
       skipCrispText: Boolean(state.cinematic),
+      rainLevel: trailRain.level,
+      calm: isCalmWeather,
+      quality: weatherStep,
+      weatherStep,
     });
     ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -5954,23 +7335,30 @@
       }
     }
 
-    if (!cs && !tcar.driving && !isCarCutscene) {
-      // Белые пиксельные имена «Серёжа» и «Тая» над парой через CrispText!
+    if (!cs && !state.cinematic && !tcar.driving && !isCarCutscene && gameSettings.showNames) {
+      // Белые пиксельные имена «Серёжа» и «Тая» над парой через CrispText (с проверкой перекрытия зданиями!)
       const p = state.player;
       const wp = state.worldPose;
       const boyLbl = DATA.meta.boyName || "Серёжа";
       const girlLbl = DATA.meta.girlName || "Тая";
+      const nameDepth = wp ? playerSortY : p.y + 1;
+      const putHeroName = (x, y, text) => {
+        const liftY = y - 20 * smoothCover(trailRain.open);
+        if (!TW.isNameOccluded || !TW.isNameOccluded(x, liftY, nameDepth)) {
+          CrispText.label(x, liftY, text, { color: "#ffffff", size: 12 });
+        }
+      };
       if (wp && !state.interior) {
         const wx = Math.round(wp.x / 2) * 2;
         const wy = Math.round(wp.y / 2) * 2 - (wp.kind === "lawn_lie" || wp.kind === "snow_angels" ? 42 : 54);
         if (wp.kind === "snow_angels" && S && S.getSnowAngelOffsets) {
           const saOff = S.getSnowAngelOffsets(wp.imprint || wp);
-          CrispText.label(wx + saOff.dOx * 2, wy + saOff.dOy * 2, girlLbl, { color: "#ffffff", size: 12 });
-          CrispText.label(wx + saOff.mOx * 2, wy + saOff.mOy * 2, boyLbl, { color: "#ffffff", size: 12 });
+          putHeroName(wx + saOff.dOx * 2, wy + saOff.dOy * 2, girlLbl);
+          putHeroName(wx + saOff.mOx * 2, wy + saOff.mOy * 2, boyLbl);
         } else {
           const dxLbl = wp.kind === "snow_angels" ? 34 : 20;
-          CrispText.label(wx - dxLbl, wy, girlLbl, { color: "#ffffff", size: 12 });
-          CrispText.label(wx + dxLbl, wy, boyLbl, { color: "#ffffff", size: 12 });
+          putHeroName(wx - dxLbl, wy, girlLbl);
+          putHeroName(wx + dxLbl, wy, boyLbl);
         }
       } else if (state.emote && S && S.getEmoteCoupleLayout) {
         const dir = p.dir || "down";
@@ -5986,8 +7374,8 @@
           dLx = midX + dSign * 21;
           mLx = midX - dSign * 21;
         }
-        CrispText.label(Math.round(dLx), Math.round(lay.dFootY) - 56, girlLbl, { color: "#ffffff", size: 12 });
-        CrispText.label(Math.round(mLx), Math.round(lay.mFootY) - 56, boyLbl, { color: "#ffffff", size: 12 });
+        putHeroName(Math.round(dLx), Math.round(lay.dFootY) - 56, girlLbl);
+        putHeroName(Math.round(mLx), Math.round(lay.mFootY) - 56, boyLbl);
       } else {
         const dir = p.dir || "down";
         const bShift = getCoupleBankShift(p.x, p.y, dir);
@@ -5995,11 +7383,11 @@
         const wy = Math.round(p.y / 2) * 2 - 56;
         if (!state.dialogueSeq && (dir === "left" || dir === "right")) {
           const lead = dir === "right" ? 1 : -1;
-          CrispText.label(wx + lead * 22, wy - 4, boyLbl, { color: "#ffffff", size: 12 });
-          CrispText.label(wx - lead * 22, wy + 4, girlLbl, { color: "#ffffff", size: 12 });
+          putHeroName(wx + lead * 22, wy - 4, boyLbl);
+          putHeroName(wx - lead * 22, wy + 4, girlLbl);
         } else {
-          CrispText.label(wx - 22, wy, girlLbl, { color: "#ffffff", size: 12 });
-          CrispText.label(wx + 22, wy, boyLbl, { color: "#ffffff", size: 12 });
+          putHeroName(wx - 22, wy, girlLbl);
+          putHeroName(wx + 22, wy, boyLbl);
         }
       }
     }
@@ -6252,6 +7640,10 @@
       // В первом RAF метка начала кадра может предшествовать запуску цикла.
       const dt = Math.max(0, Math.min((ts - lastTs) / 1000, 0.05));
       lastTs = ts;
+      if (rotationPaused || state.seasonActive) {
+        state.mapAnimId = requestAnimationFrame(step);
+        return;
+      }
       elapsed += dt;
 
       const vw = state.mapBaseVW || (isInt ? canvas.width : canvas.width * 2);
@@ -6261,7 +7653,9 @@
       state.camShake = Math.max(0, state.camShake - dt * 28);
       state.damageVignette = Math.max(0, state.damageVignette - dt * 2.4);
 
-      if (state.hitstop > 0) {
+      if (isDiaryReading()) {
+        // Дневник открыт на мобильном — ставим движение на паузу, фон продолжает рисоваться.
+      } else if (state.hitstop > 0) {
         state.hitstop -= dt;
       } else if (state.cinematic) {
         updateCinematic(dt);
@@ -6288,6 +7682,7 @@
           window.TrailWorld.updateNpcs(dt, state.player, state.trailCar);
         }
       }
+      advanceTrailRain(dt);
       updateMapNatureAmbience();
       updateCamera(vw, vh, dt);
       updateProximitySpot();
@@ -6333,6 +7728,10 @@
     const p = state.player;
     let dx = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
     let dy = (state.input.down ? 1 : 0) - (state.input.up ? 1 : 0);
+    if (state.joyVec) {
+      dx += state.joyVec.x;
+      dy += state.joyVec.y;
+    }
 
     if (dx !== 0 || dy !== 0) {
       state.emote = null;
@@ -6379,7 +7778,7 @@
     }
 
     const len = Math.hypot(dx, dy);
-    const speed = 235;
+    const speed = walkingSpeed(235);
     if (len > 0.01) {
       const nx = (dx / len) * speed * dt;
       const ny = (dy / len) * speed * dt;
@@ -6424,8 +7823,9 @@
         p.dir = dy < 0 ? "up" : "down";
       }
       p.walkTimer += dt;
-      if (p.walkTimer >= 0.12) {
-        p.walkTimer = 0;
+      const beat = walkingBeat();
+      if (p.walkTimer >= beat) {
+        p.walkTimer %= beat;
         p.frame = (p.frame % 4) + 1;
         if (p.frame === 1 || p.frame === 3) {
           const fpHoriz = Math.abs(dx) >= Math.abs(dy);
@@ -6485,11 +7885,16 @@
   }
 
   function updateCamera(vw, vh, dt) {
-    const desired = getDesiredCameraZoom();
+    const rawDesired = getDesiredCameraZoom();
+    const allowZoom = Boolean(gameSettings.camZoom);
+    const desired = allowZoom
+      ? rawDesired
+      : { target: 1, fx: rawDesired.isSpeaker ? null : rawDesired.fx, fy: rawDesired.isSpeaker ? null : rawDesired.fy, speed: 6, isSpeaker: false };
     state.camZoom.target = desired.target;
     state.camZoom.focusX = desired.fx;
     state.camZoom.focusY = desired.fy;
-    const zk = Math.min(1, dt * (desired.speed || 5.2));
+    const stepDt = Math.min(0.05, Math.max(0, dt || 0));
+    const zk = 1 - Math.exp(-(desired.speed || 5.2) * stepDt);
     state.camZoom.cur += (desired.target - state.camZoom.cur) * zk;
     if (desired.target === 1 && Math.abs(state.camZoom.cur - 1) < 0.002) {
       state.camZoom.cur = 1;
@@ -6507,8 +7912,29 @@
     state.lastViewW = viewW;
     state.lastViewH = viewH;
 
-    const fx = typeof desired.fx === "number" ? desired.fx : state.player.x;
-    const fy = typeof desired.fy === "number" ? desired.fy : state.player.y;
+    let goalFx = typeof desired.fx === "number" ? desired.fx : state.player.x;
+    let goalFy = typeof desired.fy === "number" ? desired.fy : state.player.y;
+    if (desired.isSpeaker && state.dialogue.active) {
+      const dlgEl = $("rpg-dialogue");
+      const cvEl = $("map-canvas");
+      if (dlgEl && !dlgEl.classList.contains("hidden") && cvEl) {
+        const dlgH = dlgEl.getBoundingClientRect().height || 0;
+        const cvH = cvEl.getBoundingClientRect().height || window.innerHeight || 390;
+        if (dlgH > 12 && cvH > 60) {
+          goalFy += ((dlgH / cvH) * viewH) * 0.44;
+        }
+      }
+    }
+    if (!state.camFocus || !Number.isFinite(state.camFocus.x) || Math.hypot(goalFx - state.camFocus.x, goalFy - state.camFocus.y) > 900) {
+      state.camFocus = { x: goalFx, y: goalFy };
+    } else {
+      const fRate = desired.isSpeaker ? 5.6 : (state.cinematic ? 6.5 : 8.5);
+      const fEase = 1 - Math.exp(-fRate * stepDt);
+      state.camFocus.x += (goalFx - state.camFocus.x) * fEase;
+      state.camFocus.y += (goalFy - state.camFocus.y) * fEase;
+    }
+    const fx = state.camFocus.x;
+    const fy = state.camFocus.y;
     let targetX;
     let targetY;
     if (state.interior) {
@@ -6531,7 +7957,7 @@
       targetX = Math.max(0, Math.min(WORLD.w - viewW, fx - viewW / 2));
       targetY = Math.max(0, Math.min(WORLD.h - viewH, fy - viewH / 2));
     }
-    const k = Math.min(1, dt * (state.cinematic ? 6.5 : 8.5));
+    const k = 1 - Math.exp(-(state.cinematic ? 6.8 : (desired.isSpeaker ? 6.4 : 9.2)) * stepDt);
     state.camera.x += (targetX - state.camera.x) * k;
     state.camera.y += (targetY - state.camera.y) * k;
     if (viewW < worldW) state.camera.x = Math.max(0, Math.min(worldW - viewW, state.camera.x));
@@ -6544,10 +7970,13 @@
     const prompt = $("map-prompt");
     const actionBtn = $("btn-map-action");
     const actionLabel = $("action-label");
+    $("app").classList.toggle("is-touch-hud", touchControls());
 
-    if (state.dialogueSeq) {
+    if (state.dialogue.active || state.dialogueSeq || state.overlayActive || state.transitioning || isDiaryReading() || isAnyModalOpen() || isSoundSettingsPanelOpen()) {
       state.nearSpot = null;
       if (prompt) prompt.classList.add("hidden");
+      if (actionLabel && state.dialogue.active) actionLabel.textContent = "Далее";
+      if (actionBtn) actionBtn.classList.remove("is-ready");
       return;
     }
 
@@ -6680,15 +8109,16 @@
       if (!best && !state.trailCar.driving && !state.worldPose && window.TrailWorld.findNearNpc) {
         const npc = window.TrailWorld.findNearNpc(state.player.x, state.player.y);
         if (npc) {
+          const pos = npcPoint(npc);
           best = {
             id: `wnpc_${npc.id}`,
             kind: "npc_chat",
             npc,
-            label: "Прохожий",
+            label: npc.name || "Прохожий",
             place: "Помахать и поболтать",
             actionText: "Привет",
-            doorX: npc.cx,
-            doorY: npc.cy,
+            doorX: pos.x,
+            doorY: pos.y,
           };
         }
       }
@@ -6901,6 +8331,8 @@
   }
 
   function triggerMapAction() {
+    if (state.screen !== "map" || state.seasonActive || isDiaryReading() || isAnyModalOpen() || isSoundSettingsPanelOpen()) return;
+    if (advanceActiveDialogue() || dialogueReleaseGuard()) return;
     try { if (navigator.vibrate) navigator.vibrate(10); } catch {}
     if (state.overlayActive && typeof state.overlaySkipFn === "function") {
       state.overlaySkipFn();
@@ -6908,10 +8340,6 @@
     }
     if (state.cinematic || state.storyCutscene) {
       skipCinematic();
-      return;
-    }
-    if (state.dialogueSeq) {
-      advanceDialogueSeq();
       return;
     }
     if (state.actionCutscene) return;
@@ -6943,8 +8371,7 @@
         saveLastMonth(state.currentMonthIdx);
         showScreen("calendar");
       } else if (spot.kind === "npc_chat" && spot.npc) {
-        playSfx("click");
-        setSpeech(spot.npc.quote || "Какая вы замечательная пара, ребята!", 3.8, "taya", "happy");
+        handleNpcConversation(spot.npc);
       } else if (spot.kind === "cafe_order") {
         playSfx("ach");
         if (spot.id === "baikal_tea" || spot.shop === "baikal_tea") {
@@ -7320,6 +8747,59 @@
     return 0;
   }
 
+  const smoothCover = (v) => v * v * (3 - 2 * v);
+  function drawPairUmbrella(g, open) {
+    const s = drawnActors.sergey;
+    const t = drawnActors.taya;
+    if (!s || !t || open <= 0.005 || Math.hypot(s.x - t.x, s.y - t.y) > 74) return;
+    const rise = smoothCover(Math.min(1, open / 0.72));
+    const spread = smoothCover(Math.max(0, Math.min(1, (open - 0.20) / 0.80)));
+    const grid = (v) => 2 * Math.round(v / 2);
+    const toward = t.x < s.x ? -1 : 1;
+    const hx = grid(s.x + toward * (5 + 4 * rise));
+    const hy = grid(s.y - 18 - 9 * rise);
+    const cx = grid(hx + ((s.x + t.x) * 0.5 - hx) * spread);
+    const high = Math.min(s.y - s.height, t.y - t.height) - 20;
+    const top = grid(hy - 10 + (high - hy + 10) * rise);
+    const half = 2 + Math.round((Math.max(17, Math.abs(s.x - t.x) / 4 + 10) - 2) * spread);
+    const depth = 8 + Math.round(2 * (1 - spread));
+    const px = (x, y, w, h, ink) => { g.fillStyle = ink; g.fillRect(cx + x * 2, top + y * 2, w * 2, h * 2); };
+    for (let y = top + 4; y <= hy + 2; y += 2) {
+      const u = (y - top) / Math.max(2, hy - top);
+      const x = grid(cx + (hx - cx) * u);
+      g.fillStyle = "#554536";
+      g.fillRect(x, y, 2, 2);
+    }
+    g.fillStyle = "#493b39";
+    g.fillRect(hx - 2, hy + 2, 4, 4);
+    g.fillStyle = "#ba844e";
+    g.fillRect(hx - 2, hy + 4, 3, 2);
+    g.fillStyle = "#59424a";
+    g.fillRect(hx + (toward < 0 ? 2 : -5), hy + 1, 4, 4);
+    g.fillStyle = "#e0a182";
+    g.fillRect(hx - 2, hy - 2, 5, 4);
+    g.fillStyle = "#ffcfaa";
+    g.fillRect(hx - 2, hy - 2, 3, 2);
+    for (let x = -half; x <= half; x++) {
+      const n = x / half;
+      const a = Math.abs(n);
+      const roof = Math.round(depth * (1 - Math.sqrt(Math.max(0, 1 - a * a))));
+      const edge = depth + Math.round((1 - Math.abs(Math.cos((n + 1) * Math.PI * 2))) * 2 * spread);
+      px(x, roof, 1, edge - roof + 1, "#243e45");
+      const fill = n < -0.47 ? "#528985" : n < 0.04 ? "#629c94" : n < 0.56 ? "#417c79" : "#356265";
+      if (edge > roof + 1) px(x, roof + 1, 1, edge - roof - 1, fill);
+      if (a < 0.88 && n < 0.57) px(x, roof + 1, 1, 1, n < 0.06 ? "#99b8a5" : "#77a393");
+      if (a < 0.98) px(x, edge, 1, 1, "#d4ad79");
+    }
+    for (const direction of [-1, 1]) {
+      for (let y = 2; y < depth; y++) {
+        const x = Math.round(direction * half * 0.51 * Math.sqrt(y / depth));
+        px(x, y, 1, 1, direction < 0 ? "#507e75" : "#396c6a");
+      }
+    }
+    px(0, -1, 1, 2, "#594e41");
+  }
+
   function drawCoupleOnMap(ctx, t, forceIndoor) {
     const p = state.player;
     const sc = forceIndoor ? 2.4 : 2;
@@ -7335,6 +8815,7 @@
     const bankShift = forceIndoor ? 0 : getCoupleBankShift(p.x, p.y, dir);
     const px = Math.round((p.x + bankShift) / 2) * 2;
     const py = Math.round(p.y / 2) * 2;
+    const speakerNow = getActiveSpeakerKey();
 
     // Единая пиксельная SE-тень вплотную от подошв обуви Таи и Серёжи (0px просвета, единый цвет и функция!)
     if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld && !state.emote && !(forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit")) {
@@ -7352,8 +8833,12 @@
     if (forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit" && window.PixelSprites.drawSitLieCharacter) {
       const sx = Math.round(state.worldPose.x / 2) * 2;
       const sy = Math.round(state.worldPose.y / 2) * 2;
+      if (speakerNow === "taya") drawSpeakerBackGlow(ctx, sx - 12, sy, "taya", t, sc);
       window.PixelSprites.drawSitLieCharacter(ctx, "taya", "sit", sx - 12, sy, sc, season, t, "right");
+      if (speakerNow === "sergey") drawSpeakerBackGlow(ctx, sx + 12, sy, "sergey", t, sc);
       window.PixelSprites.drawSitLieCharacter(ctx, "sergey", "sit", sx + 12, sy, sc, season, t, "left");
+      reportActor("taya", sx - 12, sy, 58, true);
+      reportActor("sergey", sx + 12, sy, 58, true);
       if (state.carryingTreat && window.PixelSprites.drawHeldTreat) {
         window.PixelSprites.drawHeldTreat(ctx, sx, sy - 16, 2, state.carryingTreat, t);
       }
@@ -7363,37 +8848,58 @@
 
     // Обнимашки на месте: объятие, чмок, кружение, бум лбами, сердечки
     if (state.emote) {
+      if (speakerNow === "taya") drawSpeakerBackGlow(ctx, px - 10, py, "taya", t, sc);
+      if (speakerNow === "sergey") drawSpeakerBackGlow(ctx, px + 10, py, "sergey", t, sc);
       drawEmotePose(ctx, px, py, sc, season, t);
+      reportActor("taya", px - 10, py, Math.round(25 * sc), true);
+      reportActor("sergey", px + 10, py, Math.round(25 * sc), true);
       return;
     }
 
     if (state.dialogueSeq) {
       const is32 = !window.PixelSprites || !window.PixelSprites.getCharRes || window.PixelSprites.getCharRes() === "32";
-      const tOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28);
-      const sOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4);
+      const shelter = forceIndoor ? 0 : 4 * smoothCover(trailRain.open);
+      const tOff = forceIndoor ? 14 * sc : ((is32 ? 32 : 28) - shelter);
+      const sOff = forceIndoor ? 2 * sc : ((is32 ? 0 : 4) + shelter);
       const tayaX = Math.round((px - tOff) / 2) * 2;
       const sergeyX = Math.round((px - sOff) / 2) * 2;
       const typing = state.dialogue && state.dialogue.active && state.dialogue.shownLen < state.dialogue.fullText.length;
       const talkBob = typing && Math.sin(t * 11) > 0.3 ? 2 : 0;
-      const tBob = (typing && (state.dialogue.who === "taya" || state.dialogue.who === "dasha")) ? talkBob : 0;
-      const sBob = (typing && (state.dialogue.who === "sergey" || state.dialogue.who === "misha")) ? talkBob : 0;
-      window.PixelSprites.drawCharacter(ctx, "taya", tayaX, dy - tBob, sc, 0, season, false, "right", charOpts);
-      window.PixelSprites.drawCharacter(ctx, "sergey", sergeyX, dy - sBob, sc, 0, season, false, "left", charOpts);
+      const tBob = (typing && state.dialogue.who === "taya") ? talkBob : 0;
+      const sBob = (typing && state.dialogue.who === "sergey") ? talkBob : 0;
+      const at = state.dialogueSeq?.focus?.talkAt;
+      const tDir = at ? faceCardinal(at.x - (tayaX + 8 * sc), at.y - py, dir) : "right";
+      const sDir = at ? faceCardinal(at.x - (sergeyX + 8 * sc), at.y - py, dir) : "left";
+      if (speakerNow === "taya") drawSpeakerBackGlow(ctx, tayaX + 8 * sc, py - tBob, "taya", t, sc);
+      window.PixelSprites.drawCharacter(ctx, "taya", tayaX, dy - tBob, sc, 0, season, false, tDir, charOpts);
+      if (speakerNow === "sergey") drawSpeakerBackGlow(ctx, sergeyX + 8 * sc, py - sBob, "sergey", t, sc);
+      window.PixelSprites.drawCharacter(ctx, "sergey", sergeyX, dy - sBob, sc, 0, season, false, sDir, charOpts);
+      reportActor("taya", tayaX + 8 * sc, py, Math.round(25 * sc), true);
+      reportActor("sergey", sergeyX + 8 * sc, py, Math.round(25 * sc), true);
     } else if (dir === "left" || dir === "right") {
       const lead = dir === "right" ? 1 : -1;
-      const sep = 14;
+      const sep = forceIndoor ? 14 : Math.round(14 - 4 * smoothCover(trailRain.open));
       const sergeyX = Math.round((px - 8 * sc + lead * sep) / 2) * 2;
       const tayaX = Math.round((px - 8 * sc - lead * sep) / 2) * 2;
+      if (speakerNow === "sergey") drawSpeakerBackGlow(ctx, sergeyX + 8 * sc, py - 2, "sergey", t, sc);
       window.PixelSprites.drawCharacter(ctx, "sergey", sergeyX, dy - 2, sc, sergeyFrame, season, false, dir, charOpts);
+      if (speakerNow === "taya") drawSpeakerBackGlow(ctx, tayaX + 8 * sc, py + 2, "taya", t, sc);
       window.PixelSprites.drawCharacter(ctx, "taya", tayaX, dy + 2, sc, p.frame, season, false, dir, charOpts);
+      reportActor("sergey", sergeyX + 8 * sc, py - 2, Math.round(25 * sc), true);
+      reportActor("taya", tayaX + 8 * sc, py + 2, Math.round(25 * sc), true);
     } else {
       const is32 = !window.PixelSprites || !window.PixelSprites.getCharRes || window.PixelSprites.getCharRes() === "32";
-      const tOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28);
-      const sOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4);
+      const shelter = forceIndoor ? 0 : 4 * smoothCover(trailRain.open);
+      const tOff = forceIndoor ? 14 * sc : ((is32 ? 32 : 28) - shelter);
+      const sOff = forceIndoor ? 2 * sc : ((is32 ? 0 : 4) + shelter);
       const tayaX = Math.round((px - tOff) / 2) * 2;
       const sergeyX = Math.round((px - sOff) / 2) * 2;
+      if (speakerNow === "taya") drawSpeakerBackGlow(ctx, tayaX + 8 * sc, py, "taya", t, sc);
       window.PixelSprites.drawCharacter(ctx, "taya", tayaX, dy, sc, p.frame, season, false, dir, charOpts);
+      if (speakerNow === "sergey") drawSpeakerBackGlow(ctx, sergeyX + 8 * sc, py, "sergey", t, sc);
       window.PixelSprites.drawCharacter(ctx, "sergey", sergeyX, dy, sc, sergeyFrame, season, false, dir, charOpts);
+      reportActor("taya", tayaX + 8 * sc, py, Math.round(25 * sc), true);
+      reportActor("sergey", sergeyX + 8 * sc, py, Math.round(25 * sc), true);
     }
     if (state.carryingTreat && window.PixelSprites.drawHeldTreat && dir !== "up") {
       window.PixelSprites.drawHeldTreat(ctx, px - 20, dy + 34, 2, state.carryingTreat, t);
@@ -7401,7 +8907,11 @@
         window.PixelSprites.drawHeldTreat(ctx, px + 18, dy + 34, 2, state.carryingTreat, t);
       }
     }
-    window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
+    if (!forceIndoor && trailRain.open > 0.005) {
+      drawPairUmbrella(ctx, trailRain.open);
+    } else {
+      window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
+    }
 
     // Пиксельный пар изо рта на морозе!
     if (winter && dir !== "up") {
@@ -8011,6 +9521,7 @@
   }
 
   function drawInteriorScene(ctx, vw, vh, t) {
+    resetDrawnActors();
     const room = state.interior.room;
     const z = Math.max(1, state.camZoom.cur || 1);
     const viewW = z > 1.001 ? Math.max(240, Math.min(room.w, vw / z)) : vw;
@@ -8116,6 +9627,18 @@
     if (IApi && IApi.getRoomNpcDepthObjects) {
       const npcs = IApi.getRoomNpcDepthObjects(room.id, t, hideRoomNpcs);
       for (let i = 0; i < npcs.length; i++) depthList.push(npcs[i]);
+    }
+    if (state.dialogue.active && state.dialogue.actor) {
+      const nAct = state.dialogue.actor;
+      const nx = (typeof nAct.cx === "number" ? nAct.cx : nAct.x) + (nAct.dodgeX || 0);
+      const ny = (typeof nAct.cy === "number" ? nAct.cy : nAct.y) + (nAct.dodgeY || 0);
+      if (Number.isFinite(nx + ny)) {
+        reportActor(nAct.id ? `npc:${nAct.id}` : "npc", nx, ny, 60, true);
+        depthList.push({
+          y: Math.round(ny) - 0.1,
+          draw: (c) => drawSpeakerBackGlow(c, 2 * Math.round(nx / 2), 2 * Math.round(ny / 2), "npc", t, 2.2),
+        });
+      }
     }
 
     const MG = getMinigamesApi();
@@ -8225,7 +9748,7 @@
         } else if (it.kind === "flag_minigame" || it.kind === "minigame") {
           const completed = state.gymDone.has(it.gameId)
             || (isFlagCeremonySpot(it) && Boolean(state.story.orlyonokFlag || state.story.flagGroupDone));
-          CrispText.label(it.x, it.y + 5, completed ? "" : "▶", {
+          CrispText.label(it.x, it.y + 5, completed ? "" : ">", {
             color: completed ? "#d8ffe0" : "#fff8e8",
             size: 12,
             outline: "#17141a",
@@ -8277,75 +9800,66 @@
     mctx.fillRect(Math.round(state.player.x * sx - 3), Math.round(state.player.y * sy - 3), 6, 6);
   }
 
-  /* -------------------- Экранная крестовина (D-Pad), джойстик и тап по карте -------------------- */
+  /* -------------------- Minecraft Bedrock сенсорный джойстик и управление -------------------- */
   function bindGamepad() {
-    const dpad = $("touch-dpad");
-    if (dpad) {
-      const dpadBtns = Array.from(dpad.querySelectorAll(".dpad-btn[data-dir]"));
-      let dpadPointerId = null;
-      let dpadTouchId = null;
-
-      const syncDpadClasses = () => {
-        dpadBtns.forEach((btn) => {
-          const d = btn.getAttribute("data-dir");
-          btn.classList.toggle("is-pressed", Boolean(d && state.input[d]));
-        });
-      };
-
-      const clearDpadDirs = () => {
-        state.input.up = false;
-        state.input.down = false;
-        state.input.left = false;
-        state.input.right = false;
-        syncDpadClasses();
-      };
-
-      const applyDpadPoint = (clientX, clientY) => {
-        let up = false;
-        let down = false;
-        let left = false;
-        let right = false;
-
-        const hit = document.elementFromPoint(clientX, clientY);
-        const btn = hit && hit.closest ? hit.closest("#touch-dpad .dpad-btn[data-dir]") : null;
-        if (btn) {
-          const d = btn.getAttribute("data-dir");
-          if (d === "up") up = true;
-          else if (d === "down") down = true;
-          else if (d === "left") left = true;
-          else if (d === "right") right = true;
-        } else {
-          const rect = dpad.getBoundingClientRect();
-          const cx = rect.left + rect.width * 0.5;
-          const cy = rect.top + rect.height * 0.5;
-          const dx = clientX - cx;
-          const dy = clientY - cy;
-          const dist = Math.hypot(dx, dy);
-          if (dist >= 10) {
-            const nx = dx / dist;
-            const ny = dy / dist;
-            right = nx > 0.38;
-            left = nx < -0.38;
-            down = ny > 0.38;
-            up = ny < -0.38;
-          }
-        }
-
+    const canUseMapTouch = () => state.screen === "map" && !rotationPaused
+      && !isIosInstallRequired() && !isDiaryReading() && !isAnyModalOpen() && !isSoundSettingsPanelOpen();
+    const joy = $("touch-dpad");
+    const knob = $("mc-joy-knob");
+    if (joy && knob) {
+      let joyPointerId = null;
+      let joyTouchId = null;
+      const resetJoystick = () => {
         state.joyVec = null;
-        state.input.up = up;
-        state.input.down = down;
-        state.input.left = left;
-        state.input.right = right;
-        if (up || down || left || right) {
-          state.trail.targetS = null;
-          state.trail.targetOff = null;
-          state.trail.pendingSpot = null;
-          state.trail.pendingSit = null;
-          state.player.target = null;
-          state.player.path = [];
-          state.player.pendingSpot = null;
+        joy.classList.remove("is-active");
+        knob.style.transform = "translate3d(0px, 0px, 0)";
+      };
+
+      releaseHeldMapInputs.add(() => {
+        const captured = joyPointerId;
+        joyPointerId = null;
+        joyTouchId = null;
+        resetJoystick();
+        if (captured !== null && joy.hasPointerCapture?.(captured)) {
+          try { joy.releasePointerCapture(captured); } catch {}
         }
-        syncDpadClasses();
+      });
+
+      const applyJoyPoint = (clientX, clientY) => {
+        const rect = joy.getBoundingClientRect();
+        const kRect = knob.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const dx = clientX - cx;
+        const dy = clientY - cy;
+        const radius = Math.min(rect.width, rect.height) * 0.5;
+        const dead = Math.max(6, Math.round(radius * 0.14));
+        const maxTravel = Math.max(16, Math.round((rect.width - kRect.width) * 0.5 - 4));
+
+        const kx = Math.max(-maxTravel, Math.min(maxTravel, dx));
+        const ky = Math.max(-maxTravel, Math.min(maxTravel, dy));
+        knob.style.transform = `translate3d(${Math.round(kx)}px, ${Math.round(ky)}px, 0)`;
+
+        const dist = Math.hypot(dx, dy);
+        if (dist <= dead) {
+          state.joyVec = null;
+          return;
+        }
+
+        const fullR = Math.max(dead + 12, Math.round(radius * 0.7));
+        const mag = Math.min(1, (dist - dead) / (fullR - dead));
+        state.joyVec = { x: (dx / dist) * mag, y: (dy / dist) * mag };
+
+        state.trail.targetS = null;
+        state.trail.targetOff = null;
+        state.trail.targetX = null;
+        state.trail.targetY = null;
+        state.trail.route = [];
+        state.trail.pendingSpot = null;
+        state.trail.pendingSit = null;
+        state.player.target = null;
+        state.player.path = [];
+        state.player.pendingSpot = null;
       };
 
       const findChangedTouch = (touchList, id) => {
@@ -8356,175 +9870,81 @@
         return null;
       };
 
-      dpad.addEventListener("touchstart", (e) => {
+      joy.addEventListener("touchstart", (e) => {
         e.preventDefault();
-        if (state.screen !== "map" || isIosInstallRequired()) return;
-        if (dpadTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
+        if (!canUseMapTouch() || state.dialogueSeq) return;
+        if (joyTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
           const t = e.changedTouches[0];
-          dpadTouchId = t.identifier;
-          dpadPointerId = null;
-          applyDpadPoint(t.clientX, t.clientY);
+          joyTouchId = t.identifier;
+          joyPointerId = null;
+          joy.classList.add("is-active");
+          applyJoyPoint(t.clientX, t.clientY);
         }
       }, { passive: false });
 
-      dpad.addEventListener("touchmove", (e) => {
+      joy.addEventListener("touchmove", (e) => {
         e.preventDefault();
-        const t = findChangedTouch(e.changedTouches, dpadTouchId);
+        const t = findChangedTouch(e.changedTouches, joyTouchId);
         if (!t) return;
-        applyDpadPoint(t.clientX, t.clientY);
+        applyJoyPoint(t.clientX, t.clientY);
       }, { passive: false });
 
-      const releaseDpadTouch = (e) => {
+      const releaseJoyTouch = (e) => {
         e.preventDefault();
-        const t = findChangedTouch(e.changedTouches, dpadTouchId);
+        const t = findChangedTouch(e.changedTouches, joyTouchId);
         if (!t) return;
-        dpadTouchId = null;
-        clearDpadDirs();
+        joyTouchId = null;
+        resetJoystick();
       };
 
-      dpad.addEventListener("touchend", releaseDpadTouch, { passive: false });
-      dpad.addEventListener("touchcancel", releaseDpadTouch, { passive: false });
+      joy.addEventListener("touchend", releaseJoyTouch, { passive: false });
+      joy.addEventListener("touchcancel", releaseJoyTouch, { passive: false });
 
-      dpad.addEventListener("pointerdown", (e) => {
+      joy.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "touch" && "ontouchstart" in window) return;
-        if (dpadTouchId !== null || state.screen !== "map") return;
-        e.preventDefault();
-        e.stopPropagation();
-        dpadPointerId = e.pointerId;
-        if (dpad.setPointerCapture) {
-          try { dpad.setPointerCapture(e.pointerId); } catch {}
-        }
-        applyDpadPoint(e.clientX, e.clientY);
-      });
-
-      dpad.addEventListener("pointermove", (e) => {
-        if (dpadTouchId !== null || dpadPointerId !== e.pointerId) return;
-        e.preventDefault();
-        e.stopPropagation();
-        applyDpadPoint(e.clientX, e.clientY);
-      });
-
-      const releaseDpad = (e) => {
-        if (dpadTouchId !== null) return;
-        if (dpadPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== dpadPointerId) return;
-        dpadPointerId = null;
-        clearDpadDirs();
-      };
-
-      dpad.addEventListener("pointerup", releaseDpad);
-      dpad.addEventListener("pointercancel", releaseDpad);
-      dpad.addEventListener("lostpointercapture", releaseDpad);
-      dpad.addEventListener("contextmenu", (e) => e.preventDefault());
-      dpad.addEventListener("selectstart", (e) => e.preventDefault());
-    }
-
-    const joyZone = $("joy-zone");
-    const joyBase = $("joy-base");
-    const joyKnob = $("joy-knob");
-
-    if (joyZone && joyBase && joyKnob) {
-      let joyPointerId = null;
-      let originX = 0;
-      let originY = 0;
-      const MAX_R = 48;
-      const DEAD = 12;
-
-      const applyJoyVector = (dx, dy) => {
-        const dist = Math.hypot(dx, dy);
-        const clamped = Math.min(MAX_R, dist);
-        const kx = dist > 0.001 ? (dx / dist) * clamped : 0;
-        const ky = dist > 0.001 ? (dy / dist) * clamped : 0;
-        joyKnob.style.transform = `translate(${Math.round(kx)}px, ${Math.round(ky)}px)`;
-
-        if (dist < DEAD) {
-          state.joyVec = null;
-          state.input.up = false;
-          state.input.down = false;
-          state.input.left = false;
-          state.input.right = false;
-          return;
-        }
-
-        if (state.interior || !window.TrailWorld) {
-          state.joyVec = null;
-          const nx = dx / dist;
-          const ny = dy / dist;
-          state.input.right = nx > 0.38;
-          state.input.left = nx < -0.38;
-          state.input.down = ny > 0.38;
-          state.input.up = ny < -0.38;
-        } else {
-          const mag = Math.min(1, (dist - DEAD) / (MAX_R - DEAD));
-          state.joyVec = { x: (dx / dist) * mag, y: (dy / dist) * mag };
-          state.trail.targetS = null;
-          state.trail.targetOff = null;
-          state.trail.pendingSpot = null;
-          state.input.right = false;
-          state.input.left = false;
-          state.input.up = false;
-          state.input.down = false;
-        }
-      };
-
-      joyZone.addEventListener("pointerdown", (e) => {
-        if (state.screen !== "map") return;
+        if (joyTouchId !== null || !canUseMapTouch() || state.dialogueSeq) return;
         e.preventDefault();
         e.stopPropagation();
         joyPointerId = e.pointerId;
-        originX = e.clientX;
-        originY = e.clientY;
-        if (joyZone.setPointerCapture) {
-          try { joyZone.setPointerCapture(e.pointerId); } catch {}
+        if (joy.setPointerCapture) {
+          try { joy.setPointerCapture(e.pointerId); } catch {}
         }
-        joyBase.style.left = `${Math.round(originX)}px`;
-        joyBase.style.top = `${Math.round(originY)}px`;
-        joyBase.classList.remove("hidden");
-        joyKnob.style.transform = "translate(0px, 0px)";
+        joy.classList.add("is-active");
+        applyJoyPoint(e.clientX, e.clientY);
       });
 
-      joyZone.addEventListener("pointermove", (e) => {
-        if (joyPointerId !== e.pointerId) return;
+      joy.addEventListener("pointermove", (e) => {
+        if (joyTouchId !== null || joyPointerId !== e.pointerId) return;
         e.preventDefault();
         e.stopPropagation();
-        applyJoyVector(e.clientX - originX, e.clientY - originY);
+        applyJoyPoint(e.clientX, e.clientY);
       });
 
-      const endJoy = (e) => {
-        if (joyPointerId !== null && e.pointerId !== undefined && e.pointerId !== joyPointerId) return;
+      const releaseJoyPointer = (e) => {
+        if (joyTouchId !== null) return;
+        if (joyPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== joyPointerId) return;
         joyPointerId = null;
-        joyBase.classList.add("hidden");
-        joyKnob.style.transform = "translate(0px, 0px)";
-        clearInputs();
+        resetJoystick();
       };
-      joyZone.addEventListener("pointerup", endJoy);
-      joyZone.addEventListener("pointercancel", endJoy);
+
+      joy.addEventListener("pointerup", releaseJoyPointer);
+      joy.addEventListener("pointercancel", releaseJoyPointer);
+      joy.addEventListener("lostpointercapture", releaseJoyPointer);
+      joy.addEventListener("contextmenu", (e) => e.preventDefault());
+      joy.addEventListener("selectstart", (e) => e.preventDefault());
     }
 
-    // Тап/клик по канвасу обрабатывает сюжетные диалоги и активные встроенные мини-игры/бои (передвижение по нажатию отключено — Вариант 3А)
+    $("screen-map").addEventListener("click", (event) => {
+      if (isDiaryReading() && event.target === $("screen-map")) setDiaryMobileOpen(false);
+    });
     $("map-canvas").addEventListener("pointerdown", () => {
-      if ($("trail-chapters-panel") && $("trail-chapters-panel").classList.contains("is-diary-open")) {
+      if (isDiaryReading()) {
         setDiaryMobileOpen(false);
         return;
       }
       if (state.screen !== "map") return;
-      if (state.dialogueSeq) {
-        playSfx("blip");
-        advanceDialogueSeq();
-        return;
-      }
+      if (advanceActiveDialogue() || dialogueReleaseGuard()) return;
       if (state.overlayActive || state.storyCutscene || state.actionCutscene || state.cinematic) return;
-      if (state.schoolQuest) {
-        if (state.schoolQuest.stage === "lesson_notes" || state.schoolQuest.stage === "boss_lost") {
-          schoolScenarioAction();
-        }
-        return;
-      }
-      if (state.yardQuest) {
-        if (state.yardQuest.stage === "fight" || state.yardQuest.stage === "lost") {
-          yardScenarioAction();
-        }
-        return;
-      }
       if (state.gymLive) {
         hitGymLive();
       }
@@ -8535,12 +9955,12 @@
       let lastTouchActionAt = 0;
       mapActionBtn.addEventListener("touchstart", (e) => {
         e.preventDefault();
-        if (isIosInstallRequired()) return;
+        if (!canUseMapTouch()) return;
         lastTouchActionAt = performance.now();
         triggerMapAction();
       }, { passive: false });
       mapActionBtn.addEventListener("click", (e) => {
-        if (isIosInstallRequired()) return;
+        if (!canUseMapTouch()) return;
         if (lastTouchActionAt && performance.now() - lastTouchActionAt < 500 && e.detail !== 0) {
           return;
         }
@@ -8550,7 +9970,7 @@
       mapActionBtn.addEventListener("contextmenu", (e) => e.preventDefault());
       mapActionBtn.addEventListener("selectstart", (e) => e.preventDefault());
     }
-    $("map-prompt").addEventListener("click", triggerMapAction);
+    if ($("map-prompt")) $("map-prompt").addEventListener("click", triggerMapAction);
     if ($("story-overlay")) {
       $("story-overlay").addEventListener("pointerdown", (e) => {
         if (state.overlayActive && typeof state.overlaySkipFn === "function") {
@@ -8617,9 +10037,14 @@
         state.input.drift = Boolean(on);
         driftBtn.classList.toggle("is-drifting", Boolean(on));
       };
+      releaseHeldMapInputs.add(() => {
+        driftTouchId = null;
+        setTouchDrift(false, null);
+      });
       driftBtn.addEventListener("touchstart", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!canUseMapTouch()) return;
         if (driftTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
           driftTouchId = e.changedTouches[0].identifier;
           setTouchDrift(true, null);
@@ -8639,7 +10064,7 @@
       driftBtn.addEventListener("touchend", endDriftTouch, { passive: false });
       driftBtn.addEventListener("touchcancel", endDriftTouch, { passive: false });
       driftBtn.addEventListener("pointerdown", (e) => {
-        if ((e.pointerType === "touch" && "ontouchstart" in window) || driftTouchId !== null) return;
+        if (!canUseMapTouch() || (e.pointerType === "touch" && "ontouchstart" in window) || driftTouchId !== null) return;
         try { driftBtn.setPointerCapture(e.pointerId); } catch {}
         setTouchDrift(true, e);
       });
@@ -8702,7 +10127,7 @@
       },
       {
         tag: "30 ДЕКАБРЯ 2025",
-        name: "Йошкар-Ола ↔ Иркутск",
+        name: "Йошкар-Ола — Иркутск",
         sub: "Предновогодняя ночь · мы начали встречаться!",
         onClick: () => {
           const p = findDoor("distance_ny", 890, 596);
@@ -8817,18 +10242,77 @@
     onArrive: null,
     pendingDay: null,
     pendingOpen: false,
+    queuedDir: null,
     animId: null,
     lastTs: 0,
     offset: 0,
     daysInMonth: 31,
   };
 
+  function calKeyToDir(e) {
+    const mc = movementCode(e);
+    if (mc === "ArrowLeft" || mc === "KeyA") return "left";
+    if (mc === "ArrowRight" || mc === "KeyD") return "right";
+    if (mc === "ArrowUp" || mc === "KeyW") return "up";
+    if (mc === "ArrowDown" || mc === "KeyS") return "down";
+    return "";
+  }
+
+  function getHeldCalDir() {
+    return calHeldDirs.length ? calHeldDirs[calHeldDirs.length - 1] : "";
+  }
+
+  function stepCalDayInDir(fromDay, dir) {
+    const rc = dayToRC(fromDay);
+    let r = rc.r;
+    let c = rc.c;
+    if (dir === "left") c -= 1;
+    else if (dir === "right") c += 1;
+    else if (dir === "up") r -= 1;
+    else if (dir === "down") r += 1;
+    else return null;
+    if (c < 0 || c > 6 || r < 0) return null;
+    const cellIdx = r * 7 + c;
+    const nextDay = cellIdx - calWalker.offset + 1;
+    if (nextDay < 1 || nextDay > calWalker.daysInMonth) return null;
+    return nextDay;
+  }
+
+  function walkCalStepInDir(dir, continuous = false) {
+    const fromDay = calWalker.day || state.cursorDay || 1;
+    const nextDay = stepCalDayInDir(fromDay, dir);
+    calWalker.pendingDay = null;
+    calWalker.pendingOpen = false;
+    calWalker.onArrive = null;
+    if (nextDay == null) {
+      calWalker.dir = dir;
+      if (!continuous) drawCalWalkerSprite(performance.now());
+      return false;
+    }
+    const a = dayToRC(fromDay);
+    const b = dayToRC(nextDay);
+    calWalker.path = [{ r: a.r, c: a.c }, { r: b.r, c: b.c }];
+    calWalker.stepIdx = 0;
+    calWalker.stepDur = 135;
+    calWalker.stepStart = performance.now();
+    calWalker.dir = dir;
+    if (!continuous) {
+      calWalker.frameAcc = 0;
+      calWalker.frame = 1;
+    }
+    calWalker.walking = true;
+    ensureCalWalkerLoop();
+    return true;
+  }
+
   function stopCalWalker() {
+    calHeldDirs.length = 0;
     calWalker.walking = false;
     calWalker.path = [];
     calWalker.onArrive = null;
     calWalker.pendingDay = null;
     calWalker.pendingOpen = false;
+    calWalker.queuedDir = null;
     calWalker.hopTimer = 0;
     calWalker.frame = 0;
     calWalker.dir = "down";
@@ -8996,25 +10480,34 @@
             updateCalendarCursorClass(midDay);
           }
           if (calWalker.stepIdx >= calWalker.path.length - 1) {
-            calWalker.walking = false;
-            calWalker.dir = "down";
-            calWalker.frame = 0;
             calWalker.x = p1.x;
             calWalker.y = p1.y;
-            calWalker.hopTimer = 0.14;
             const arriveCb = calWalker.onArrive;
             calWalker.onArrive = null;
 
             if (calWalker.pendingDay != null) {
+              calWalker.walking = false;
               const nextTarget = calWalker.pendingDay;
               const nextOpen = calWalker.pendingOpen;
               calWalker.pendingDay = null;
               calWalker.pendingOpen = false;
               walkCalToDay(nextTarget, nextOpen);
-            } else if (arriveCb) {
-              setTimeout(() => {
-                if (state.screen === "calendar" && !calWalker.walking) arriveCb();
-              }, 120);
+            } else {
+              const nextDir = calWalker.queuedDir || getHeldCalDir();
+              calWalker.queuedDir = null;
+              if (nextDir && !arriveCb && walkCalStepInDir(nextDir, true)) {
+                // Плавное продолжение шага по удерживаемой оси.
+              } else {
+                calWalker.walking = false;
+                calWalker.dir = "down";
+                calWalker.frame = 0;
+                calWalker.hopTimer = 0.14;
+                if (arriveCb) {
+                  setTimeout(() => {
+                    if (state.screen === "calendar" && !calWalker.walking) arriveCb();
+                  }, 120);
+                }
+              }
             }
           }
         }
@@ -9033,13 +10526,23 @@
     if (!grid) return;
     grid.querySelectorAll(".cal-cell.is-cursor").forEach((el) => el.classList.remove("is-cursor"));
     const target = grid.querySelector(`.cal-cell[data-day="${day}"]`);
-    if (target) target.classList.add("is-cursor");
+    if (target) {
+      target.classList.add("is-cursor");
+      const viewport = $("cal-grid-wrap");
+      if (viewport && viewport.scrollHeight > viewport.clientHeight) {
+        const top = target.offsetTop;
+        const bottom = top + target.offsetHeight;
+        if (top < viewport.scrollTop) viewport.scrollTop = top;
+        if (bottom > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = bottom - viewport.clientHeight;
+      }
+    }
   }
 
   function placeWalkerAtDay(day, monthIdx) {
     const rc = dayToRC(day);
     const pos = getCalGridSlotPos(rc.r, rc.c);
     if (!pos) return;
+    window.FinaleGallery?.syncCalendarHint?.();
     calWalker.day = day;
     calWalker.monthIdx = monthIdx;
     calWalker.x = pos.x;
@@ -9055,6 +10558,8 @@
     const monthIdx = state.currentMonthIdx;
     const month = DATA.months[monthIdx];
     const dayMems = (month.memories || []).filter((m) => m.day === targetDay);
+    calHeldDirs.length = 0;
+    calWalker.queuedDir = null;
 
     if (calWalker.walking) {
       calWalker.pendingDay = targetDay;
@@ -9188,7 +10693,7 @@
       } else if (circleMem) {
         const cThumb = getMemoryThumb(circleMem);
         cell.classList.add("has-circle-thumb");
-        thumbHtml = `<div class="cell-circle-preview" aria-hidden="true">${cThumb ? `<img class="cell-circle-img" src="${escapeHtml(cThumb)}" alt="" loading="lazy" />` : ""}<span class="cell-circle-play">▶</span></div>`;
+        thumbHtml = `<div class="cell-circle-preview" aria-hidden="true">${cThumb ? `<img class="cell-circle-img" src="${escapeHtml(cThumb)}" alt="" loading="lazy" />` : ""}<span class="cell-circle-play">${pxIconHtml("arrow_right")}</span></div>`;
       }
 
       const countTag = dayMems.length > 1
@@ -9222,6 +10727,8 @@
 
     if (!calWalker.walking) {
       requestAnimationFrame(() => placeWalkerAtDay(state.cursorDay, safeIdx));
+    } else {
+      requestAnimationFrame(() => window.FinaleGallery?.syncCalendarHint?.());
     }
   }
 
@@ -9349,6 +10856,7 @@
 
     state.viewedIds.add(mem.id);
     saveViewedSet();
+    window.FinaleGallery?.setViewed?.(mem.id);
 
     const img = $("mem-img");
     const frame = $("mem-media-frame");
@@ -9455,9 +10963,30 @@
   });
 
   /* ==================== ЭКРАН 4: ФИНАЛ (ЖИВОЕ СЕРДЦЕ + УПРУГИЙ DRAG & SPRING-BACK) ==================== */
-  let finaleBeatTimer = null;
+  let finaleRun = null;
+  let epilogueOpening = false;
+  function finaleOnTop() {
+    return state.screen === "finale" && !epilogueOpening && !window.__mdDachaOpen && !window.__mdEpilogueOpen;
+  }
+  function finaleOwns(run) { return run != null && run === finaleRun && finaleOnTop(); }
+  function finaleLater(run, fn, delay) {
+    if (!finaleOwns(run)) return;
+    const id = setTimeout(() => { run.timers.delete(id); if (finaleOwns(run)) fn(); }, delay);
+    run.timers.add(id);
+  }
+  function finaleSound(key, volume) {
+    if (!finaleOwns(finaleRun) || finaleCalm() || finaleCovered()) return;
+    Sfx.play(key, volume, finaleRun);
+  }
+  let finaleIntro = { age: 0, layout: false, readyAt: 0, cue: 0, spreadSfx: false };
+  let finalePaused = false;
+  const finaleReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const finalePhoneLayout = window.matchMedia("(orientation: landscape) and (max-width: 950px) and (max-height: 520px)");
+  const finaleCalm = () => finalePaused;
+  const finaleSoft = () => finaleReducedMotion.matches;
+  const finaleCovered = () => !finaleOnTop() || rotationPaused || document.hidden || isAnyModalOpen()
+    || Boolean(window.FinaleGallery?.isOpen?.()) || Boolean(document.querySelector(".epilogue-overlay"));
   let finaleHeart = null;
-  let finaleCycleStart = 0;
   let finaleOrbitPhase = 0;
   let finaleElapsed = 0;
   let finaleCardStates = [];
@@ -9495,32 +11024,43 @@
     stage.innerHTML = "";
     stage.classList.remove("is-beating", "is-cycling");
     finaleHeart = null;
-    finaleCycleStart = 0;
     finaleOrbitPhase = 0;
     finaleElapsed = 0;
     finaleCardStates = [];
-    if (finaleBeatTimer) {
-      clearTimeout(finaleBeatTimer);
-      finaleBeatTimer = null;
-    }
+    finaleIntro = { age: 0, layout: false, readyAt: 0, cue: 0, spreadSfx: false };
+    fw.rockets.length = fw.parts.length = fw.interactive.length = fw.stardust.length = 0;
+    fw.autoT = 2.8;
+    fw.side = 0;
+    syncFinaleMotion();
 
-    // Все воспоминания Серёжи и Таи из 8 глав с превью в media/thumbs/!
     const photos = [
       ...getAllMemories().filter((m) => m && m.src),
       ...(DATA.extraPhotos || []).filter((p) => p && p.src).map((p) => ({ ...p, type: "photo", monthIndex: -1 })),
     ];
+    window.FinaleGallery?.configure?.(photos, {
+      thumb: getMemoryThumb,
+      original: (mem) => resolveMediaSrc(mem.src),
+      viewed: (id) => state.viewedIds.has(id),
+      date: (mem) => mem.dateLabel || (mem.day && mem.monthIndex >= 0 ? formatRuDate(mem.monthIndex, mem.day).split(",")[0] : "Без даты"),
+      month: (mem) => DATA.months[mem.monthIndex]?.name || "Дополнительно",
+      select: (list, index) => openMemoryList(list[index].monthIndex, list, index),
+    });
     if (!photos.length) {
-      stage.innerHTML = `<p style="color:#fff;text-align:center;margin-top:30vh;font-size:24px;">Добавь фото в месяцы, чтобы собрать сердце</p>`;
+      stage.innerHTML = `<p style="color:#fff;text-align:center;margin-top:30vh;font-size:24px;">Добавь фото в главы, чтобы собрать сердце</p>`;
       return;
     }
 
     const total = photos.length;
-    const stepDelayMs = Math.max(20, Math.min(48, Math.round(1800 / Math.max(1, total))));
+    const stepDelayMs = Math.min(32, 980 / Math.max(1, total - 1));
 
     photos.forEach((mem, i) => {
       const card = document.createElement("div");
       card.className = "heart-polaroid heart-card is-entering";
       card.dataset.idx = String(i);
+      card.dataset.memoryId = String(mem.id);
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", (mem.type === "video" ? "Видео " : "Фото ") + (i + 1));
+      card.tabIndex = 0;
       card.draggable = false;
       const baseRot = ((i * 19) % 16) - 8;
       card.style.setProperty("--rot", `${baseRot}deg`);
@@ -9528,7 +11068,8 @@
       const initY = Math.round(((24 + ((i * 23) % 52)) / 100) * (stage.clientHeight || window.innerHeight * 0.7));
       card.style.left = `${initX}px`;
       card.style.top = `${initY}px`;
-      card.style.transitionDelay = `${i * stepDelayMs}ms`;
+      card.style.transitionProperty = "box-shadow";
+      card.style.opacity = "0";
       const thumb = getMemoryThumb(mem) || resolveMediaSrc(mem.src);
       card.innerHTML = `<img src="${escapeHtml(thumb)}" alt="" draggable="false" />`;
       const st = {
@@ -9536,6 +11077,8 @@
         mem,
         idx: i,
         baseRot,
+        entryDelay: (i * stepDelayMs) / 1000,
+        assembled: false,
         x: initX,
         y: initY,
         dragging: false,
@@ -9547,21 +11090,26 @@
         if (performance.now() < st.suppressClickUntil || st.dragging) return;
         openMemoryList(mem.monthIndex, [mem], 0);
       });
+      card.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        e.stopPropagation();
+        card.click();
+      });
       stage.appendChild(card);
     });
 
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        layoutHeartPolaroids(false);
-        finaleBeatTimer = setTimeout(() => {
-          if (state.screen === "finale") {
-            finaleCardStates.forEach((st) => { st.card.style.transitionDelay = "0ms"; });
-            finaleCycleStart = performance.now();
-            stage.classList.add("is-cycling");
-          }
-        }, total * stepDelayMs + 780);
-      }, 50);
-    });
+    finaleIntro.readyAt = (Math.max(0, total - 1) * stepDelayMs) / 1000 + 0.86;
+  }
+
+  function finishFinaleAssembly(stage) {
+    if (!finaleIntro.layout) layoutHeartPolaroids(true);
+    finaleIntro.layout = true;
+    if (finaleCalm()) {
+      finaleCardStates.forEach((st) => { st.assembled = true; st.card.style.opacity = "1"; });
+      layoutHeartPolaroids(true);
+    }
+    stage.classList.add("is-cycling");
   }
 
   function layoutHeartPolaroids(instant) {
@@ -9572,8 +11120,6 @@
     const w = stage.clientWidth || window.innerWidth;
     const h = stage.clientHeight || window.innerHeight * 0.7;
 
-    // Классическая гладкая параметрическая кривая сердца x(u)=16 sin^3(u), y(u)=-(13 cos u - 5 cos 2u - 2 cos 3u - cos 4u),
-    // передискретизированная по равной длине дуги (800 точек -> 0 скучивания в верхней ложбинке и нижнем кончике!)
     const SAMPLES = 800;
     const xs = new Float64Array(SAMPLES + 1);
     const ys = new Float64Array(SAMPLES + 1);
@@ -9605,6 +11151,16 @@
     scale = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
     polW = Math.max(19, Math.min(52, Math.round((L * scale / n) * 0.90)));
 
+    if (finalePhoneLayout.matches) {
+      const fit = (inset) => Math.min(
+        (w - inset * 2) / ((maxX - minX) * 1.028),
+        (h - inset * 2) / ((maxY - minY) * 1.028)
+      );
+      const mobileWidth = Math.max(19, Math.min(37, Math.round(h * 0.075)));
+      polW = mobileWidth;
+      scale = Math.max(0.01, fit(Math.ceil(mobileWidth * 0.63 + 6)));
+    }
+
     const midHx = (minX + maxX) * 0.5;
     const midHy = (minY + maxY) * 0.5;
     const cx = w * 0.5 - midHx * scale;
@@ -9614,87 +11170,150 @@
     const stageTop = stage.offsetTop || 0;
     const stageLeft = stage.offsetLeft || 0;
     finaleHeart = {
-      xs,
-      ys,
-      cum,
-      L,
-      samples: SAMPLES,
-      cx,
-      cy,
-      centerX,
-      centerY,
-      stageLeft,
-      stageTop,
+      xs, ys, cum, L, samples: SAMPLES,
+      cx, cy, centerX, centerY, stageLeft, stageTop,
       radiusApprox: Math.max((maxX - minX) * scale, (maxY - minY) * scale) * 0.54,
-      scale,
-      polW,
-      w,
-      h,
-      n,
+      scale, polW, w, h, n,
     };
 
+    if (!instant && !finaleIntro.spreadSfx && !finaleCalm()) {
+      finaleIntro.spreadSfx = true;
+      const spreadCount = Math.min(4, Math.max(1, Math.ceil(cards.length / 15)));
+      for (let sIdx = 0; sIdx < spreadCount; sIdx++) {
+        finaleLater(finaleRun, () => finaleSound("card_spread", sIdx === 0 ? 0.16 : 0.12), sIdx * (FINALE_CUE_GAP_MS + 20));
+      }
+    }
     cards.forEach((card, i) => {
-      if (instant) card.style.transitionDelay = "0ms";
+      card.classList.remove("is-entering");
       card.style.setProperty("--pol-w", `${polW}px`);
       const st = finaleCardStates[i];
-      if (st && st.dragging) {
-        card.classList.remove("is-entering");
-        return;
-      }
+      if (st && st.dragging) return;
       const tgt = getHeartOrbitTarget(finaleHeart, i, finaleOrbitPhase, finaleElapsed, st ? st.baseRot : 0);
+      if (st && !st.assembled && !finaleCalm()) return;
       if (st) {
         st.x = tgt.x;
         st.y = tgt.y;
       }
       card.style.left = `${tgt.x.toFixed(1)}px`;
       card.style.top = `${tgt.y.toFixed(1)}px`;
-      card.classList.remove("is-entering");
     });
   }
 
   /* ==================== ИНТЕРАКТИВНЫЙ САЛЮТ ФИНАЛА ==================== */
-  const fw = { rockets: [], parts: [], autoT: 0.2, pointer: null };
+  const fw = { rockets: [], parts: [], interactive: [], stardust: [], autoT: 2.8, side: 0, touchHue: 0, dustT: 0 };
+  const FW_TOUCH = ["#ff88c4", "#86f4df", "#ffd882", "#c5a5ff"];
+  const FW_HEART_PIXELS = [
+    "0110110", "1111111", "1111111", "0111110", "0011100", "0001000",
+  ];
+  function finaleRipple(x, y, heart, brush = false) {
+    if (finaleCalm()) return;
+    if (!brush) finaleSound("card_spread", heart ? 0.15 : 0.11);
+    if (fw.interactive.length >= 36) fw.interactive.shift();
+    fw.interactive.push({
+      x, y, heart, brush, age: 0, life: brush ? 0.66 : 0.82,
+      col: FW_TOUCH[fw.touchHue++ % FW_TOUCH.length],
+      spin: fw.touchHue * 0.71,
+    });
+  }
+
+  function drawFinaleTouches(ctx, dt, soft) {
+    for (let i = fw.interactive.length - 1; i >= 0; i--) {
+      const fx = fw.interactive[i];
+      fx.age += dt;
+      const t = fx.age / fx.life;
+      if (t >= 1) { fw.interactive.splice(i, 1); continue; }
+      const lift = fx.brush ? 18 : fx.heart ? 26 : 4;
+      const y = fx.y - t * lift;
+      ctx.fillStyle = fx.col;
+      ctx.globalAlpha = (soft ? 0.66 : 0.94) * (1 - t);
+      if (fx.heart) {
+        const unit = fx.brush ? 2 : 3;
+        const x0 = Math.round(fx.x - 3.5 * unit);
+        const y0 = Math.round(y - 3 * unit);
+        FW_HEART_PIXELS.forEach((row, ry) => {
+          for (let x = 0; x < row.length; x++) {
+            if (row[x] === "1") ctx.fillRect(x0 + x * unit, y0 + ry * unit, unit, unit);
+          }
+        });
+      }
+      if (!fx.brush) {
+        const radius = 7 + (soft ? 26 : 47) * (1 - Math.pow(1 - t, 2));
+        for (let k = 0; k < (soft ? 12 : 20); k++) {
+          const ang = fx.spin + k * Math.PI / (soft ? 6 : 10);
+          const x = Math.round(fx.x + Math.cos(ang) * radius);
+          const py = Math.round(y + Math.sin(ang) * radius * 0.82);
+          ctx.fillRect(x, py, 3, 3);
+          if (!soft && k % 5 === 0) {
+            ctx.fillRect(x - 2, py + 1, 7, 1);
+            ctx.fillRect(x + 1, py - 2, 1, 7);
+          }
+        }
+      } else if (!fx.heart) {
+        const x = Math.round(fx.x), py = Math.round(y);
+        ctx.fillRect(x - 3, py, 7, 1);
+        ctx.fillRect(x, py - 3, 1, 7);
+        ctx.fillRect(x - 1, py - 1, 3, 3);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const FW_OPENING = [
+    { time: 0.16, x: 0.255, y: 0.28, color: "#ff71a0", heart: true },
+    { time: 0.48, x: 0.745, y: 0.28, color: "#ffd95e", heart: false },
+    { time: 1.33, x: 0.74, y: 0.64, color: "#72efdd", heart: true },
+    { time: 1.83, x: 0.26, y: 0.60, color: "#c77dff", heart: false },
+  ];
   const FW_COLORS = ["#ff4d6d", "#ffd95e", "#72efdd", "#c77dff", "#ffffff", "#ff9e3d", "#7be088"];
 
-  function fwLaunch(x, targetY, col) {
+  function fwLaunch(x, targetY, col, { startY, feature = false, heart = false } = {}) {
     const h = window.innerHeight;
     fw.rockets.push({
       x,
-      y: h + 10,
+      y: startY ?? h + 10,
+      feature,
+      heart,
       vx: (Math.random() - 0.5) * 30,
-      vy: -(360 + Math.random() * 140),
+      vy: -(startY == null ? 360 + Math.random() * 140 : 270 + h * 0.24),
       targetY: targetY != null ? targetY : h * (0.12 + Math.random() * 0.35),
       col: col || FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)],
       trail: 0,
     });
+    if (!finaleCalm()) {
+      finaleSound("firework_launch", feature ? 0.14 : 0.09);
+    }
   }
 
-  function fwExplode(x, y, col, big) {
-    const n = big ? 70 : 48;
-    const shape = Math.random();
+  function fwExplode(x, y, col, big, feature, heart = false) {
+    const soft = finaleSoft();
+    const n = soft ? (feature ? 46 : 32) : feature ? 84 : big ? 70 : 48;
+    const shape = heart ? 0 : feature ? 1 : Math.random();
+    const scale = Math.max(0.7, Math.min(1.25, window.innerHeight / 400));
     for (let i = 0; i < n; i++) {
       const a = (Math.PI * 2 * i) / n + Math.random() * 0.08;
-      let sp = (big ? 150 : 110) + Math.random() * 70;
+      const sp = (big ? 150 : 110) + Math.random() * 70;
       let vx = Math.cos(a) * sp;
       let vy = Math.sin(a) * sp;
       if (shape < 0.28) {
-        // Сердечко из искр!
         const tt = a;
         const hx = 16 * Math.pow(Math.sin(tt), 3);
         const hy = -(13 * Math.cos(tt) - 5 * Math.cos(2 * tt) - 2 * Math.cos(3 * tt) - Math.cos(4 * tt));
         vx = hx * 7.5;
         vy = hy * 7.5;
       }
+      const core = !soft && i % 4 === 0;
+      const life = (feature ? 1.25 : 0.95) + Math.random() * 0.55;
+      const gain = scale * (feature ? 1.18 : 1) * (soft ? 0.73 : 1);
       fw.parts.push({
-        x, y, vx, vy,
-        life: 1.1 + Math.random() * 0.7,
-        max: 1.8,
-        col: Math.random() < 0.15 ? "#ffffff" : col,
-        size: Math.random() < 0.25 ? 4 : 3,
-        twinkle: Math.random() < 0.4,
+        x, y, vx: vx * gain, vy: vy * gain,
+        life, max: life, col,
+        core, size: feature ? (core ? 4 : 3) : (core ? 3 : 2),
+        twinkle: !soft && !feature && Math.random() < 0.25,
       });
     }
-    Sfx.play("firework", big ? 0.055 : 0.038);
+    if (!finaleCalm()) {
+      finaleSound("firework", big ? 0.30 : 0.22);
+    }
   }
 
   function fwSparkle(x, y, count) {
@@ -9716,9 +11335,14 @@
   function updateDrawFireworks(ctx, dt, w, h, elapsed) {
     fw.autoT -= dt;
     if (fw.autoT <= 0) {
-      fw.autoT = 0.45 + Math.random() * 0.75;
-      fwLaunch(w * (0.12 + Math.random() * 0.76));
-      if (Math.random() < 0.25) fwLaunch(w * (0.12 + Math.random() * 0.76));
+      fw.autoT = 0.85 + Math.random() * 0.67;
+      const beat = fw.side++;
+      const side = beat % 2;
+      const x = w * ((side ? 0.25 : 0.75) + (Math.random() - 0.5) * 0.08);
+      const accent = beat % 3 === 0 ? FW_OPENING[(beat / 3) % FW_OPENING.length] : null;
+      fwLaunch(x, h * (0.25 + Math.random() * 0.33), accent?.color, {
+        startY: h * 0.83, feature: Boolean(accent), heart: Boolean(accent?.heart),
+      });
     }
     for (let i = fw.rockets.length - 1; i >= 0; i--) {
       const r = fw.rockets[i];
@@ -9733,7 +11357,7 @@
       ctx.fillStyle = "#fff3c4";
       ctx.fillRect(Math.round(r.x) - 2, Math.round(r.y) - 2, 4, 6);
       if (r.y <= r.targetY || r.vy > -40) {
-        fwExplode(r.x, r.y, r.col, Math.random() < 0.3);
+        fwExplode(r.x, r.y, r.col, r.feature || Math.random() < 0.3, r.feature, r.heart);
         fw.rockets.splice(i, 1);
       }
     }
@@ -9746,12 +11370,30 @@
       p.life -= dt;
       if (p.life <= 0) { fw.parts.splice(i, 1); continue; }
       if (p.twinkle && Math.sin(elapsed * 40 + i) > 0.6) continue;
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / (p.max * 0.6)));
+      ctx.globalAlpha = (finaleSoft() ? 0.73 : 1) * Math.max(0, Math.min(1, p.life / (p.max * 0.6)));
+      const px = Math.round(p.x), py = Math.round(p.y);
       ctx.fillStyle = p.col;
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      ctx.fillRect(px, py, p.size, p.size);
+      if (p.core && p.life > p.max * 0.45) {
+        ctx.fillStyle = "#fff2ce";
+        ctx.fillRect(px + 1, py + 1, 2, 2);
+      }
     }
     ctx.globalAlpha = 1;
-    if (fw.parts.length > 1400) fw.parts.splice(0, fw.parts.length - 1400);
+    if (fw.parts.length > 720) fw.parts.splice(0, fw.parts.length - 720);
+  }
+
+  function syncFinaleMotion() {
+    const button = $("btn-finale-motion");
+    const fin = $("screen-finale");
+    if (fin) {
+      fin.toggleAttribute("data-quiet-motion", finaleCalm());
+      fin.toggleAttribute("data-soft-motion", finaleSoft());
+    }
+    if (button) {
+      button.setAttribute("aria-pressed", String(finaleCalm()));
+      button.textContent = finaleCalm() ? "Продолжить" : "Пауза";
+    }
   }
 
   function bindFinaleInteractions() {
@@ -9760,9 +11402,25 @@
     let drag = null;
     let sparklePtr = null;
 
+    $("btn-replay-finale")?.addEventListener("click", () => {
+      if (state.screen !== "finale" || finaleCovered()) return;
+      playSfx("confirm");
+      finalePaused = false;
+      stopFinaleCanvas();
+      renderFinale();
+      startFinaleCanvas();
+    });
+
+    $("btn-finale-motion")?.addEventListener("click", () => {
+      if (state.screen !== "finale" || finaleCovered()) return;
+      finalePaused = !finalePaused;
+      playSfx(finalePaused ? "back" : "confirm");
+      syncFinaleMotion();
+    });
+
     scr.addEventListener("pointerdown", (e) => {
-      if (state.screen !== "finale") return;
-      if (e.target.closest("button")) return;
+      if (state.screen !== "finale" || finaleCovered()) return;
+      if (e.target.closest("button") || !e.isPrimary) return;
       const card = e.target.closest(".heart-polaroid");
       if (card) {
         e.preventDefault();
@@ -9772,7 +11430,6 @@
         if (!st || !stage) return;
         const stRect = stage.getBoundingClientRect();
         const cRect = card.getBoundingClientRect();
-        // Берём реальный экранный центр карточки (безупречно даже во время анимации прилёта или пружины!)
         const curCx = (cRect.left + cRect.width * 0.5) - stRect.left;
         const curCy = (cRect.top + cRect.height * 0.5) - stRect.top;
         const ptrX = e.clientX - stRect.left;
@@ -9782,21 +11439,18 @@
         st.spring = null;
         card.classList.remove("is-springing");
         drag = {
-          st,
-          card,
-          id: e.pointerId,
-          sx: e.clientX,
-          sy: e.clientY,
-          grabOffX: curCx - ptrX,
-          grabOffY: curCy - ptrY,
-          dragDist: 0,
-          isDrag: false,
+          st, card, id: e.pointerId,
+          sx: e.clientX, sy: e.clientY,
+          grabOffX: curCx - ptrX, grabOffY: curCy - ptrY,
+          dragDist: 0, lastFxX: e.clientX, lastFxY: e.clientY, isDrag: false,
         };
         try { scr.setPointerCapture(e.pointerId); } catch {}
         return;
       }
+      if (finaleCalm()) return;
       sparklePtr = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, lx: e.clientX, ly: e.clientY };
       try { scr.setPointerCapture(e.pointerId); } catch {}
+      finaleRipple(e.clientX, e.clientY, false);
       fwSparkle(e.clientX, e.clientY, 8);
     });
 
@@ -9811,11 +11465,8 @@
           drag.card.style.transitionDelay = "0ms";
           drag.card.classList.remove("is-entering", "is-springing");
           drag.card.classList.add("is-dragging");
-          const stage = $("heart-stage");
-          if (stage && !stage.classList.contains("is-cycling")) {
-            finaleCardStates.forEach((s) => { s.card.style.transitionDelay = "0ms"; });
-            stage.classList.add("is-cycling");
-          }
+          drag.st.assembled = true;
+          drag.card.style.opacity = "1";
         }
         if (drag.isDrag) {
           const stage = $("heart-stage");
@@ -9826,17 +11477,26 @@
           drag.st.y = ny;
           drag.card.style.left = `${nx.toFixed(1)}px`;
           drag.card.style.top = `${ny.toFixed(1)}px`;
-          if (Math.random() < 0.55) fwSparkle(e.clientX, e.clientY, 1);
+          if (Math.hypot(e.clientX - drag.lastFxX, e.clientY - drag.lastFxY) >= 13) {
+            finaleRipple(e.clientX, e.clientY, true, true);
+            if (!finaleCalm()) fwSparkle(e.clientX, e.clientY, 2);
+            drag.lastFxX = e.clientX;
+            drag.lastFxY = e.clientY;
+          }
         }
         return;
       }
       if (sparklePtr && e.pointerId === sparklePtr.id) {
         const d = Math.hypot(e.clientX - sparklePtr.lx, e.clientY - sparklePtr.ly);
         if (Math.hypot(e.clientX - sparklePtr.sx, e.clientY - sparklePtr.sy) > 10) sparklePtr.moved = true;
-        const steps = Math.min(6, Math.max(1, Math.round(d / 10)));
+        if (d < 8) return;
+        const steps = Math.min(5, Math.max(1, Math.round(d / 12)));
         for (let i = 0; i < steps; i++) {
           const u = (i + 1) / steps;
-          fwSparkle(sparklePtr.lx + (e.clientX - sparklePtr.lx) * u, sparklePtr.ly + (e.clientY - sparklePtr.ly) * u, 2);
+          const x = sparklePtr.lx + (e.clientX - sparklePtr.lx) * u;
+          const y = sparklePtr.ly + (e.clientY - sparklePtr.ly) * u;
+          finaleRipple(x, y, (fw.touchHue % 3) === 0, true);
+          if (!finaleCalm() && i === steps - 1) fwSparkle(x, y, 2);
         }
         sparklePtr.lx = e.clientX;
         sparklePtr.ly = e.clientY;
@@ -9851,21 +11511,18 @@
         card.classList.remove("is-dragging");
         st.dragging = false;
         if (isDrag) {
-          // Был перетащен (dragDist >= 8px): модалку НЕ открываем — запускаем упругую пружину возврата ровно в движущуюся точку орбиты!
           st.suppressClickUntil = performance.now() + 360;
-          if (finaleHeart) {
+          if (finaleHeart && finaleCalm()) layoutHeartPolaroids(true);
+          else if (finaleHeart) {
             const tgt = getHeartOrbitTarget(finaleHeart, st.idx, finaleOrbitPhase, finaleElapsed, st.baseRot);
-            st.spring = {
-              t: 0,
-              dur: 0.56,
-              offX: st.x - tgt.x,
-              offY: st.y - tgt.y,
-            };
+            st.spring = { t: 0, dur: 0.56, offX: st.x - tgt.x, offY: st.y - tgt.y };
             card.classList.add("is-springing");
           }
-          fwSparkle(e.clientX, e.clientY, 6);
+          if (!finaleCalm() && e.type === "pointerup") {
+            finaleRipple(e.clientX, e.clientY, true);
+            fwSparkle(e.clientX, e.clientY, 8);
+          }
         } else if (e.type === "pointerup") {
-          // Быстрый клик / тап (< 8px): открываем фото или видео-воспоминание!
           st.suppressClickUntil = performance.now() + 360;
           openMemoryList(st.mem.monthIndex, [st.mem], 0);
         }
@@ -9873,14 +11530,9 @@
       }
       if (sparklePtr && e.pointerId === sparklePtr.id) {
         try { scr.releasePointerCapture(e.pointerId); } catch {}
-        if (!sparklePtr.moved && e.type === "pointerup") {
-          fwLaunch(e.clientX, e.clientY, null);
-          const r = fw.rockets[fw.rockets.length - 1];
-          if (r) {
-            r.x = e.clientX;
-            r.y = e.clientY;
-            r.targetY = e.clientY + 1;
-          }
+        if (!sparklePtr.moved && e.type === "pointerup" && !finaleCalm()) {
+          finaleRipple(e.clientX, e.clientY, true);
+          if (!finaleSoft()) fwSparkle(e.clientX, e.clientY, 10);
         }
         sparklePtr = null;
       }
@@ -9889,42 +11541,122 @@
     scr.addEventListener("pointercancel", end);
   }
 
+  function drawFinaleGlow(ctx, w, h, elapsed, soft) {
+    const inset = Math.min(42, w * 0.055);
+    const run = Math.min(150, w * 0.18);
+    const ceiling = Math.max(12, Math.round(h * 0.051));
+    const sag = Math.max(10, Math.min(22, h * 0.068));
+    const strands = [
+      { x: inset, dx: run, phase: 0 },
+      { x: w - inset, dx: -run, phase: 2 },
+    ];
+    for (const strand of strands) {
+      const pxAt = (u) => Math.round(strand.x + strand.dx * u);
+      const pyAt = (u) => Math.round(ceiling + sag * Math.sin(u * Math.PI));
+      ctx.fillStyle = "#644155";
+      for (let k = 0; k < 18; k++) {
+        const u = k / 18, v = (k + 1) / 18;
+        ctx.fillRect(Math.min(pxAt(u), pxAt(v)), pyAt(u), Math.abs(pxAt(v) - pxAt(u)) + 1, 1);
+      }
+      for (let k = 0; k < 4; k++) {
+        const u = (k + 1) / 5;
+        const x = pxAt(u), y = pyAt(u) + 3;
+        const shimmer = 0.73 + 0.12 * Math.sin(elapsed * (soft ? 0.32 : 0.68) + k * 0.9 + strand.phase);
+        ctx.fillStyle = "#8c5a50";
+        ctx.fillRect(x, y - 3, 1, 4);
+        ctx.globalAlpha = shimmer * 0.20;
+        ctx.fillStyle = "#f3a05d";
+        ctx.fillRect(x - 5, y - 2, 11, 9);
+        ctx.globalAlpha = shimmer;
+        ctx.fillStyle = k % 3 === 1 ? "#ffb78d" : "#ffd891";
+        ctx.fillRect(x - 2, y, 5, 5);
+        ctx.fillStyle = "#fff1c8";
+        ctx.fillRect(x - 1, y + 1, 3, 2);
+        ctx.globalAlpha = 1;
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      const edgeX = (i < 5 ? 0.18 : 0.82) * w;
+      const x = Math.round(edgeX + (((i * 23) % 51) - 25) + Math.sin(elapsed * 0.48 + i * 1.31) * 11);
+      const y = Math.round(h * (0.62 + ((i * 17) % 22) * 0.01) + 8 * Math.cos(elapsed * 0.73 + i));
+      ctx.globalAlpha = 0.26 + 0.28 * (0.5 + 0.5 * Math.sin(elapsed * 0.9 + i * 1.9));
+      ctx.fillStyle = "#ffc980";
+      ctx.fillRect(x, y, 2, 2);
+      if (i % 3 === 0) ctx.fillRect(x - 2, y + 1, 6, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function startFinaleCanvas() {
-    if (state.finaleAnimId) return;
+    if (!finaleOnTop() || finaleRun) return;
+    const run = finaleRun = { raf: 0, timers: new Set(), shots: new Set() };
     const canvas = $("finale-canvas");
     const ctx = canvas.getContext("2d");
     let lastTs = performance.now();
-    let elapsed = 0;
-    fw.rockets.length = 0;
-    fw.parts.length = 0;
-    fw.autoT = 0.1;
-    setTimeout(() => {
-      const w = window.innerWidth;
-      [0.25, 0.5, 0.75].forEach((f, i) => setTimeout(() => fwLaunch(w * f), i * 220));
-    }, 200);
+    let wasCalm = finaleCalm();
+    let lastSize = "";
+    let stageSize = "";
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round((canvas.clientWidth || window.innerWidth) * dpr);
-      canvas.height = Math.round((canvas.clientHeight || window.innerHeight) * dpr);
+      const width = Math.round((canvas.clientWidth || window.innerWidth) * dpr);
+      const height = Math.round((canvas.clientHeight || window.innerHeight) * dpr);
+      const size = width + "x" + height;
+      if (lastSize === size) return;
+      lastSize = size;
+      canvas.width = width;
+      canvas.height = height;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     resize();
 
     function draw(ts) {
-      if (state.screen !== "finale") {
-        state.finaleAnimId = null;
+      if (!finaleOwns(run)) { if (run === finaleRun) stopFinaleCanvas(); return; }
+      if (rotationPaused !== isPortraitGameViewport()) syncRotationPause();
+      const dt = Math.max(0, Math.min((ts - lastTs) / 1000, 0.05));
+      lastTs = ts;
+      if (finaleCovered()) {
+        state.finaleAnimId = run.raf = requestAnimationFrame(draw);
         return;
       }
-      const dt = Math.min((ts - lastTs) / 1000, 0.05);
-      lastTs = ts;
-      elapsed += dt;
-      finaleElapsed = elapsed;
+      const calm = finaleCalm();
+      const stage = $("heart-stage");
+      const soft = finaleSoft();
+      $("screen-finale").toggleAttribute("data-soft-motion", soft);
+      const nextStageSize = stage.clientWidth + "x" + stage.clientHeight;
+      const layoutChanged = stageSize !== nextStageSize;
+      if (layoutChanged && stageSize && finaleIntro.layout) layoutHeartPolaroids(true);
+      stageSize = nextStageSize;
+      resize();
+      if (calm) {
+        if (!stage.classList.contains("is-cycling")) finishFinaleAssembly(stage);
+        if (!wasCalm || layoutChanged) fw.rockets.length = fw.parts.length = fw.interactive.length = 0;
+        state.confetti.length = 0;
+      } else {
+        finaleElapsed += dt * (soft ? 0.64 : 1);
+        finaleIntro.age += dt;
+        if (!finaleIntro.layout) {
+          layoutHeartPolaroids(false);
+          finaleIntro.layout = true;
+        }
+        if (finaleIntro.age >= finaleIntro.readyAt && !stage.classList.contains("is-cycling")) {
+          finishFinaleAssembly(stage);
+        }
+      }
+      wasCalm = calm;
+      const elapsed = finaleElapsed;
       const w = canvas.clientWidth || window.innerWidth;
       const h = canvas.clientHeight || window.innerHeight;
+      if (!calm) {
+        const cue = FW_OPENING[finaleIntro.cue];
+        if (cue && finaleIntro.age >= cue.time) {
+          fwLaunch(w * cue.x, h * cue.y, cue.color, { startY: h * 0.65 + h * cue.y * 0.29, feature: true, heart: cue.heart });
+          finaleIntro.cue++;
+        }
+      }
       ctx.clearRect(0, 0, w, h);
+      drawFinaleGlow(ctx, w, h, elapsed, soft);
 
-      // 1. Мерцающие пиксельные звёзды в ночном небе позади сердца
       stars.forEach((st, sIdx) => {
         const tw = 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(elapsed * 2.4 + st.phase));
         const sx = Math.round(st.x * w);
@@ -9941,8 +11673,6 @@
         }
       });
 
-      // 2. Тёплая розово-золотая дышащая аура и контурное сияние позади сердца из воспоминаний!
-      const stage = $("heart-stage");
       if (finaleHeart && stage) {
         const breath = 1 + 0.028 * Math.sin(elapsed * 2.2);
         const stTop = stage.offsetTop || finaleHeart.stageTop || 0;
@@ -9952,36 +11682,106 @@
         const auraR = Math.max(120, (finaleHeart.radiusApprox || 180) * 1.18 * breath);
         const grad = ctx.createRadialGradient(hCx, hCy, auraR * 0.08, hCx, hCy, auraR);
         grad.addColorStop(0, "rgba(255, 118, 158, 0.22)");
-        grad.addColorStop(0.48, "rgba(255, 188, 134, 0.11)");
+        grad.addColorStop(0.48, "rgba(255, 188, 134, 0.15)");
         grad.addColorStop(1, "rgba(24, 14, 28, 0)");
         ctx.fillStyle = grad;
         ctx.fillRect(Math.max(0, hCx - auraR), Math.max(0, hCy - auraR), auraR * 2, auraR * 2);
 
-        // Мягкие пиксельные искорки розового золота вдоль самого контура сердца
         for (let k = 0; k < 36; k++) {
           const uSpark = ((k / 36) + finaleOrbitPhase * 0.5) % 1;
           const ptS = sampleHeartPoint(finaleHeart, uSpark);
           const pxS = Math.round(stLeft + finaleHeart.centerX + (ptS.x - finaleHeart.centerX) * breath);
           const pyS = Math.round(stTop + finaleHeart.centerY + (ptS.y - finaleHeart.centerY) * breath);
-          const pulseA = 0.14 + 0.16 * (0.5 + 0.5 * Math.sin(elapsed * 3.1 + k * 0.9));
+          const pulseA = 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(elapsed * 3.1 + k * 0.9));
           ctx.fillStyle = k % 2 === 0
             ? `rgba(255, 214, 153, ${pulseA.toFixed(2)})`
             : `rgba(255, 138, 174, ${pulseA.toFixed(2)})`;
           ctx.fillRect(pxS - 1, pyS - 1, 3, 3);
         }
+
+        if (!calm) {
+          const haloWave = (elapsed * 0.36) % 1;
+          const haloAlpha = (1 - haloWave) * (1 - haloWave) * (soft ? 0.16 : 0.26);
+          const haloScale = (0.98 + haloWave * 0.26) * breath;
+          ctx.strokeStyle = `rgba(255, 200, 152, ${haloAlpha.toFixed(3)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let k = 0; k <= 60; k++) {
+            const ptH = sampleHeartPoint(finaleHeart, k / 60);
+            const hx = stLeft + finaleHeart.centerX + (ptH.x - finaleHeart.centerX) * haloScale;
+            const hy = stTop + finaleHeart.centerY + (ptH.y - finaleHeart.centerY) * haloScale;
+            if (k === 0) ctx.moveTo(hx, hy);
+            else ctx.lineTo(hx, hy);
+          }
+          ctx.stroke();
+
+          fw.dustT -= dt;
+          if (fw.dustT <= 0 && fw.stardust.length < (soft ? 28 : 56)) {
+            fw.dustT = soft ? 0.16 : 0.08;
+            const uDust = Math.random();
+            const ptD = sampleHeartPoint(finaleHeart, uDust);
+            const dx0 = ptD.x - finaleHeart.centerX;
+            const dy0 = ptD.y - finaleHeart.centerY;
+            const dLen = Math.max(1, Math.hypot(dx0, dy0));
+            const spd = 10 + Math.random() * 18;
+            fw.stardust.push({
+              x: stLeft + ptD.x,
+              y: stTop + ptD.y,
+              vx: (dx0 / dLen) * spd + (Math.random() - 0.5) * 6,
+              vy: (dy0 / dLen) * spd - 6 - Math.random() * 10,
+              life: 1.6 + Math.random() * 1.4,
+              max: 3.0,
+              col: ["#ffe3a3", "#ffb0cb", "#fff6de", "#ffd08a"][Math.floor(Math.random() * 4)],
+              sz: Math.random() < 0.35 ? 3 : 2,
+              phase: Math.random() * Math.PI * 2,
+            });
+          }
+          for (let i = fw.stardust.length - 1; i >= 0; i--) {
+            const ds = fw.stardust[i];
+            ds.x += ds.vx * dt;
+            ds.y += ds.vy * dt;
+            ds.life -= dt;
+            if (ds.life <= 0) { fw.stardust.splice(i, 1); continue; }
+            const tw = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 6.5 + ds.phase));
+            ctx.globalAlpha = Math.min(1, ds.life / 0.8) * tw * (soft ? 0.55 : 0.85);
+            ctx.fillStyle = ds.col;
+            const dxp = Math.round(ds.x), dyp = Math.round(ds.y);
+            ctx.fillRect(dxp, dyp, ds.sz, ds.sz);
+            if (ds.sz === 3 && tw > 0.72) {
+              ctx.fillRect(dxp - 1, dyp + 1, 5, 1);
+              ctx.fillRect(dxp + 1, dyp - 1, 1, 5);
+            }
+          }
+          ctx.globalAlpha = 1;
+        }
       }
 
-      updateDrawFireworks(ctx, dt, w, h, elapsed);
+      if (!calm) {
+        updateDrawFireworks(ctx, dt, w, h, elapsed);
+        drawFinaleTouches(ctx, dt, soft);
+      }
 
-      // 3. Плавное непрерывное скольжение всех карточек вдоль контура сердца + дыхание + упругий spring-back!
-      if (stage && finaleHeart && stage.classList.contains("is-cycling")) {
-        finaleOrbitPhase = (finaleOrbitPhase + dt * 0.032) % 1;
+      if (!calm && stage && finaleHeart) {
+        const cycling = stage.classList.contains("is-cycling");
+        if (cycling) finaleOrbitPhase = (finaleOrbitPhase + dt * (soft ? 0.020 : 0.032)) % 1;
         for (let i = 0; i < finaleCardStates.length; i++) {
           const st = finaleCardStates[i];
           if (!st || st.dragging) continue;
           const tgt = getHeartOrbitTarget(finaleHeart, st.idx, finaleOrbitPhase, elapsed, st.baseRot);
           let nx = tgt.x;
           let ny = tgt.y;
+          let tilt = tgt.tilt;
+          if (!st.assembled) {
+            const u = Math.max(0, Math.min(1, (finaleIntro.age - st.entryDelay) / 0.86));
+            const ease = u * u * (3 - 2 * u);
+            const left = 1 - ease;
+            const spread = soft ? 0.07 : 0.24;
+            nx += left * ((tgt.x - finaleHeart.centerX) * spread + (soft ? 0 : Math.sin(st.idx * 2.7) * 11));
+            ny += left * ((tgt.y - finaleHeart.centerY) * spread + (soft ? 3 : 13));
+            tilt += left * (soft ? 0 : ((st.idx % 7) - 3) * 3);
+            st.card.style.opacity = String(Math.min(1, ease * 1.5));
+            if (u === 1) st.assembled = true;
+          }
           if (st.spring) {
             st.spring.t += dt;
             const u = Math.min(1, st.spring.t / st.spring.dur);
@@ -9989,7 +11789,6 @@
               st.spring = null;
               st.card.classList.remove("is-springing");
             } else {
-              // Затухающая упругая пружина прямо в движущуюся точку орбиты (0px скачка при захвате и при возврате!)
               const elastic = Math.exp(-5.2 * u) * Math.cos(u * Math.PI * 1.85) * (1 - u);
               nx += st.spring.offX * elastic;
               ny += st.spring.offY * elastic;
@@ -9999,7 +11798,7 @@
           st.y = ny;
           st.card.style.left = `${nx.toFixed(1)}px`;
           st.card.style.top = `${ny.toFixed(1)}px`;
-          st.card.style.setProperty("--rot", `${tgt.tilt.toFixed(2)}deg`);
+          st.card.style.setProperty("--rot", `${tilt.toFixed(2)}deg`);
         }
       }
 
@@ -10013,19 +11812,31 @@
         ctx.fillStyle = c.color;
         ctx.fillRect(Math.round(c.x), Math.round(c.y), c.size, c.size);
       }
-      state.finaleAnimId = requestAnimationFrame(draw);
+      state.finaleAnimId = run.raf = requestAnimationFrame(draw);
     }
-    state.finaleAnimId = requestAnimationFrame(draw);
+    state.finaleAnimId = run.raf = requestAnimationFrame(draw);
   }
 
   function stopFinaleCanvas() {
-    if (state.finaleAnimId) {
-      cancelAnimationFrame(state.finaleAnimId);
-      state.finaleAnimId = null;
-    }
+    const run = finaleRun;
+    if (!run) return;
+    finaleRun = null;
+    cancelAnimationFrame(run.raf);
+    state.finaleAnimId = null;
+    for (const id of run.timers) clearTimeout(id);
+    run.timers.clear();
+    for (const cancel of run.shots) cancel();
+    run.shots.clear();
+    fw.rockets.length = fw.parts.length = fw.interactive.length = fw.stardust.length = 0;
+    fw.dustT = 0;
+    fw.autoT = 1.15;
+    state.confetti.length = 0;
   }
+  window.__mdStopFinale = stopFinaleCanvas;
+  window.__mdResumeFinale = () => { if (finaleOnTop() && !document.hidden) startFinaleCanvas(); };
 
   function burstConfetti() {
+    if (state.screen === "finale" && finaleCalm()) return;
     const colors = ["#ffd95e", "#ff4d6d", "#ffafcc", "#ffffff", "#72efdd"];
     const w = window.innerWidth;
     for (let i = 0; i < 65; i++) {
@@ -10208,11 +12019,15 @@
     $("letter-modal").querySelector(".letter-card").scrollTop = 0;
     burstConfetti();
   });
-  $("btn-letter-close").addEventListener("click", () => $("letter-modal").classList.add("hidden"));
-  $("btn-letter-back").addEventListener("click", () => $("letter-modal").classList.add("hidden"));
+  const closeLetterWithCue = () => {
+    if (!$("letter-modal").classList.contains("hidden")) playSfx("back");
+    $("letter-modal").classList.add("hidden");
+  };
+  $("btn-letter-close").addEventListener("click", closeLetterWithCue);
+  $("btn-letter-back").addEventListener("click", closeLetterWithCue);
 
-  // ЭПИЛОГ: Серёжа и Тая мчат на Lamborghini Huracán в закат по побережью
-  function ensureEpilogueLoaded(cb) {
+  // ЭПИЛОГ: Серёжа и Тая мчат на Lamborghini Huracán в закат по побережью + переход на дачу
+  function ensureEpilogueLoaded(cb, unavailable) {
     if (window.Epilogue && typeof window.Epilogue.start === "function") {
       cb();
       return;
@@ -10226,33 +12041,54 @@
       tries += 1;
       if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
         const s = document.createElement("script");
-        s.src = "epilogue.js?v=91";
+        s.src = "epilogue.js?v=151";
         s.async = true;
         s.dataset.epilogueRetry = "1";
         document.head.appendChild(s);
       }
       if (tries < 60) setTimeout(poll, 100);
+      else if (unavailable) unavailable();
     };
     poll();
   }
 
   function openEpilogue() {
+    if (!finaleOnTop()) return;
+    epilogueOpening = true;
+    stopFinaleCanvas();
+    playSfx("page");
     ensureEpilogueLoaded(() => {
-      if (!window.Epilogue) return;
+      epilogueOpening = false;
+      if (!window.Epilogue || !finaleOnTop()) return;
       $("letter-modal").classList.add("hidden");
       stopFinaleCanvas();
       Sfx.updateNature("none", 0, 0, 0);
       Sfx.stopEngine();
-      window.Epilogue.start(() => {
+      const resume = () => {
         audioSettings = readAudioSettings();
         ambientMusic.on = Boolean(audioSettings.enabled);
         Sfx.syncBuses(false);
         syncMusicButtons();
         if (state.screen === "finale") startFinaleCanvas();
+      };
+      const launchDacha = (fromEpilogue) => {
+        if (window.Seasons && typeof window.Seasons.openDacha === "function") {
+          window.Seasons.openDacha({ storage: localStorage, fromEpilogue: Boolean(fromEpilogue), onClose: resume });
+        } else if (window.Seasons && typeof window.Seasons.garden === "function") {
+          window.Seasons.garden(localStorage, resume);
+        } else {
+          resume();
+        }
+      };
+      window.Epilogue.start((garden) => {
+        if (garden) launchDacha(true);
+        else resume();
+      }, {
+        onContinueToFarm: () => launchDacha(true),
       });
-    });
+    }, () => { epilogueOpening = false; window.__mdResumeFinale?.(); });
   }
-  if ($("btn-epilogue")) $("btn-epilogue").addEventListener("click", openEpilogue);
+  if ($("btn-open-epilogue")) $("btn-open-epilogue").addEventListener("click", openEpilogue);
   if ($("btn-letter-epilogue")) $("btn-letter-epilogue").addEventListener("click", openEpilogue);
   bindFinaleInteractions();
   $("btn-restart").addEventListener("click", () => {
@@ -10260,34 +12096,143 @@
     showScreen("title");
   });
 
+  const uiDialogs = Array.from(document.querySelectorAll('#app [role="dialog"][aria-modal="true"], #diary-panel-body'));
+  const focusReturns = new WeakMap();
+  const uiInert = new Set();
+  let activeUiDialog = null;
+  function isolateUiDialog(dialog) {
+    const scopes = new Set();
+    for (let node = dialog; node && node !== $("app"); node = node.parentElement) {
+      if (!node.parentElement) break;
+      for (const sibling of node.parentElement.children) {
+        if (sibling !== node) scopes.add(sibling);
+      }
+    }
+    for (const el of uiInert) {
+      if (!scopes.has(el)) {
+        el.inert = false;
+        uiInert.delete(el);
+      }
+    }
+    for (const el of scopes) {
+      if (!el.inert) {
+        el.inert = true;
+        uiInert.add(el);
+      }
+    }
+  }
+  const isUiVisible = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).visibility === "visible");
+  const tabbables = (dialog) => Array.from(dialog.querySelectorAll("button, a[href], input, select, textarea, [tabindex]"))
+    .filter((el) => !el.disabled && el.tabIndex >= 0 && isUiVisible(el));
+  function focusDialogEntry(dialog) {
+    const first = dialog.querySelector('#btn-diary-close, [aria-label^="Закрыть"]') || tabbables(dialog)[0];
+    if (first && isUiVisible(first)) first.focus({ preventScroll: true });
+  }
+  function syncUiDialogFocus() {
+    const next = uiDialogs.slice().reverse().find((el) => el.getAttribute("aria-modal") === "true" && isUiVisible(el)) || null;
+    if (next === activeUiDialog) return;
+    const prev = activeUiDialog;
+    const priorFocus = prev && focusReturns.get(prev);
+    const currentFocus = document.activeElement;
+    activeUiDialog = next;
+    isolateUiDialog(next);
+    if (next) {
+      if (priorFocus && next.contains(priorFocus) && isUiVisible(priorFocus)) {
+        priorFocus.focus({ preventScroll: true });
+      } else if (!next.contains(currentFocus)) {
+        let opener = next.id === "diary-panel-body" ? $("btn-diary-toggle") : currentFocus;
+        if (prev && !isUiVisible(prev) && (!opener || opener === document.body || prev.contains(opener))) opener = priorFocus;
+        if (opener && opener !== document.body) focusReturns.set(next, opener);
+        else focusReturns.delete(next);
+        focusDialogEntry(next);
+      }
+    } else if (!isSoundSettingsPanelOpen()) {
+      if (isUiVisible(priorFocus)) priorFocus.focus({ preventScroll: true });
+      else if (prev?.id === "diary-panel-body" && isUiVisible($("tab-btn-quests"))) $("tab-btn-quests").focus({ preventScroll: true });
+    }
+  }
+  const uiDialogObserver = new MutationObserver(syncUiDialogFocus);
+  uiDialogs.forEach((dialog) => uiDialogObserver.observe(dialog, { attributes: true, attributeFilter: ["class", "aria-modal"] }));
+  document.addEventListener("focusin", (event) => {
+    if (activeUiDialog && isUiVisible(activeUiDialog) && !activeUiDialog.contains(event.target)) focusDialogEntry(activeUiDialog);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || !activeUiDialog || !isUiVisible(activeUiDialog)) return;
+    const items = tabbables(activeUiDialog);
+    const index = items.indexOf(document.activeElement);
+    if (!items.length || index === -1 || (event.shiftKey ? index === 0 : index === items.length - 1)) {
+      event.preventDefault();
+      (event.shiftKey ? items[items.length - 1] : items[0])?.focus();
+    }
+  });
+
   function isAnyModalOpen() {
-    return !$("memory-modal").classList.contains("hidden")
-      || !$("letter-modal").classList.contains("hidden")
-      || !$("editor-modal").classList.contains("hidden")
-      || !$("places-modal").classList.contains("hidden");
+    const isOpen = (id) => {
+      const el = $(id);
+      return Boolean(el && !el.classList.contains("hidden"));
+    };
+    return isOpen("memory-modal")
+      || isOpen("letter-modal")
+      || isOpen("editor-modal")
+      || isOpen("places-modal")
+      || isOpen("wardrobe-modal")
+      || isOpen("game-settings-modal");
   }
 
   window.addEventListener("keydown", (e) => {
-    if (isIosInstallRequired()) return;
+    if (isIosInstallRequired() || rotationPaused) return;
+    if (isSoundSettingsPanelOpen()) {
+      if (e.key === "Escape") { e.preventDefault(); playSfx("back"); closeSoundSettingsPanel(); }
+      return;
+    }
+    if (isDiaryReading()) {
+      if (e.key === "Escape") { e.preventDefault(); playSfx("back"); setDiaryMobileOpen(false); }
+      return;
+    }
+    if (state.seasonActive) return;
+    const ac = actionCode(e);
+    const mc = movementCode(e);
+    const mapInput = state.screen === "map" && !isAnyModalOpen();
+    const exitKey = mapInput && ac === "KeyE" && state.trailCar.driving && !state.dialogueSeq;
+    if (mapInput && mc) {
+      heldMoveKeys.add(mc);
+      if (state.dialogueSeq || movementNeedsUp.has(mc)) { movementNeedsUp.add(mc); e.preventDefault(); return; }
+    }
+    if (mapInput && (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.key === "Shift")) {
+      heldShiftKeys.add(e.code || "Shift");
+    }
+    if (mapInput) state.input.sprint = !state.dialogueSeq && (heldShiftKeys.size > 0 || e.shiftKey);
+    if (mapInput && ac) {
+      const nativeControl = e.target?.closest?.("button,a,input,select,textarea,[contenteditable]");
+      if (!state.dialogue.active && !state.dialogueSeq && !state.overlayActive && !state.cinematic && !state.storyCutscene &&
+        (ac === "Space" || ac.includes("Enter")) && nativeControl && !nativeControl.matches("#map-prompt,#btn-map-action,#rpg-dialogue") && !needsActionRelease) return;
+      const held = heldActionKeys.has(ac);
+      heldActionKeys.add(ac);
+      e.preventDefault();
+      if (e.repeat || held || needsActionRelease) return;
+      if (!exitKey && (advanceActiveDialogue() || dialogueReleaseGuard())) return;
+    }
     if (state.overlayActive && typeof state.overlaySkipFn === "function") {
-      if (e.key === "Escape" || e.key === " " || e.key === "Enter" || e.key === "e" || e.key === "E" || e.key === "у" || e.key === "У") {
+      if (e.key === "Escape" || ac) {
         e.preventDefault();
         playSfx("click");
         state.overlaySkipFn();
       }
       return;
     }
-    if (state.screen === "map" && (state.cinematic || state.storyCutscene || state.porchScene)) {
-      if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
+    if (state.screen === "map" && (state.cinematic || state.storyCutscene)) {
+      if (e.key === "Escape" || ac) {
         e.preventDefault();
         skipCinematic();
       }
       return;
     }
     if (e.key === "Escape") {
-      if (isSoundSettingsPanelOpen()) { e.preventDefault(); closeSoundSettingsPanel(); }
+      if ($("wardrobe-modal") && !$("wardrobe-modal").classList.contains("hidden")) closeWardrobeModal();
+      else if ($("game-settings-modal") && !$("game-settings-modal").classList.contains("hidden")) closeGameSettingsModal();
       else if (!$("memory-modal").classList.contains("hidden")) closeMemoryModal();
-      else if (!$("letter-modal").classList.contains("hidden")) $("letter-modal").classList.add("hidden");
+      else if (window.FinaleGallery?.isOpen?.()) window.FinaleGallery.close(true);
+      else if (!$("letter-modal").classList.contains("hidden")) closeLetterWithCue();
       else if (!$("editor-modal").classList.contains("hidden")) $("editor-modal").classList.add("hidden");
       else if (!$("places-modal").classList.contains("hidden")) $("places-modal").classList.add("hidden");
       else if (state.screen === "map" && state.dialogueSeq) { e.preventDefault(); playSfx("click"); finishDialogueSeq(); }
@@ -10298,24 +12243,11 @@
 
     if (state.screen === "map" && !isAnyModalOpen()) {
       const k = e.key.toLowerCase();
-      if (state.dialogueSeq) {
-        if (e.key === "Enter" || e.key === " " || k === "e" || k === "у") {
-          e.preventDefault();
-          if (!e.repeat) advanceDialogueSeq();
-        } else if (e.key.startsWith("Arrow") || ["w", "a", "s", "d", "ц", "ф", "ы", "в"].includes(k)) {
-          e.preventDefault();
-        }
-        return;
-      }
+      if (state.dialogueSeq) return;
       if (e.key === "ArrowUp" || k === "w" || k === "ц") { state.input.up = true; e.preventDefault(); }
       else if (e.key === "ArrowDown" || k === "s" || k === "ы") { state.input.down = true; e.preventDefault(); }
       else if (e.key === "ArrowLeft" || k === "a" || k === "ф") { state.input.left = true; e.preventDefault(); }
       else if (e.key === "ArrowRight" || k === "d" || k === "в") { state.input.right = true; e.preventDefault(); }
-      else if (e.key === "Shift" && ((state.schoolQuest && state.schoolQuest.stage === "boss_fight") || (state.yardQuest && state.yardQuest.stage === "fight"))) {
-        e.preventDefault();
-        if (state.yardQuest) yardScenarioDash();
-        else schoolScenarioDash();
-      }
       else if ((k === "q" || k === "й") && !e.repeat) { e.preventDefault(); startEmote(); }
       else if ((k === "r" || k === "к") && !e.repeat && !state.interior && !state.trailCar.driving) { e.preventDefault(); toggleLawnPose(); }
       else if (/^[1-5]$/.test(e.key) && !e.repeat) { e.preventDefault(); startEmote(parseInt(e.key, 10) - 1); }
@@ -10325,47 +12257,44 @@
         if (state.trailCar.driving) state.trailCar.hornPulse = 1;
         playSfx("horn");
       }
-      else if (e.key === " " && state.trailCar.driving && !state.interior && !state.dialogueSeq && !state.schoolQuest && !state.yardQuest && !state.gymLive) {
-        // Удержание Пробела за рулём включает управляемый дрифт (не выбрасывая из машины и не ломая Пробел в диалогах и мини-играх!)
+      else if (e.key === " " && state.trailCar.driving && !state.interior && !state.dialogueSeq && !state.gymLive) {
         e.preventDefault();
         state.input.drift = true;
       }
-      else if (e.key === "Enter" || e.key === " " || k === "e" || k === "у") {
-        if (e.repeat) { e.preventDefault(); return; }
-        if (state.dialogueSeq) { e.preventDefault(); advanceDialogueSeq(); }
-        else if (state.schoolQuest) { e.preventDefault(); schoolScenarioAction(); }
-        else if (state.yardQuest) { e.preventDefault(); yardScenarioAction(); }
-        else if (state.gymLive) { e.preventDefault(); hitGymLive(); }
-        else if (state.nearSpot && !e.repeat) { e.preventDefault(); triggerMapAction(); }
+      else if (exitKey) {
+        if (!state.transitioning && !state.overlayActive && !state.trail.bannerActive && performance.now() >= interactCooldownUntil) toggleTrailCar();
+      }
+      else if (ac && (state.gymLive || state.nearSpot)) {
+        e.preventDefault();
+        triggerMapAction();
       }
       return;
     }
 
-    if (state.screen === "calendar") {
-      if (!$("memory-modal").classList.contains("hidden")) {
-        if (e.key === "ArrowLeft") $("btn-mem-prev").click();
-        if (e.key === "ArrowRight") $("btn-mem-next").click();
-        return;
-      }
-      if (isAnyModalOpen()) return;
-      const curCh = DATA.months[state.currentMonthIdx];
-      const calYM = resolveCalendarMonthYear(curCh, state.currentMonthIdx);
-      const daysInMonth = new Date(calYM.year, calYM.monthIndex0 + 1, 0).getDate();
-      let delta = 0;
-      const k = e.key.toLowerCase();
-      if (e.key === "ArrowLeft" || k === "a" || k === "ф") delta = -1;
-      else if (e.key === "ArrowRight" || k === "d" || k === "в") delta = 1;
-      else if (e.key === "ArrowUp" || k === "w" || k === "ц") delta = -7;
-      else if (e.key === "ArrowDown" || k === "s" || k === "ы") delta = 7;
-
-      if (delta !== 0) {
+    if ((state.screen === "calendar" || state.screen === "finale") && !$("memory-modal").classList.contains("hidden")) {
+      if (!document.fullscreenElement && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
-        const baseDay = calWalker.walking && calWalker.pendingDay != null
-          ? calWalker.pendingDay
-          : (calWalker.day || state.cursorDay);
-        const nextDay = Math.max(1, Math.min(daysInMonth, baseDay + delta));
-        walkCalToDay(nextDay, false);
+        $(e.key === "ArrowLeft" ? "btn-mem-prev" : "btn-mem-next").click();
+      }
+      return;
+    }
+    if (state.screen === "calendar") {
+      if (isAnyModalOpen()) return;
+      const calDir = calKeyToDir(e);
+      if (calDir) {
+        e.preventDefault();
+        const prevIdx = calHeldDirs.indexOf(calDir);
+        if (prevIdx !== -1) calHeldDirs.splice(prevIdx, 1);
+        calHeldDirs.push(calDir);
+        calWalker.pendingDay = null;
+        calWalker.pendingOpen = false;
+        calWalker.onArrive = null;
+        if (!e.repeat) {
+          if (!calWalker.walking) walkCalStepInDir(calDir, false);
+          else calWalker.queuedDir = calDir;
+        }
       } else if (e.key === "Enter" || e.key === " ") {
+        if (e.target?.closest?.("button,input,select,textarea,a,[role=button],[role=slider]")) return;
         const m = DATA.months[state.currentMonthIdx];
         const list = (m.memories || []).filter((x) => x.day === state.cursorDay);
         if (list.length) { e.preventDefault(); openMemoryList(state.currentMonthIdx, list, 0); }
@@ -10374,13 +12303,32 @@
   });
 
   window.addEventListener("keyup", (e) => {
+    const ac = actionCode(e);
+    const mc = movementCode(e);
+    const calDir = calKeyToDir(e);
+    if (calDir) {
+      const idx = calHeldDirs.indexOf(calDir);
+      if (idx !== -1) calHeldDirs.splice(idx, 1);
+    }
+    if (ac && heldActionKeys.delete(ac)) {
+      e.preventDefault();
+      if (!heldActionKeys.size) needsActionRelease = false;
+    }
+    if (mc) {
+      heldMoveKeys.delete(mc);
+      movementNeedsUp.delete(mc);
+    }
+    if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      heldShiftKeys.delete(e.code || "Shift");
+      state.input.sprint = heldShiftKeys.size > 0;
+    }
     const k = e.key.toLowerCase();
     if (e.key === "ArrowUp" || k === "w" || k === "ц") state.input.up = false;
     else if (e.key === "ArrowDown" || k === "s" || k === "ы") state.input.down = false;
     else if (e.key === "ArrowLeft" || k === "a" || k === "ф") state.input.left = false;
     else if (e.key === "ArrowRight" || k === "d" || k === "в") state.input.right = false;
     else if (e.key === " ") state.input.drift = false;
-  });
+  }, true);
 
   /* ==================== ВСТРОЕННЫЙ РЕДАКТОР  ==================== */
   let editorMonthIdx = 0;
@@ -10640,10 +12588,361 @@
   } catch (err) {
     console.error("TrailWorld init error:", err);
   }
+  /* ==================== НАСТРОЙКИ ИГРЫ И ИНТЕРАКТИВНЫЙ ГАРДЕРОБ (v151) ==================== */
+  const STORAGE_GAME_SETTINGS = "st2026_game_settings_v1";
+  const gameSettings = (() => {
+    const def = {
+      weather: "high",
+      showNames: true,
+      showHints: true,
+      camZoom: true,
+      joySize: "medium",
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_GAME_SETTINGS);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && (p.weather === "high" || p.weather === "medium" || p.weather === "low")) def.weather = p.weather;
+        if (p && typeof p.showNames === "boolean") def.showNames = p.showNames;
+        if (p && typeof p.names === "boolean") def.showNames = p.names;
+        if (p && typeof p.showHints === "boolean") def.showHints = p.showHints;
+        if (p && typeof p.hints === "boolean") def.showHints = p.hints;
+        if (p && typeof p.camZoom === "boolean") def.camZoom = p.camZoom;
+        if (p && typeof p.zoom === "boolean") def.camZoom = p.zoom;
+        if (p && (p.joySize === "small" || p.joySize === "medium" || p.joySize === "large")) def.joySize = p.joySize;
+      }
+    } catch {}
+    return def;
+  })();
+
+  function saveAndApplyGameSettings() {
+    try {
+      localStorage.setItem(STORAGE_GAME_SETTINGS, JSON.stringify({
+        weather: gameSettings.weather,
+        joySize: gameSettings.joySize,
+        names: gameSettings.showNames,
+        hints: gameSettings.showHints,
+        zoom: gameSettings.camZoom,
+        showNames: gameSettings.showNames,
+        showHints: gameSettings.showHints,
+        camZoom: gameSettings.camZoom,
+      }));
+    } catch {}
+    document.body.classList.toggle("hide-hints", !gameSettings.showHints);
+    document.body.classList.toggle("joy-sm", gameSettings.joySize === "small");
+    document.body.classList.toggle("joy-lg", gameSettings.joySize === "large");
+  }
+  saveAndApplyGameSettings();
+
+  const WD_DIRS8 = [
+    { id: "down", label: "Спереди" },
+    { id: "down_right", label: "Вперёд-право" },
+    { id: "right", label: "Справа" },
+    { id: "up_right", label: "Назад-право" },
+    { id: "up", label: "Со спины" },
+    { id: "up_left", label: "Назад-лево" },
+    { id: "left", label: "Слева" },
+    { id: "down_left", label: "Вперёд-лево" },
+  ];
+  const WD_SWATCHES = {
+    auto: "#e8b858",
+    summer: "#232128",
+    sweater_cream: "#e8dfd2",
+    sweater_berry: "#7a2a3e",
+    winter: "#d8cbb8",
+    ceremonial: "#25406b",
+    polo_white: "#eeecf2",
+    polo_navy: "#263a5c",
+    autumn: "#386894",
+    jeans: "#5d8cc4",
+    jeans_dark: "#262834",
+    jeans_cream: "#dfd6c4",
+    jeans_blue: "#486e9e",
+    trousers: "#23222b",
+    winter_pants: "#434553",
+    none: "#cfc2a8",
+    bow: "#e63556",
+    crown: "#f5c842",
+    glasses: "#1f2330",
+    scarf: "#c94a5a",
+    beanie: "#2b2c3a",
+    cap: "#262838",
+  };
+
+  const wdUi = {
+    hero: "taya",
+    slot: "top",
+    season: "summer",
+    dirIdx: 0,
+    walking: false,
+    rafId: 0,
+  };
+
+  function renderWardrobeItems() {
+    const grid = $("wardrobe-items-grid");
+    const S = window.PixelSprites;
+    if (!grid || !S || !S.WARDROBE_CATALOG || !S.getWardrobe) return;
+    const cat = S.WARDROBE_CATALOG[wdUi.hero];
+    const list = (cat && cat[wdUi.slot]) || [];
+    const cur = S.getWardrobe()[wdUi.hero][wdUi.slot];
+    const focusedItem = grid.contains(document.activeElement) ? document.activeElement.dataset.wardrobeItem : null;
+    grid.innerHTML = "";
+    list.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "wd-item-card" + (item.id === cur ? " is-selected" : "");
+      btn.dataset.wardrobeItem = item.id;
+      btn.setAttribute("aria-pressed", item.id === cur ? "true" : "false");
+      const sw = document.createElement("span");
+      sw.className = "wd-swatch";
+      sw.style.backgroundColor = WD_SWATCHES[item.id] || "#d6be96";
+      const lbl = document.createElement("span");
+      lbl.textContent = item.label;
+      btn.appendChild(sw);
+      btn.appendChild(lbl);
+      btn.addEventListener("click", () => {
+        Sfx.play("action_fabric", 0.22);
+        S.setWardrobe(wdUi.hero, { [wdUi.slot]: item.id });
+        renderWardrobeItems();
+      });
+      grid.appendChild(btn);
+      if (focusedItem === item.id) btn.focus({ preventScroll: true });
+    });
+
+    if ($("btn-wardrobe-taya")) {
+      $("btn-wardrobe-taya").classList.toggle("is-active", wdUi.hero === "taya");
+      $("btn-wardrobe-taya").setAttribute("aria-selected", wdUi.hero === "taya" ? "true" : "false");
+    }
+    if ($("btn-wardrobe-sergey")) {
+      $("btn-wardrobe-sergey").classList.toggle("is-active", wdUi.hero === "sergey");
+      $("btn-wardrobe-sergey").setAttribute("aria-selected", wdUi.hero === "sergey" ? "true" : "false");
+    }
+    document.querySelectorAll(".wd-slot-tab").forEach((el) => {
+      const active = el.getAttribute("data-wd-slot") === wdUi.slot;
+      el.classList.toggle("is-active", active);
+      el.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.querySelectorAll(".wd-season-btn").forEach((el) => {
+      el.classList.toggle("is-active", el.getAttribute("data-wd-season") === wdUi.season);
+    });
+    if ($("wd-dir-label")) $("wd-dir-label").textContent = WD_DIRS8[wdUi.dirIdx].label;
+    if ($("btn-wd-walk-toggle")) {
+      $("btn-wd-walk-toggle").classList.toggle("is-active", wdUi.walking);
+      $("btn-wd-walk-toggle").textContent = wdUi.walking ? "Стоять" : "Идти";
+    }
+  }
+
+  function drawWardrobePreviewLoop(ts) {
+    const modal = $("wardrobe-modal");
+    const cv = $("wardrobe-preview-canvas");
+    const S = window.PixelSprites;
+    if (!modal || modal.classList.contains("hidden") || !cv || !S || !S.drawCharacter) {
+      wdUi.rafId = 0;
+      return;
+    }
+    const ctx = cv.getContext("2d");
+    const w = cv.width, h = cv.height;
+    const t = (ts || performance.now()) * 0.001;
+    ctx.imageSmoothingEnabled = false;
+    const bgSky = wdUi.season === "winter" ? "#263452" : (wdUi.season === "summer" ? "#2c4c48" : "#3a2e3e");
+    const bgFloor = wdUi.season === "winter" ? "#c8d9ee" : (wdUi.season === "summer" ? "#548a42" : "#9c6d42");
+    ctx.fillStyle = bgSky;
+    ctx.fillRect(0, 0, w, 78);
+    ctx.fillStyle = bgFloor;
+    ctx.fillRect(0, 78, w, h - 78);
+    ctx.fillStyle = "rgba(24, 18, 28, 0.25)";
+    ctx.fillRect(0, 78, w, 4);
+
+    const activeCx = wdUi.hero === "taya" ? 54 : 114;
+    ctx.fillStyle = "rgba(255, 224, 125, 0.42)";
+    ctx.fillRect(activeCx - 24, 98, 48, 12);
+    ctx.fillStyle = "rgba(24, 18, 28, 0.28)";
+    ctx.fillRect(34, 102, 40, 6);
+    ctx.fillRect(94, 102, 40, 6);
+
+    const dir = WD_DIRS8[wdUi.dirIdx].id;
+    const frame = wdUi.walking ? ((Math.floor(t * 7.5) % 4) + 1) : 0;
+    const sc = 2;
+    S.drawCharacter(ctx, "taya", 54 - 8 * sc, 104 - 23 * sc, sc, frame, wdUi.season, false, dir, { t });
+    S.drawCharacter(ctx, "sergey", 114 - 8 * sc, 104 - 23 * sc, sc, frame, wdUi.season, false, dir, { t });
+
+    wdUi.rafId = requestAnimationFrame(drawWardrobePreviewLoop);
+  }
+
+  function openWardrobeModal(initialHero) {
+    const modal = $("wardrobe-modal");
+    if (!modal) return;
+    closeSoundSettingsPanel();
+    closeGameSettingsModal();
+    clearInputs();
+    if (initialHero === "taya" || initialHero === "sergey") wdUi.hero = initialHero;
+    if (state.screen === "map" && window.TrailWorld && !state.interior) {
+      const sNow = window.TrailWorld.seasonAt(state.player.x, state.player.y);
+      wdUi.season = sNow === "winter" ? "winter" : (sNow === "summer" ? "summer" : "autumn");
+    }
+    renderWardrobeItems();
+    modal.classList.remove("hidden");
+    if (!wdUi.rafId) wdUi.rafId = requestAnimationFrame(drawWardrobePreviewLoop);
+  }
+
+  function closeWardrobeModal() {
+    const modal = $("wardrobe-modal");
+    if (!modal || modal.classList.contains("hidden")) return false;
+    modal.classList.add("hidden");
+    if (wdUi.rafId) {
+      cancelAnimationFrame(wdUi.rafId);
+      wdUi.rafId = 0;
+    }
+    return true;
+  }
+
+  let gsetResetArmTimer = 0;
+  function syncGameSettingsUI() {
+    document.querySelectorAll("[data-gset-group]").forEach((grp) => {
+      const key = grp.getAttribute("data-gset-group");
+      grp.querySelectorAll("[data-gset-val]").forEach((btn) => {
+        const selected = btn.getAttribute("data-gset-val") === gameSettings[key];
+        btn.classList.toggle("is-active", selected);
+        btn.setAttribute("aria-pressed", String(selected));
+      });
+    });
+    const setTgl = (id, on) => {
+      const el = $(id);
+      if (!el) return;
+      el.classList.toggle("is-on", Boolean(on));
+      el.setAttribute("aria-pressed", on ? "true" : "false");
+      el.textContent = on ? "Вкл" : "Выкл";
+    };
+    setTgl("btn-gset-names", gameSettings.showNames);
+    setTgl("btn-gset-hints", gameSettings.showHints);
+    setTgl("btn-gset-zoom", gameSettings.camZoom);
+    if ($("btn-gset-reset-prog")) {
+      $("btn-gset-reset-prog").textContent = "Сброс игры";
+      $("btn-gset-reset-prog").dataset.armed = "";
+    }
+  }
+
+  function openGameSettingsModal() {
+    const modal = $("game-settings-modal");
+    if (!modal) return;
+    closeSoundSettingsPanel();
+    closeWardrobeModal();
+    clearInputs();
+    syncGameSettingsUI();
+    modal.classList.remove("hidden");
+  }
+
+  function closeGameSettingsModal() {
+    const modal = $("game-settings-modal");
+    if (!modal || modal.classList.contains("hidden")) return false;
+    modal.classList.add("hidden");
+    if (gsetResetArmTimer) { clearTimeout(gsetResetArmTimer); gsetResetArmTimer = 0; }
+    return true;
+  }
+
+  ["btn-title-wardrobe", "btn-trail-wardrobe", "btn-map-wardrobe"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("click", () => { playSfx("click"); openWardrobeModal(); });
+  });
+  ["btn-wardrobe-close", "btn-wardrobe-done"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("click", () => { playSfx("click"); closeWardrobeModal(); });
+  });
+  if ($("wardrobe-modal")) {
+    $("wardrobe-modal").addEventListener("click", (e) => {
+      if (e.target === $("wardrobe-modal")) closeWardrobeModal();
+    });
+  }
+  if ($("btn-wardrobe-taya")) $("btn-wardrobe-taya").addEventListener("click", () => { playSfx("click"); wdUi.hero = "taya"; renderWardrobeItems(); });
+  if ($("btn-wardrobe-sergey")) $("btn-wardrobe-sergey").addEventListener("click", () => { playSfx("click"); wdUi.hero = "sergey"; renderWardrobeItems(); });
+  document.querySelectorAll(".wd-slot-tab").forEach((el) => {
+    el.addEventListener("click", () => {
+      playSfx("click");
+      wdUi.slot = el.getAttribute("data-wd-slot") || "top";
+      renderWardrobeItems();
+    });
+  });
+  document.querySelectorAll(".wd-season-btn").forEach((el) => {
+    el.addEventListener("click", () => {
+      playSfx("click");
+      wdUi.season = el.getAttribute("data-wd-season") || "summer";
+      renderWardrobeItems();
+    });
+  });
+  if ($("btn-wd-turn-left")) $("btn-wd-turn-left").addEventListener("click", () => { playSfx("click"); wdUi.dirIdx = (wdUi.dirIdx + WD_DIRS8.length - 1) % WD_DIRS8.length; renderWardrobeItems(); });
+  if ($("btn-wd-turn-right")) $("btn-wd-turn-right").addEventListener("click", () => { playSfx("click"); wdUi.dirIdx = (wdUi.dirIdx + 1) % WD_DIRS8.length; renderWardrobeItems(); });
+  if ($("btn-wd-walk-toggle")) $("btn-wd-walk-toggle").addEventListener("click", () => { playSfx("click"); wdUi.walking = !wdUi.walking; renderWardrobeItems(); });
+  if ($("btn-wardrobe-reset")) {
+    $("btn-wardrobe-reset").addEventListener("click", () => {
+      playSfx("click");
+      if (window.PixelSprites && window.PixelSprites.resetWardrobe) window.PixelSprites.resetWardrobe();
+      renderWardrobeItems();
+    });
+  }
+
+  ["btn-title-settings", "btn-trail-settings", "btn-map-settings"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("click", () => { playSfx("click"); openGameSettingsModal(); });
+  });
+  if ($("btn-gset-close")) $("btn-gset-close").addEventListener("click", () => { playSfx("click"); closeGameSettingsModal(); });
+  if ($("game-settings-modal")) {
+    $("game-settings-modal").addEventListener("click", (e) => {
+      if (e.target === $("game-settings-modal")) closeGameSettingsModal();
+    });
+  }
+  document.querySelectorAll("[data-gset-group]").forEach((grp) => {
+    const key = grp.getAttribute("data-gset-group");
+    grp.querySelectorAll("[data-gset-val]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        playSfx("click");
+        gameSettings[key] = btn.getAttribute("data-gset-val");
+        saveAndApplyGameSettings();
+        syncGameSettingsUI();
+      });
+    });
+  });
+  if ($("btn-gset-names")) $("btn-gset-names").addEventListener("click", () => { playSfx("click"); gameSettings.showNames = !gameSettings.showNames; saveAndApplyGameSettings(); syncGameSettingsUI(); });
+  if ($("btn-gset-hints")) $("btn-gset-hints").addEventListener("click", () => { playSfx("click"); gameSettings.showHints = !gameSettings.showHints; saveAndApplyGameSettings(); syncGameSettingsUI(); });
+  if ($("btn-gset-zoom")) $("btn-gset-zoom").addEventListener("click", () => { playSfx("click"); gameSettings.camZoom = !gameSettings.camZoom; saveAndApplyGameSettings(); syncGameSettingsUI(); });
+  if ($("btn-gset-open-sound")) {
+    $("btn-gset-open-sound").addEventListener("click", () => {
+      playSfx("click");
+      closeGameSettingsModal();
+      const entryId = state.screen === "title" ? "btn-title-settings"
+        : (state.interior ? "btn-map-settings" : "btn-trail-settings");
+      toggleSoundSettingsPanel($(entryId));
+    });
+  }
+  if ($("btn-gset-open-wardrobe")) {
+    $("btn-gset-open-wardrobe").addEventListener("click", () => {
+      playSfx("click");
+      openWardrobeModal();
+    });
+  }
+  if ($("btn-gset-reset-prog")) {
+    $("btn-gset-reset-prog").addEventListener("click", () => {
+      const btn = $("btn-gset-reset-prog");
+      playSfx("click");
+      if (btn.dataset.armed !== "1") {
+        btn.dataset.armed = "1";
+        btn.textContent = "Точно сбросить?";
+        if (gsetResetArmTimer) clearTimeout(gsetResetArmTimer);
+        gsetResetArmTimer = setTimeout(() => {
+          btn.dataset.armed = "";
+          btn.textContent = "Сброс игры";
+        }, 4000);
+        return;
+      }
+      closeGameSettingsModal();
+      resetAllProgress(false);
+    });
+  }
+
   bindGamepad();
   bindTrailHud();
   applyMetaUI();
   const iosGateActive = initIosInstallGate();
+  syncRotationPause();
 
   // Отладочные диплинки (?story=reset|all&touch=1&screen=map|calendar|finale&month=N&s=S&mem=ID&interior=zvezdny_camp|distance_ny|yoshkar_visit|orlyonok_flag|irkutsk_baikal|moscow_trip|yoshkar_home&ix=X&iy=Y)
   (function applyDeepLink() {

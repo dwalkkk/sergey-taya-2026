@@ -1,0 +1,1682 @@
+/* ==========================================================================
+   seasons.css — Полноэкранная 16-битная дача «Через 60 лет · Наша дача»
+   100% оригинальный пиксельный стиль, MinecraftPixel, 0 эмодзи, без полос.
+   ========================================================================== */
+
+#season-scene {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  background: #1c1726;
+  color: #fff4d8;
+  font: 400 clamp(12px, 3.2vmin, 16px) var(--font-pixel, "MinecraftPixel", monospace);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#season-scene::backdrop {
+  background: #12101a;
+}
+
+/* ==================== РЕЖИМ БОССОВ (сохранён 100%) ==================== */
+#season-scene[open]:not(.is-dacha) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+}
+
+#season-scene:not(.is-dacha) main {
+  position: relative;
+  width: min(96vw, calc((100dvh - 102px) * 2));
+  aspect-ratio: 416 / 208;
+  background: #1a221d;
+  border: 2px solid #d6aa73;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
+}
+
+#season-scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+}
+
+#season-scene:not(.is-dacha) :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: min(96vw, 960px);
+  min-height: 42px;
+  flex-wrap: wrap;
+}
+
+#season-scene header b {
+  color: #ffe07d;
+  letter-spacing: 0.02em;
+  font-weight: 400;
+}
+
+#season-scene header [role="status"] {
+  color: #fff4dc;
+  text-align: center;
+  flex: 1 1 auto;
+}
+
+#season-scene:not(.is-dacha) footer {
+  justify-content: center;
+}
+
+#season-scene footer .hint-line {
+  color: #e7d7bf;
+  font-size: 0.88em;
+  text-align: center;
+  flex: 1 1 auto;
+}
+
+#season-scene button {
+  font: inherit;
+  min-width: 44px;
+  min-height: 40px;
+  border: 2px solid #e6b85c;
+  border-radius: 0;
+  color: #fff9db;
+  background: #3a2736;
+  touch-action: manipulation;
+  padding: 4px 10px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #1b111b;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#season-scene button:hover:not(:disabled) {
+  background: #4d3348;
+}
+
+#season-scene button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+
+#season-scene button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+#season-scene button.primary {
+  background: #2f643e;
+  border-color: #a8e070;
+  color: #f5ffe8;
+}
+
+/* ==================== ПОЛНОЭКРАННАЯ ДАЧА «ЧЕРЕЗ 60 ЛЕТ» ==================== */
+#season-scene.is-dacha {
+  background: #2d4c2c;
+  font-size: 16px;
+}
+
+#season-scene.is-dacha[open] {
+  display: block;
+}
+
+#season-scene.is-dacha main {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+  box-shadow: none;
+  background: #2d4c2c;
+  overflow: hidden;
+}
+
+#season-scene.is-dacha canvas.dacha-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* Плавающая деревянная шапка (Stardew cozy parchment/wood) */
+#season-scene.is-dacha header {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  left: max(8px, env(safe-area-inset-left, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  flex-wrap: nowrap;
+  transition: opacity 0.35s ease;
+}
+
+#season-scene.is-dacha header > * {
+  pointer-events: auto;
+}
+
+#season-scene.is-dacha .dacha-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #f3ddb0 0%, #dfc08b 100%);
+  border: 2px solid #59331c;
+  box-shadow: inset 0 0 0 2px #8e5630, 0 3px 0 rgba(20, 14, 10, 0.5);
+  color: #3a1f10;
+  text-shadow: 0 1px 0 rgba(255, 245, 214, 0.8);
+  font-size: 16px;
+  line-height: 16px;
+  max-width: min(74vw, 620px);
+}
+
+#season-scene.is-dacha .dacha-badge b {
+  color: #7a2d1b;
+  white-space: nowrap;
+}
+
+#season-scene.is-dacha .dacha-badge [role="status"] {
+  color: #2f1a0d;
+  text-align: left;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#season-scene.is-dacha .dacha-water-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  background: #2f2017;
+  border: 2px solid #59331c;
+  flex: 0 0 auto;
+}
+
+#season-scene.is-dacha .dacha-water-fill {
+  display: block;
+  width: 48px;
+  height: 8px;
+  background: #1b2838;
+  position: relative;
+}
+
+#season-scene.is-dacha .dacha-water-fill > i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #329ad6 0%, #7ae2ff 100%);
+  transition: width 0.2s ease;
+}
+
+#season-scene.is-dacha header button[data-role="back"] {
+  background: linear-gradient(180deg, #8a4c2d 0%, #63341d 100%);
+  border: 2px solid #2b160c;
+  box-shadow: inset 0 0 0 2px #b97547, 0 3px 0 rgba(20, 14, 10, 0.55);
+  color: #fff6de;
+  text-shadow: 1px 1px 0 #2b160c;
+  font-size: 16px;
+  min-height: 40px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+#season-scene.is-dacha header button[data-role="back"]:hover {
+  background: linear-gradient(180deg, #a15b37 0%, #753e23 100%);
+}
+
+/* Подсказка взаимодействия по центру сверху/снизу */
+#season-scene.is-dacha .dacha-hint-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 68px);
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 4px 10px;
+  background: rgba(38, 22, 14, 0.88);
+  border: 2px solid #e6b85c;
+  color: #fff5d4;
+  font-size: 16px;
+  line-height: 16px;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  transition: opacity 0.2s ease;
+}
+
+#season-scene.is-dacha .dacha-hint-pill.hidden {
+  opacity: 0;
+}
+
+/* Компактный деревянный хотбар инструментов снизу (Stardew style) */
+#season-scene.is-dacha footer {
+  position: fixed;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 6px;
+  background: linear-gradient(180deg, #d7a66a 0%, #a97342 100%);
+  border: 2px solid #3c2011;
+  box-shadow: inset 0 0 0 2px #f2cd91, 0 4px 0 rgba(18, 11, 7, 0.58);
+  flex-wrap: nowrap;
+  max-width: calc(100vw - 16px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  transition: opacity 0.35s ease;
+}
+
+#season-scene.is-dacha footer::-webkit-scrollbar {
+  display: none;
+}
+
+#season-scene.is-dacha .dacha-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+  background: #f5e2ba;
+  border: 2px solid #6b3e22;
+  box-shadow: inset 0 0 0 1px #fff6df;
+  color: #361e10;
+  font-size: 16px;
+  line-height: 16px;
+  text-shadow: none;
+  white-space: nowrap;
+  position: relative;
+}
+
+#season-scene.is-dacha .dacha-tool-btn:hover:not(:disabled) {
+  background: #fff0cc;
+}
+
+#season-scene.is-dacha .dacha-tool-btn.is-active {
+  background: #fff6d1;
+  border-color: #d94e26;
+  box-shadow: inset 0 0 0 2px #ff9a3c, 0 0 0 2px #ffd866;
+  transform: translateY(-2px);
+}
+
+#season-scene.is-dacha .dacha-tool-btn .slot-key {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 8px;
+  line-height: 8px;
+  color: #7c4b2a;
+}
+
+#season-scene.is-dacha .dacha-tool-btn canvas.tool-ico {
+  width: 24px;
+  height: 24px;
+  display: block;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#season-scene.is-dacha .dacha-sep {
+  width: 2px;
+  height: 34px;
+  background: #6b3e22;
+  margin: 0 2px;
+  flex: 0 0 auto;
+}
+
+#season-scene.is-dacha .dacha-act-btn {
+  min-height: 44px;
+  padding: 4px 10px;
+  background: linear-gradient(180deg, #5f9446 0%, #3d6b2d 100%);
+  border: 2px solid #1f3618;
+  box-shadow: inset 0 0 0 1px #9ce06c, 0 2px 0 rgba(0, 0, 0, 0.35);
+  color: #f6ffea;
+  text-shadow: 1px 1px 0 #1f3618;
+  font-size: 16px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+#season-scene.is-dacha .dacha-act-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #70ab54 0%, #4b7d38 100%);
+}
+
+#season-scene.is-dacha .dacha-act-btn.is-warm {
+  background: linear-gradient(180deg, #c97c46 0%, #8f4f28 100%);
+  border-color: #3a1d0d;
+  box-shadow: inset 0 0 0 1px #ffd089, 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+#season-scene.is-dacha .dacha-act-btn.is-warm:hover:not(:disabled) {
+  background: linear-gradient(180deg, #de8c52 0%, #a35a2d 100%);
+}
+
+/* Плашка выбора семян (появляется над хотбаром при активных семенах) */
+#season-scene.is-dacha .dacha-seed-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 60px);
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: #472817;
+  border: 2px solid #e6b85c;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+}
+
+#season-scene.is-dacha .dacha-seed-bar.hidden {
+  display: none;
+}
+
+#season-scene.is-dacha .dacha-seed-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 2px 8px;
+  background: #e9d2a2;
+  border: 2px solid #6b3e22;
+  color: #331b0e;
+  font-size: 16px;
+  line-height: 16px;
+  box-shadow: none;
+}
+
+#season-scene.is-dacha .dacha-seed-btn.is-active {
+  background: #fff8d4;
+  border-color: #d94e26;
+  box-shadow: inset 0 0 0 1px #ff9a3c;
+}
+
+#season-scene.is-dacha .dacha-seed-btn canvas {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+/* Невидимые кликабельные кнопки 8 каноничных грядок (синхронизируются с канвасом!) */
+#season-scene .bed {
+  position: absolute;
+  width: 64px;
+  height: 44px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  font-size: 8px;
+  line-height: 8px;
+  color: rgba(255, 248, 220, 0.92);
+  text-shadow: 1px 1px 0 #2b1810, -1px 0 0 #2b1810;
+  z-index: 3;
+}
+
+#season-scene .bed:hover:not(:disabled) {
+  background: rgba(255, 232, 140, 0.14);
+  outline: 2px dashed rgba(255, 244, 178, 0.65);
+  outline-offset: -2px;
+}
+
+#season-scene .bed[hidden] {
+  display: none;
+}
+
+#season-scene .bed:disabled {
+  color: rgba(168, 234, 255, 0.95);
+  opacity: 0.9;
+}
+
+/* Сенсорный джойстик и кнопка E (только на тач-устройствах / ?touch=1) */
+#season-scene.is-dacha .dacha-touch {
+  display: none;
+  pointer-events: none;
+}
+
+#season-scene.is-dacha.has-touch .dacha-touch {
+  display: block;
+}
+
+#season-scene.is-dacha .dacha-joy {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 68px);
+  width: 96px;
+  height: 96px;
+  z-index: 7;
+  pointer-events: auto;
+  touch-action: none;
+  opacity: 0.85;
+}
+
+#season-scene.is-dacha .dacha-joy img {
+  position: absolute;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+#season-scene.is-dacha .dacha-joy-base {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#season-scene.is-dacha .dacha-joy-knob {
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+}
+
+#season-scene.is-dacha .dacha-use-btn {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 74px);
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  z-index: 7;
+  pointer-events: auto;
+  touch-action: manipulation;
+  background: radial-gradient(circle at 32% 30%, #78c456 0%, #3d7529 100%);
+  border: 3px solid #f7e6a8;
+  box-shadow: 0 4px 0 rgba(18, 12, 8, 0.55);
+  color: #fffde8;
+  font-size: 16px;
+  line-height: 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-shadow: 1px 1px 0 #1b3314;
+}
+
+/* Ночной переход (Сон -> Следующий день) и интро-карточка из эпилога */
+#season-scene.is-dacha .dacha-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #141124;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.55s ease;
+  color: #fff4d8;
+  text-shadow: 2px 2px 0 #0a0814;
+}
+
+#season-scene.is-dacha .dacha-fade.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#season-scene.is-dacha .dacha-fade-title {
+  font-size: clamp(24px, 5vw, 40px);
+  color: #ffd866;
+  text-align: center;
+}
+
+#season-scene.is-dacha .dacha-fade-sub {
+  font-size: 16px;
+  color: #f3e6d0;
+  text-align: center;
+}
+
+/* Всплывающий тост (урожай, лошадь, лейка) */
+#season-scene.is-dacha .dacha-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 56px);
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 6px 14px;
+  background: rgba(58, 32, 18, 0.92);
+  border: 2px solid #ffd866;
+  color: #fff8df;
+  font-size: 16px;
+  line-height: 16px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+#season-scene.is-dacha .dacha-toast.is-on {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Режим отдыха без интерфейса (.is-admiring) */
+#season-scene.is-admiring header,
+#season-scene.is-admiring footer,
+#season-scene.is-admiring .dacha-seed-bar,
+#season-scene.is-admiring .dacha-hint-pill,
+#season-scene.is-admiring .dacha-touch,
+#season-scene.is-admiring .dacha-toast {
+  opacity: 0;
+  pointer-events: none;
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+#season-scene:not(.is-dacha).is-admiring main {
+  width: min(98vw, calc(96dvh * 2));
+  border-color: rgba(214, 170, 115, 0.45);
+}
+
+#season-scene .admire-wake {
+  position: fixed;
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  z-index: 12;
+  opacity: 0.78;
+  font-size: 16px;
+  min-height: 40px;
+  padding: 6px 12px;
+  background: rgba(38, 22, 14, 0.84);
+  border: 2px solid #e6b85c;
+  color: #fff4d6;
+}
+
+#season-scene:not(.is-admiring) .admire-wake {
+  display: none;
+}
+
+/* Компактные экраны (iPhone Safari Landscape 844x390, 667x270) */
+@media (max-width: 900px), (max-height: 430px) {
+  #season-scene.is-dacha .dacha-badge {
+    padding: 4px 8px;
+    gap: 6px;
+    font-size: 16px;
+  }
+  #season-scene.is-dacha .dacha-badge b {
+    display: none;
+  }
+  #season-scene.is-dacha .dacha-tool-btn {
+    padding: 4px 6px;
+    min-height: 40px;
+    min-width: 40px;
+  }
+  #season-scene.is-dacha .dacha-tool-btn .tool-lbl {
+    display: none;
+  }
+  #season-scene.is-dacha .dacha-act-btn {
+    padding: 4px 8px;
+    min-height: 40px;
+    font-size: 16px;
+  }
+  #season-scene.is-dacha .dacha-joy {
+    width: 80px;
+    height: 80px;
+    bottom: calc(max(6px, env(safe-area-inset-bottom, 0px)) + 58px);
+  }
+  #season-scene.is-dacha .dacha-use-btn {
+    width: 58px;
+    height: 58px;
+    bottom: calc(max(6px, env(safe-area-inset-bottom, 0px)) + 64px);
+  }
+  #season-scene.is-dacha .dacha-seed-bar {
+    bottom: calc(max(6px, env(safe-area-inset-bottom, 0px)) + 56px);
+  }
+  #season-scene.is-dacha .dacha-hint-pill {
+    display: none;
+  }
+}
+
+@media (max-height: 320px) {
+  #season-scene:not(.is-dacha)[open] {
+    gap: 2px;
+    padding: 2px 4px;
+  }
+  #season-scene:not(.is-dacha) :is(header, footer) {
+    min-height: 34px;
+    font-size: 12px;
+  }
+  #season-scene:not(.is-dacha) button {
+    min-height: 34px;
+    padding: 2px 8px;
+  }
+  #season-scene:not(.is-dacha) main {
+    width: min(96vw, calc((100dvh - 76px) * 2));
+  }
+  #season-scene.is-dacha .dacha-badge .dacha-water-meter {
+    display: none;
+  }
+  #season-scene.is-dacha .dacha-joy {
+    width: 68px;
+    height: 68px;
+  }
+  #season-scene.is-dacha .dacha-use-btn {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+
+#season-scene .dacha-places-toggle {margin-left:auto; background:#583c29;color:#fff4d5;}
+#season-scene .dacha-places {position:fixed; z-index:9; top:max(58px,calc(env(safe-area-inset-top) + 52px)); right:max(8px,env(safe-area-inset-right)); max-width:min(330px,90vw);max-height:calc(100dvh - 115px);overflow:auto; display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px;border:2px solid #a87e49;background:#33271c;}
+#season-scene .dacha-places[hidden] {display:none;}
+#season-scene .dacha-places button {background:#685039;color:#fff4d5;font-size:13px;min-height:44px;padding:3px;}
+#season-scene[data-layout="archive"] .bed {font-size:0;text-shadow:none;}
+#season-scene[data-layout="archive"] .bed:focus-visible {outline:1px dashed #fff3a0;}
+
+#season-scene.is-dacha header :is(.dacha-places-toggle,button[data-role="back"]) {min-height:44px;}
+
+
+/* Native mobile-farm HUD. All artwork originates in the archived UI atlas.
+   CSS positions the decoded source frames; interactive hit boxes stay >= 44 CSS px. */
+#season-scene.native-farm-hud {
+  --farm-safe-left:max(6px,env(safe-area-inset-left,0px));
+  --farm-safe-right:max(6px,env(safe-area-inset-right,0px));
+  --farm-safe-top:max(6px,env(safe-area-inset-top,0px));
+  --farm-safe-bottom:max(5px,env(safe-area-inset-bottom,0px));
+  --farm-slot-size:44px;
+}
+#season-scene.native-farm-hud .farm-sr {
+  display:block!important;position:absolute!important;width:1px!important;height:1px!important;padding:0!important;
+  margin:-1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;pointer-events:none;
+}
+#season-scene.native-farm-hud header {
+  top:var(--farm-safe-top);left:var(--farm-safe-left);right:var(--farm-safe-right);
+  display:flex;align-items:flex-start;justify-content:flex-end;gap:4px;
+}
+#season-scene.native-farm-hud .dacha-places-toggle {margin:0 auto 0 0;}
+#season-scene.native-farm-hud .native-clock{
+  max-width:none;padding:0;border:0;box-shadow:none;background:none;display:flex;flex-direction:column;align-items:flex-end;
+  gap:0;text-shadow:none;color:#5a2c01;pointer-events:none;position:relative;
+}
+#season-scene.native-farm-hud .native-calendar{
+  width:142px;height:86px;position:relative;
+}
+#season-scene.native-farm-hud .native-calendar-art,
+#season-scene.native-farm-hud .native-gold-art,
+#season-scene.native-farm-hud .native-water-art {
+  width:100%;height:100%;position:absolute;inset:0;image-rendering:pixelated;
+}
+#season-scene.native-farm-hud .native-date,
+#season-scene.native-farm-hud .native-time {
+  position:absolute;left:36%;width:59%;text-align:center;line-height:1;
+  font-size:12px;font-weight:400;color:#59320e;overflow:hidden;white-space:nowrap;
+}
+#season-scene.native-farm-hud .native-date {top:11%;}
+#season-scene.native-farm-hud .native-time {top:64%;font-size:11px;}
+#season-scene.native-farm-hud .native-clock-sun,
+#season-scene.native-farm-hud .native-clock-season,
+#season-scene.native-farm-hud .native-clock-hand {position:absolute;width:18px;height:12px;object-fit:contain;image-rendering:pixelated;}
+#season-scene.native-farm-hud .native-clock-sun{left:76%;top:38%;}
+#season-scene.native-farm-hud .native-clock-season{left:46%;top:38%;}
+#season-scene.native-farm-hud .native-clock-hand{left:25%;top:40%;width:14px;height:38px;transform:rotate(-60deg);transform-origin:50% 0;}
+#season-scene.native-farm-hud .native-gold{position:relative;width:130px;height:34px;margin-top:-3px;margin-right:0;}
+#season-scene.native-farm-hud .native-money{
+  position:absolute;left:16%;right:5%;top:24%;font-size:14px;line-height:1;color:#69370f;text-align:right;white-space:nowrap;
+}
+#season-scene.native-farm-hud .native-water {position:relative;width:80px;height:16px;margin-right:0;}
+#season-scene.native-farm-hud .native-water-amount{position:absolute;inset:1px;display:grid;place-items:center;font-size:10px;color:#59320e;line-height:1;}
+#season-scene.native-farm-hud .farm-icon,
+#season-scene.native-farm-hud header [data-role="back"],
+#season-scene.native-farm-hud .dacha-places-toggle{
+  display:grid;place-items:center;width:44px;height:44px;min-height:44px;min-width:44px;
+  padding:0;background:none!important;border:0!important;box-shadow:none!important;text-shadow:none;border-radius:0;
+}
+#season-scene.native-farm-hud .farm-icon canvas {width:34px;height:34px;object-fit:contain;image-rendering:pixelated;pointer-events:none;}
+#season-scene.native-farm-hud footer {
+  gap:0;padding:0;border:0;box-shadow:none;background:none;bottom:var(--farm-safe-bottom);
+  width:max-content;max-width:calc(100% - var(--farm-safe-left) - var(--farm-safe-right));
+  display:grid;grid-template-columns:repeat(12,var(--farm-slot-size));overflow:visible;
+}
+#season-scene.native-farm-hud .dacha-native-slot {
+  position:relative;width:var(--farm-slot-size);height:var(--farm-slot-size);min-width:44px;min-height:44px;
+  padding:0;background:none!important;box-shadow:none;border:0;border-radius:0;transform:none;
+}
+#season-scene.native-farm-hud .dacha-native-slot .native-slot-frame{
+  position:absolute;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);image-rendering:pixelated;
+}
+#season-scene.native-farm-hud .dacha-native-slot .native-slot-item{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;image-rendering:pixelated;
+}
+#season-scene.native-farm-hud .native-slot-number,
+#season-scene.native-farm-hud .native-slot-key{
+  position:absolute;right:4px;bottom:4px;font-size:11px;color:#fff4d8;text-shadow:1px 1px #582b06,-1px -1px #582b06;
+  font-weight:400;line-height:1;
+}
+#season-scene.native-farm-hud .native-slot-key{right:auto;left:3px;bottom:auto;top:3px;font-size:9px;color:#65420d;text-shadow:0 1px #f4d18c;}
+#season-scene.native-farm-hud .dacha-native-slot.is-active .native-slot-frame{filter:none;}
+#season-scene.native-farm-hud .dacha-use-btn{
+  position:fixed;right:var(--farm-safe-right);bottom:calc(var(--farm-safe-bottom) + 52px);opacity:.45;
+  background:var(--farm-slot) center/34px 34px no-repeat!important;
+}
+#season-scene.native-farm-hud .dacha-use-btn.is-available{opacity:1;}
+#season-scene.native-farm-hud .dacha-joy {
+  width:64px;height:64px;left:var(--farm-safe-left);bottom:calc(var(--farm-safe-bottom) + 52px);
+}
+#season-scene.native-farm-hud .dacha-joy[hidden]{display:none!important;}
+#season-scene.native-farm-hud .dacha-joy-base{width:100%;height:100%;image-rendering:pixelated;}
+#season-scene.native-farm-hud .dacha-joy-knob{width:30px;height:30px;margin:-15px;}
+#season-scene.native-farm-hud .dacha-hint-pill {
+  display:block;bottom:calc(var(--farm-safe-bottom) + 47px);opacity:.92;
+  padding:3px 7px;font-size:11px;line-height:1.2;color:#5b3512;
+  background:#ffdf9a;border:2px solid #aa5a14;box-shadow:none;
+}
+#season-scene.native-farm-hud .dacha-hint-pill.hidden{opacity:0;}
+#season-scene.native-farm-hud .dacha-toast{
+  top:var(--farm-safe-top);max-width:55vw;white-space:normal;text-align:center;
+  padding:6px 10px;border:3px solid #a85813;background:#ffe2a3;color:#60360c;font-size:13px;
+  box-shadow:0 2px #663805;
+}
+#season-scene.native-farm-hud .dacha-places,
+#season-scene.native-farm-hud .farm-confirm-panel{
+  border:14px solid #b56b22;border-image:var(--farm-panel) 20 fill;
+  background:#ffda8c;color:#6b3a12;box-shadow:none;
+}
+#season-scene.native-farm-hud .dacha-places {
+  top:calc(var(--farm-safe-top) + 45px);left:var(--farm-safe-left);right:auto;
+  padding:0;gap:2px;max-width:min(490px,calc(100vw - var(--farm-safe-left) - var(--farm-safe-right) - 30px));
+  width:max-content;max-height:calc(100dvh - var(--farm-safe-top) - var(--farm-safe-bottom) - 84px);
+  grid-template-columns:repeat(3,minmax(91px,1fr));
+}
+#season-scene.native-farm-hud .dacha-places h2 {
+  grid-column:1/-1;font-weight:400;font-size:18px;line-height:1.15;margin:0;text-align:center;color:#663a12;
+}
+#season-scene.native-farm-hud .farm-menu-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;gap:3px;}
+#season-scene.native-farm-hud .dacha-places button,
+#season-scene.native-farm-hud .farm-confirm-panel button {
+  min-height:44px;padding:4px 8px;font-size:13px;color:#65370b;background:#ffdea1;
+  border:2px solid #b96c20;box-shadow:inset 0 0 0 1px #fff3bd;
+}
+#season-scene.native-farm-hud .farm-tap-tip{
+  grid-column:1/-1;line-height:1.25;font-size:12px;margin:2px 6px;text-align:center;
+}
+#season-scene.native-farm-hud .farm-sleep-confirm{
+  position:fixed;inset:0;z-index:18;background:#23150c80;display:grid;place-items:center;
+}
+#season-scene.native-farm-hud .farm-confirm-panel{
+  padding:8px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;max-width:min(85vw,300px);
+}
+#season-scene.native-farm-hud .farm-confirm-panel p{width:100%;text-align:center;font-size:18px;margin:0 0 6px;}
+#season-scene.native-farm-hud .farm-confirm-panel button{min-width:85px;}
+#season-scene.native-farm-hud.is-admiring header,
+#season-scene.native-farm-hud.is-admiring footer,
+#season-scene.native-farm-hud.is-admiring .dacha-touch{display:none!important;}
+@media(max-height:320px){
+ #season-scene.native-farm-hud .native-calendar{width:114px;height:69px;}
+ #season-scene.native-farm-hud .native-gold{width:104px;height:27px;}
+ #season-scene.native-farm-hud .native-date{font-size:10px;}
+ #season-scene.native-farm-hud .native-time{font-size:10px;}
+ #season-scene.native-farm-hud .native-clock-sun,#season-scene.native-farm-hud .native-clock-season{width:14px;height:10px;}
+ #season-scene.native-farm-hud .native-clock-hand{width:11px;height:30px;}
+ #season-scene.native-farm-hud .native-money{font-size:12px;}
+}
+@media(max-width:600px){
+ #season-scene.native-farm-hud footer{grid-template-columns:repeat(6,var(--farm-slot-size));}
+ #season-scene.native-farm-hud .dacha-use-btn,#season-scene.native-farm-hud .dacha-joy{bottom:calc(var(--farm-safe-bottom) + 94px);}
+ #season-scene.native-farm-hud .dacha-hint-pill{bottom:calc(var(--farm-safe-bottom) + 92px);}
+ #season-scene.native-farm-hud .dacha-places{max-width:calc(100vw - var(--farm-safe-left) - var(--farm-safe-right) - 29px);grid-template-columns:repeat(2,minmax(85px,1fr));}
+}
+
+
+#season-scene.native-farm-hud footer {
+  border:5px solid #aa631e;border-image:var(--farm-panel) 20 fill;
+  background:none;
+}
+#season-scene.native-farm-hud .dacha-native-slot .native-slot-frame{
+  inset:1px;
+}
+#season-scene.native-farm-hud:not(.is-admiring) .admire-wake{display:none!important;}
+#season-scene.native-farm-hud .dacha-use-btn:not(.is-available){visibility:hidden;pointer-events:none;}
+#season-scene.native-farm-hud .native-water {
+ width:70px;height:20px;display:flex;justify-content:center;align-items:center;
+ border:3px solid #bd782e;border-image:var(--farm-panel) 20 fill;
+ background:none;color:#60300b;
+}
+#season-scene.native-farm-hud .native-water canvas{position:relative;width:14px;height:14px;inset:auto;object-fit:contain;}
+#season-scene.native-farm-hud .native-water-amount {position:static;font-size:12px;padding-left:4px;}
+#season-scene.native-farm-hud .dacha-places{
+  grid-template-columns:repeat(4,minmax(95px,1fr));max-width:min(575px,calc(100vw - var(--farm-safe-left) - var(--farm-safe-right) - 30px));
+  scrollbar-width:thin;scrollbar-color:#ad661b #f7cc85;overscroll-behavior:contain;
+}
+#season-scene.native-farm-hud .dacha-places::-webkit-scrollbar{width:7px;}
+#season-scene.native-farm-hud .dacha-places::-webkit-scrollbar-thumb{background:#a65d17;border:1px solid #e3a34e;}
+@media(max-width:600px){
+ #season-scene.native-farm-hud .dacha-places{grid-template-columns:repeat(2,minmax(85px,1fr));}
+}
+
+
+#season-scene.native-farm-hud .native-money{right:11%;}
+#season-scene.native-farm-hud .dacha-hint-pill{
+ left:auto;right:calc(var(--farm-safe-right) + 48px);transform:none;
+ max-width:175px;white-space:normal;text-align:center;bottom:calc(var(--farm-safe-bottom) + 61px);
+}
+#season-scene.native-farm-hud .dacha-joy .dacha-joy-base,
+#season-scene.native-farm-hud .dacha-joy .dacha-joy-knob{position:absolute;pointer-events:none;}
+#season-scene.native-farm-hud .dacha-joy .dacha-joy-knob{opacity:.9;}
+@media(max-width:600px){
+ #season-scene.native-farm-hud .dacha-hint-pill{bottom:calc(var(--farm-safe-bottom) + 103px);}
+}
+
+/* Gift-game HUD. Keep the archived layout as a loading fallback and leave the
+   seasonal boss dialog alone. Only an explicitly mounted farm switches skin. */
+#season-scene.is-dacha.farm-hud-mounted > :is(header, footer, .dacha-touch,
+  .dacha-seed-bar, .dacha-hint-pill, .dacha-toast, .dacha-places, .dacha-places-toggle) { display:none !important; }
+#season-scene.is-dacha.farm-hud-mounted.is-admiring #dacha-hud { visibility:hidden; pointer-events:none; }
+#season-scene.is-dacha.farm-hud-mounted.is-admiring #dacha-hud * { pointer-events:none; }
+#dacha-hud {
+  --fh-ink:#24191e; --fh-panel:#2c1e26; --fh-raised:#38252d; --fh-cream:#fff5e4;
+  --fh-paper:#f3e6d3; --fh-gold:#ffe07d; --fh-bright:#f5d33f; --fh-edge:#8b5a2b; --fh-deep:#191318;
+  --fh-l:max(8px,env(safe-area-inset-left,0px)); --fh-r:max(8px,env(safe-area-inset-right,0px));
+  --fh-t:max(6px,env(safe-area-inset-top,0px)); --fh-b:max(8px,env(safe-area-inset-bottom,0px));
+  position:absolute; inset:0; z-index:10; overflow:visible; pointer-events:none;
+  font:400 16px/1.125 "MinecraftPixel",monospace; color:var(--fh-cream);
+  font-synthesis:none; font-variant-ligatures:none; -webkit-font-smoothing:none;
+  -moz-osx-font-smoothing:unset; text-rendering:optimizeSpeed;
+  image-rendering:pixelated; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+#dacha-hud *, #dacha-hud *::before, #dacha-hud *::after { box-sizing:border-box; }
+#dacha-hud [hidden] { display:none !important; }
+#dacha-hud :is(button,kbd,h2,h3,strong) { font:inherit; }
+#dacha-hud :is(button,img,canvas) { border-radius:0; -webkit-tap-highlight-color:transparent; }
+#dacha-hud button {
+  appearance:none; -webkit-appearance:none; min-width:44px; min-height:44px; margin:0; padding:4px 8px;
+  color:var(--fh-cream); border:2px solid var(--fh-edge); background:var(--fh-raised);
+  box-shadow:inset 0 2px #50353d,0 2px var(--fh-deep); text-shadow:none;
+  cursor:pointer; touch-action:manipulation; pointer-events:auto;
+}
+#dacha-hud button:disabled { opacity:1; color:#c0aea2; background:#33272c; border-color:#69524b; box-shadow:none; cursor:not-allowed; }
+@media(hover:hover) {
+  #dacha-hud button:not(:disabled):hover { background:#49303a; border-color:var(--fh-gold); }
+}
+#dacha-hud button:active:not(:disabled) { box-shadow:inset 0 2px var(--fh-deep); }
+#dacha-hud button:focus-visible { outline:2px solid var(--fh-cream); outline-offset:-4px; }
+#dacha-hud :is(.fh-icon,.fh-img) {
+  position:static; flex:none; display:block; width:32px; height:32px;
+  object-fit:contain; pointer-events:none; touch-action:auto; image-rendering:pixelated;
+}
+#dacha-hud .fh-panel {
+  background:var(--fh-panel); color:var(--fh-cream); border:2px solid var(--fh-edge);
+  box-shadow:inset 0 2px #513840,0 2px var(--fh-deep),2px 0 var(--fh-deep),-2px 0 var(--fh-deep);
+}
+#dacha-hud .fh-top { position:absolute; inset:var(--fh-t) var(--fh-r) auto var(--fh-l); display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+#dacha-hud .fh-left { min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+#dacha-hud .fh-status { display:flex; align-items:center; min-height:44px; gap:0; padding:0 0 0 8px; white-space:nowrap; }
+#dacha-hud :is(.fh-day,.fh-money,.fh-hero) { display:inline-flex; align-items:center; gap:4px; }
+#dacha-hud .fh-day { color:var(--fh-cream); }
+#dacha-hud .fh-money { margin-left:8px; padding-left:8px; color:var(--fh-gold); border-left:2px solid #63454a; }
+#dacha-hud :is(.fh-day,.fh-money,.fh-hero) :is(.fh-icon,.fh-img) { width:16px; height:16px; }
+#dacha-hud .fh-water { display:grid; gap:3px; margin:0 8px; padding-left:8px; border-left:2px solid #63454a; }
+#dacha-hud .fh-water-track { height:4px; background:#1b161d; border-left:1px solid #513c4c; }
+#dacha-hud .fh-water-track i { display:block; height:4px; background:#80bdc7; }
+#dacha-hud .fh-hero { justify-content:center; padding:0 8px; min-height:44px; border:0; border-left:2px solid var(--fh-edge); color:var(--fh-gold); }
+#dacha-hud .fh-indoor { display:flex; align-items:center; gap:8px; padding-left:8px; }
+#dacha-hud .fh-indoor span { color:var(--fh-gold); }
+#dacha-hud .fh-indoor button { border-width:0 0 0 2px; }
+#dacha-hud .fh-commands { display:flex; flex:none; align-items:flex-start; gap:4px; }
+#dacha-hud .fh-command { display:flex; align-items:center; justify-content:center; gap:4px; height:46px; }
+#dacha-hud .fh-command .fh-img { width:24px; height:24px; }
+#dacha-hud .fh-question { font-size:24px; color:var(--fh-gold); }
+#dacha-hud .fh-guide { display:grid; grid-template-columns:minmax(0,1fr) 44px; width:282px; max-width:100%; align-items:start; }
+#dacha-hud .fh-guide-body {
+  display:flex; flex-direction:column; gap:4px; justify-content:center; padding:6px 4px 6px 8px;
+  min-width:0; width:100%; text-align:left; border:0; background:none; box-shadow:none;
+}
+#dacha-hud .fh-guide-skip { display:grid; place-items:center; width:44px; border:0; background:none; box-shadow:none; padding:0; }
+#dacha-hud .fh-guide-skip .fh-img { width:16px; height:16px; }
+#dacha-hud .fh-guide-meta { display:flex; align-items:center; gap:8px; color:var(--fh-gold); font-size:16px; }
+#dacha-hud .fh-ticks { display:inline-flex; align-items:center; gap:2px; }
+#dacha-hud .fh-ticks i { width:6px; height:4px; background:#755849; }
+#dacha-hud .fh-ticks i.is-done { background:#a1ce8a; }
+#dacha-hud .fh-ticks i.is-next { background:var(--fh-gold); }
+#dacha-hud .fh-step-title { font-size:16px; color:var(--fh-cream); }
+#dacha-hud .fh-step-hint { color:#e4cfc3; font-size:16px; }
+#dacha-hud .fh-guide.is-folded .fh-step-hint { display:none; }
+#dacha-hud .fh-guide.is-folded .fh-guide-body { gap:2px; }
+#dacha-hud .fh-belt {
+  position:absolute; left:var(--fh-l); right:var(--fh-r); bottom:var(--fh-b); display:flex;
+  align-items:center; flex-direction:column; gap:6px;
+}
+#dacha-hud .fh-bar { display:flex; align-items:center; gap:2px; padding:2px; max-width:100%; overflow-x:auto; scrollbar-width:none; pointer-events:auto; }
+#dacha-hud .fh-bar::-webkit-scrollbar { display:none; }
+#dacha-hud .fh-slot {
+  position:relative; display:grid; place-items:center; align-content:center; gap:1px;
+  width:88px; height:62px; padding:0 2px; border-color:#77523e; box-shadow:inset 0 2px #49363a;
+}
+#dacha-hud .fh-slot[aria-pressed="true"],#dacha-hud .fh-seed[aria-pressed="true"],#dacha-hud .fh-tab[aria-pressed="true"],#dacha-hud .fh-small[aria-pressed="true"] {
+  border-color:var(--fh-bright); color:var(--fh-gold); background:#493431; box-shadow:inset 0 -2px #9b6b34;
+}
+#dacha-hud .fh-slot[aria-pressed="true"]::before { content:""; position:absolute; left:50%; top:0; margin-left:-3px; width:6px; height:2px; background:var(--fh-bright); }
+#dacha-hud .fh-slot-label { font-size:16px; line-height:1; }
+#dacha-hud .fh-keycap { position:absolute; top:3px; left:4px; color:#e7cc94; font:400 8px/1 "MinecraftPixel",monospace; }
+#dacha-hud .fh-amount { position:absolute; top:2px; right:3px; padding:1px 2px; background:var(--fh-ink); color:var(--fh-gold); font-size:16px; line-height:1; }
+#dacha-hud .fh-seeds { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; padding:2px; width:min(680px,100%); pointer-events:auto; }
+#dacha-hud .fh-seed { display:grid; grid-template-columns:1fr 1fr; justify-items:center; align-items:center; column-gap:3px; padding:2px; min-width:0; min-height:48px; }
+#dacha-hud .fh-seed .fh-icon { justify-self:end; width:16px; height:16px; }
+#dacha-hud .fh-seed-name { grid-row:2; grid-column:1/-1; }
+#dacha-hud .fh-seed-qty { grid-row:1; grid-column:2; justify-self:start; color:var(--fh-gold); }
+#dacha-hud .fh-action {
+  position:absolute; right:var(--fh-r); bottom:var(--fh-b); display:flex; align-items:center; justify-content:center;
+  gap:6px; min-height:48px; max-width:min(222px,21%); padding:4px 10px; text-align:left;
+  color:var(--fh-gold); border-color:var(--fh-gold); background:var(--fh-panel);
+}
+#dacha-hud .fh-act-key { flex:none; display:grid; place-items:center; padding:2px 4px; color:var(--fh-ink); background:var(--fh-gold); border-bottom:2px solid #ba8c42; }
+#dacha-hud .fh-joy {
+  position:absolute; left:var(--fh-l); bottom:var(--fh-b); width:80px; height:80px; pointer-events:auto; touch-action:none;
+}
+#dacha-hud .fh-joy .fh-img { position:absolute; inset:0; width:100%; height:100%; }
+#dacha-hud .fh-joy .fh-knob { left:50%; top:50%; width:32px; height:32px; margin:-16px; }
+#dacha-hud .fh-toast {
+  position:absolute; left:50%; top:calc(var(--fh-t) + 52px); transform:translateX(-50%);
+  width:max-content; max-width:min(38%,420px); padding:6px 10px; border-color:var(--fh-gold); text-align:center;
+}
+
+
+/* Native dialogs keep focus and touches inside the current panel. Scrolling
+   belongs to the content pane; its title and close button stay put. */
+#dacha-hud .fh-dialog {
+  position:fixed; inset:var(--fh-t) var(--fh-r) var(--fh-b) var(--fh-l); margin:auto;
+  width:min(580px,calc(100vw - var(--fh-l) - var(--fh-r) - 4px)); max-width:none;
+  height:max-content; max-height:calc(100dvh - var(--fh-t) - var(--fh-b) - 6px);
+  padding:0; border:2px solid var(--fh-gold); background:var(--fh-panel); color:var(--fh-cream);
+  box-shadow:3px 3px var(--fh-deep),-2px -2px var(--fh-edge);
+  font:400 16px/1.2 "MinecraftPixel",monospace; text-shadow:none;
+  overflow:hidden; pointer-events:auto; touch-action:pan-y;
+}
+#dacha-hud .fh-dialog:not([open]) { display:none; }
+#dacha-hud .fh-dialog[open] { display:flex; flex-direction:column; }
+#dacha-hud .fh-dialog::backdrop { background:rgba(25,17,24,.64); }
+#dacha-hud .fh-dialog[data-mode="sleep"] { width:min(350px,calc(100vw - var(--fh-l) - var(--fh-r) - 4px)); }
+#dacha-hud .fh-dialog[data-mode="basket"] { margin:auto auto 0; }
+#dacha-hud .fh-dialog-head { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:8px; padding-left:12px; background:var(--fh-ink); border-bottom:2px solid var(--fh-edge); }
+#dacha-hud .fh-dialog h2 { margin:0; color:var(--fh-gold); font-size:24px; }
+#dacha-hud .fh-dialog h3 { margin:0; color:var(--fh-cream); font-size:16px; }
+#dacha-hud .fh-close { display:grid; place-items:center; padding:0; width:44px; height:44px; border-width:0 0 0 2px; box-shadow:none; }
+#dacha-hud .fh-close .fh-img { width:16px; height:16px; }
+#dacha-hud .fh-tabs { display:flex; flex:none; gap:4px; padding:4px 8px; border-bottom:2px solid #63454a; }
+#dacha-hud .fh-tab { flex:1 1 0; overflow-wrap:anywhere; }
+#dacha-hud .fh-scroll { min-height:0; padding:8px 10px 10px; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:thin; scrollbar-color:var(--fh-edge) var(--fh-ink); }
+#dacha-hud .fh-scroll::-webkit-scrollbar { width:8px; }
+#dacha-hud .fh-scroll::-webkit-scrollbar-thumb { background:var(--fh-edge); }
+#dacha-hud .fh-note { flex:none; color:var(--fh-gold); background:#493431; padding:4px 10px; border-bottom:2px solid var(--fh-edge); }
+#dacha-hud .fh-line { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:0 0 4px; }
+#dacha-hud :is(.fh-wallet,.fh-stack) { color:var(--fh-gold); }
+#dacha-hud :is(.fh-quantity,.fh-options) { display:flex; align-items:stretch; gap:4px; flex-wrap:wrap; }
+#dacha-hud .fh-row { min-height:48px; display:flex; align-items:center; gap:8px; padding:6px 2px; border-bottom:2px solid #533a40; }
+#dacha-hud .fh-row:last-child { border-bottom:0; }
+#dacha-hud .fh-row-copy { flex:1 1 50%; min-width:0; overflow-wrap:anywhere; }
+#dacha-hud .fh-caption { margin:4px 0; color:#dfcbbf; }
+#dacha-hud .fh-item-art { display:grid; place-items:center; width:40px; height:40px; flex:none; background:#392a31; border:2px solid #694a41; }
+#dacha-hud .fh-item-art .fh-img { width:24px; height:24px; }
+#dacha-hud .fh-buy { min-width:98px; max-width:42%; }
+#dacha-hud :is(.fh-btn,.fh-small) { color:var(--fh-gold); }
+#dacha-hud .fh-btn:disabled { color:#b6aaa0; }
+#dacha-hud .fh-primary { background:var(--fh-gold); color:var(--fh-ink); border-color:var(--fh-bright); box-shadow:inset 0 -2px #bc8e3b; }
+#dacha-hud .fh-primary:hover:not(:disabled) { background:#ffea99; color:var(--fh-ink); }
+#dacha-hud .fh-empty { min-height:76px; padding:12px; border-left:3px solid var(--fh-edge); background:var(--fh-ink); }
+#dacha-hud .fh-step-no { flex:none; width:32px; height:32px; display:grid; place-items:center; color:var(--fh-gold); border:2px solid var(--fh-edge); }
+#dacha-hud .is-done .fh-step-no { color:#b2d49b; border-color:#749563; }
+#dacha-hud .fh-section { margin:4px 0 6px !important; color:var(--fh-gold) !important; }
+#dacha-hud .fh-places { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin-bottom:10px; }
+#dacha-hud .fh-options { margin:6px 0; }
+#dacha-hud .fh-options .fh-btn { flex:1 1 auto; }
+@media (max-width:1100px), (max-height:520px) {
+  #dacha-hud .fh-slot { width:48px; height:48px; gap:0; }
+  #dacha-hud .fh-slot-label { display:none; }
+  #dacha-hud .fh-amount { top:auto; right:1px; bottom:1px; font-size:16px; }
+  #dacha-hud .fh-indoors .fh-slot { display:flex; width:auto; padding:0 8px; gap:4px; }
+  #dacha-hud .fh-indoors .fh-slot-label { display:inline; }
+  #dacha-hud .fh-indoors .fh-amount { position:static; }
+  #dacha-hud .fh-guide { width:256px; }
+}
+@media (max-width:940px), (max-height:320px) {
+  #dacha-hud .fh-command-label { display:none; }
+  #dacha-hud .fh-command { width:44px; padding:0; }
+  #dacha-hud .fh-slot { width:44px; height:44px; }
+  #dacha-hud .fh-joy { width:64px; height:64px; }
+  #dacha-hud .fh-seeds { max-width:620px; }
+  #dacha-hud .fh-guide-body { gap:2px; padding-top:4px; padding-bottom:4px; }
+  #dacha-hud .fh-guide { width:238px; }
+  #dacha-hud .fh-dialog h2 { font-size:16px; }
+  #dacha-hud .fh-tabs { padding:2px 6px; }
+}
+@media (max-height:320px) and (min-width:620px) {
+  #dacha-hud .fh-indoor:not([hidden]) + .fh-guide .fh-step-hint { display:none; }
+  #dacha-hud .fh-scroll { padding-top:4px; }
+}
+@media (max-width:619px) {
+  #dacha-hud .fh-top { display:block; }
+  #dacha-hud .fh-commands { position:absolute; right:0; top:54px; }
+  #dacha-hud .fh-left { width:100%; align-items:flex-start; }
+  #dacha-hud .fh-status { max-width:100%; padding-left:4px; }
+  #dacha-hud .fh-money { margin-left:4px; padding-left:4px; }
+  #dacha-hud .fh-water { margin:0 4px; padding-left:4px; }
+  #dacha-hud .fh-hero { padding:0 4px; }
+  #dacha-hud .fh-guide { width:min(238px,calc(100% - 146px)); min-width:0; }
+  #dacha-hud .fh-ticks { display:none; }
+  #dacha-hud .fh-belt { gap:4px; }
+  #dacha-hud .fh-action, #dacha-hud .fh-joy { bottom:calc(var(--fh-b) + 60px); }
+  #dacha-hud .fh-action { max-width:55%; }
+  #dacha-hud .fh-seeds { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #dacha-hud .fh-belt:has(.fh-seeds:not([hidden])) { z-index:2; }
+  #dacha-hud .fh-toast { top:auto; bottom:calc(var(--fh-b) + 120px); max-width:80%; }
+  #dacha-hud .fh-dialog { width:calc(100vw - var(--fh-l) - var(--fh-r) - 4px); }
+}
+@media (max-width:374px) {
+  #dacha-hud .fh-day .fh-icon,#dacha-hud .fh-hero .fh-img { display:none; }
+  #dacha-hud .fh-status { width:100%; justify-content:space-between; }
+  #dacha-hud .fh-guide { grid-template-columns:minmax(0,1fr) 44px; }
+  #dacha-hud .fh-guide-body { padding-left:4px; }
+  #dacha-hud .fh-tabs { padding-left:2px; padding-right:2px; gap:2px; }
+}
+
+
+#dacha-hud.fh-cabin-panel > :is(.fh-top,.fh-belt,.fh-action,.fh-joy) { visibility:hidden; pointer-events:none; }
+#dacha-hud.fh-cabin-panel > :is(.fh-top,.fh-belt,.fh-joy) * { pointer-events:none; }
+
+/* Keep the visible shop name where the measured status strip leaves room. */
+@media (min-width:756px) and (max-width:940px) {
+  #dacha-hud.fh-room-for-shop .fh-command[data-fh="shop"] { width:auto; padding:0 6px; }
+  #dacha-hud.fh-room-for-shop .fh-command[data-fh="shop"] .fh-command-label { display:inline; }
+}
+/* In portrait the status uses two short rows, without pushing the help button
+   off-screen. Rotation requires no remount and loses no open-panel state. */
+@media (max-width:619px) {
+  #dacha-hud .fh-top { display:grid; grid-template-columns:minmax(0,1fr) max-content; column-gap:4px; row-gap:6px; }
+  #dacha-hud .fh-left { display:contents; }
+  #dacha-hud .fh-status { grid-column:1/-1; grid-row:1; display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; padding-left:6px; width:100%; min-width:0; justify-content:stretch; }
+  #dacha-hud .fh-day { grid-column:1/3; grid-row:1; }
+  #dacha-hud .fh-money { grid-column:1; grid-row:2; border:0; margin:0 4px 0 0; padding:0; align-self:center; justify-self:start; }
+  #dacha-hud .fh-water { grid-column:2; grid-row:2; grid-auto-flow:column; justify-content:start; align-items:center; gap:4px; }
+  #dacha-hud .fh-water-track { width:20px; }
+  #dacha-hud .fh-hero { grid-column:3; grid-row:1/3; align-self:stretch; }
+  #dacha-hud .fh-commands { position:static; grid-row:2; grid-column:2; justify-self:end; }
+  #dacha-hud .fh-guide { grid-column:1; grid-row:2; width:100%; max-width:256px; }
+  #dacha-hud .fh-indoor { grid-column:1; grid-row:2; flex-wrap:wrap; gap:2px; min-width:0; }
+  #dacha-hud .fh-indoor:not([hidden]) + .fh-guide { grid-row:3; grid-column:1/-1; }
+}
+
+/* Keep the indoor exit in the outer rail, not across the stove. Mobile
+   browsers can adjust a touch to a nearby button beyond its painted edge. */
+#dacha-hud .fh-indoor { width:110px; max-width:100%; display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:0; padding:0; }
+#dacha-hud .fh-indoor > span { padding:3px 1px; text-align:center; }
+#dacha-hud .fh-indoor > button { width:100%; min-width:44px; min-height:44px; padding:2px 3px; border-width:2px 0 0; white-space:normal; }
+
+/* In the cabin the middle of the bottom edge is the playable door mat. */
+#dacha-hud .fh-belt.fh-indoors { left:var(--fh-l); right:auto; align-items:flex-start; }
+#dacha-hud.fh-with-stick .fh-belt.fh-indoors { bottom:calc(var(--fh-b) + 88px); }
+@media (max-width:1100px), (max-height:520px) {
+  #dacha-hud .fh-indoors .fh-slot { display:grid; place-items:center; width:48px; min-height:44px; padding:0; }
+  #dacha-hud .fh-indoors .fh-slot-label { display:none; }
+  #dacha-hud .fh-indoors .fh-amount { position:absolute; right:1px; bottom:1px; }
+  #dacha-hud.fh-in-house .fh-action { display:grid; place-items:center; width:110px; max-width:110px; padding:3px; gap:2px; text-align:center; overflow-wrap:anywhere; }
+}
+@media (max-width:940px), (max-height:320px) {
+  #dacha-hud.fh-with-stick .fh-belt.fh-indoors { bottom:calc(var(--fh-b) + 70px); }
+}
+@media (max-width:619px) {
+  #dacha-hud.fh-with-stick .fh-belt.fh-indoors { bottom:var(--fh-b); }
+}
+
+
+/* Dacha journal. Only the mounted farm owns these rules; seasonal bosses keep their skin. */
+#dacha-hud { --fh-belt-h:70px; }
+#dacha-hud .fh-sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+#dacha-hud .fh-aux { display:flex; align-items:flex-start; gap:6px; min-width:0; }
+#dacha-hud .fh-top { z-index:3; }
+#dacha-hud .fh-crumb {
+  position:absolute; z-index:2; pointer-events:none; top:calc(var(--fh-t) + 52px); left:50%; transform:translateX(-50%);
+  display:grid; justify-items:center; gap:2px; width:max-content; max-width:calc(100% - var(--fh-l) - var(--fh-r)); padding:3px 9px 4px;
+  background:var(--fh-ink); color:var(--fh-cream); border:1px solid #9a7649; border-bottom:2px solid #dcaf5b;
+  box-shadow:2px 2px var(--fh-deep); text-align:center; font-size:14px; line-height:1.04;
+}
+#dacha-hud .fh-crumb-count { font-size:12px; color:var(--fh-gold); }
+#dacha-hud.fh-cue-on-rail .fh-crumb { top:calc(var(--fh-t) + 3px); left:var(--fh-cue-x,50%); }
+#dacha-hud .fh-slot.fh-spot, #dacha-hud button.fh-spot { border-color:var(--fh-bright); outline:2px solid #fff1a7; outline-offset:0; animation:fh-spotlight 1.65s ease-in-out infinite; }
+#dacha-hud .fh-slot.fh-spot::after { content:""; position:absolute; left:50%; top:-7px; width:6px; height:5px; background:var(--fh-bright); margin-left:-3px; box-shadow:0 2px 0 var(--fh-ink); }
+@keyframes fh-spotlight { 50% { outline-color:#b78a38; box-shadow:inset 0 0 0 2px #b4813b,0 0 0 3px #4c3422; } }
+
+#dacha-hud .fh-action, #dacha-hud.fh-in-house .fh-action {
+  z-index:2; display:flex; align-items:center; justify-content:center; flex-wrap:nowrap; gap:5px;
+  right:max(var(--fh-r),min(5vw,36px)); bottom:calc(var(--fh-b) + var(--fh-belt-h) + 8px);
+  width:max-content; min-height:46px; max-width:min(360px,calc(100% - var(--fh-r) - var(--fh-l) - 96px)); padding:5px 9px;
+  border:2px solid var(--fh-bright); background:var(--fh-ink); color:var(--fh-cream);
+  box-shadow:inset 0 1px #754b3a,0 3px var(--fh-deep); text-align:left; overflow-wrap:break-word;
+  animation:fh-action-breathe 2.8s ease-in-out infinite;
+}
+#dacha-hud .fh-act-verb { color:#e7d2ac; }
+#dacha-hud .fh-act-key { padding:3px 4px 2px; line-height:1; color:var(--fh-ink); background:var(--fh-bright); border-color:#997135; white-space:nowrap; }
+#dacha-hud .fh-act-name { min-width:0; line-height:1.08; }
+@keyframes fh-action-breathe { 50% { border-color:#ffeb9e; box-shadow:inset 0 1px #a58145,0 3px var(--fh-deep),0 0 0 1px #ad853c; } }
+#dacha-hud .fh-toast { z-index:3; }
+#dacha-hud .fh-crumb:not([hidden]) ~ .fh-toast { top:calc(var(--fh-t) + 88px); }
+#dacha-hud.fh-cue-on-rail .fh-crumb:not([hidden]) ~ .fh-toast { top:calc(var(--fh-t) + 54px); }
+
+#dacha-hud .fh-dialog[data-mode="lesson"] {
+  inset:auto var(--fh-r) calc(var(--fh-b) + var(--fh-belt-h) + 8px) var(--fh-l); margin:0 auto;
+  width:min(744px,calc(100vw - var(--fh-r) - var(--fh-l) - 12px));
+  max-height:calc(100dvh - var(--fh-t) - var(--fh-b) - var(--fh-belt-h) - 14px);
+  border:3px solid var(--fh-bright); background:var(--fh-ink);
+  box-shadow:inset 0 0 0 2px #725239,3px 3px var(--fh-deep),-2px -2px var(--fh-deep); overflow:auto;
+}
+#dacha-hud .fh-dialog[data-mode="lesson"]::backdrop { background:linear-gradient(180deg,rgba(33,22,28,.26),rgba(22,16,24,.12) 55%,rgba(22,16,24,.32)); }
+#dacha-hud .fh-dialog[data-mode="lesson"] > :not(.fh-cinema):not(.fh-note[data-storage]) { display:none !important; }
+#dacha-hud .fh-cinema { display:grid; grid-template-columns:80px minmax(0,1fr); align-items:start; column-gap:12px; row-gap:6px; padding:12px 14px 9px; }
+#dacha-hud .fh-cine-art { display:grid; gap:5px; justify-items:center; padding-top:4px; }
+#dacha-hud .fh-cine-art canvas { display:block; image-rendering:pixelated; border:2px solid #ae8052; background:#382a30; }
+#dacha-hud .fh-cine-pair { position:relative; }
+#dacha-hud .fh-cine-art .fh-speaker { width:64px; height:64px; }
+#dacha-hud .fh-cine-art .fh-listener { position:absolute; right:-5px; bottom:0; width:24px; height:24px; border-color:#c4c6a9; }
+#dacha-hud .fh-hero-face { display:block; width:22px; height:22px; border:1px solid #956f50; background:#382a30; image-rendering:pixelated; }
+#dacha-hud .fh-cine-name { color:var(--fh-gold); line-height:1; }
+#dacha-hud .fh-cine-meta { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; font-size:13px; line-height:1.1; color:#e1c192; }
+#dacha-hud .fh-cine-seal { color:#b8d599; }
+#dacha-hud .fh-dialog .fh-cine-copy h2 { margin:3px 0; color:var(--fh-gold); font-size:20px; line-height:1.05; }
+#dacha-hud button.fh-reveal, #dacha-hud button.fh-reveal:hover:not(:disabled) {
+  display:grid; width:100%; min-width:0; min-height:0; gap:0; padding:2px 0 3px; border:0; box-shadow:none; background:none;
+  color:var(--fh-cream); font-size:16px; line-height:1.26; text-align:left; overflow-wrap:break-word; cursor:pointer;
+}
+#dacha-hud .fh-reveal > span { grid-area:1/1; }
+#dacha-hud .fh-reveal .fh-cine-ghost { visibility:hidden; }
+#dacha-hud .fh-cine-foot { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:6px; border-top:1px solid #6c4a3c; padding-top:4px; }
+#dacha-hud .fh-cine-foot .fh-primary { margin-left:auto; }
+#dacha-hud .fh-cine-skip { border-color:transparent; color:#dcc4b1; background:transparent; box-shadow:none; }
+
+#dacha-hud .fh-quest-wrap { position:relative; pointer-events:none; }
+#dacha-hud .fh-quest-pill { display:inline-flex; align-items:center; gap:5px; padding:2px 7px; min-height:44px; color:var(--fh-gold); background:var(--fh-ink); }
+#dacha-hud .fh-quest-mark { width:8px; height:11px; border:1px solid #a87d45; background:var(--fh-gold); box-shadow:inset 2px -3px #c8964d; }
+#dacha-hud .fh-quest-count { color:var(--fh-paper); font-size:13px; }
+#dacha-hud .fh-quest-drawer {
+  position:absolute; z-index:5; left:0; top:calc(100% + 4px); pointer-events:auto; touch-action:pan-y;
+  width:min(308px,calc(100vw - var(--fh-l) - var(--fh-r) - 4px)); max-height:min(310px,calc(100dvh - var(--fh-t) - var(--fh-b) - 158px));
+  padding:8px 10px; overflow:auto; scrollbar-width:thin; border-color:#ba9253;
+}
+#dacha-hud .fh-quest-drawer h3 { margin:0; color:var(--fh-gold); font-size:17px; }
+#dacha-hud .fh-quest-award { margin:4px 0 6px; color:#dcc7ac; font-size:13px; }
+#dacha-hud .fh-quest-drawer ul { display:grid; gap:4px; list-style:none; margin:0; padding:0; }
+#dacha-hud .fh-quest-drawer li { border-top:1px solid #604442; }
+#dacha-hud .fh-quest-drawer summary {
+  display:grid; grid-template-columns:23px 1fr 10px; gap:6px; align-items:center;
+  min-height:44px; list-style:none; cursor:pointer; touch-action:manipulation;
+}
+#dacha-hud .fh-quest-drawer summary::-webkit-details-marker { display:none; }
+#dacha-hud .fh-quest-drawer summary::after { content:"+"; color:var(--fh-gold); }
+#dacha-hud .fh-quest-drawer details[open] summary::after { content:"−"; }
+#dacha-hud .fh-quest-drawer summary:focus-visible { outline:2px solid var(--fh-bright); outline-offset:-2px; }
+#dacha-hud .fh-quest-drawer small { display:block; margin:0 0 6px 29px; color:#dbcbc0; font-size:13px; line-height:1.2; }
+#dacha-hud .fh-quest-stamp { display:grid; place-items:center; width:23px; height:21px; border:1px dashed #a98252; font-size:12px; }
+#dacha-hud .is-done .fh-quest-stamp { background:#394b37; border:1px solid #a4ca8e; color:#c8e8b3; }
+#dacha-hud.fh-cabin-panel .fh-crumb { visibility:hidden; }
+@media (max-width:1100px), (max-height:520px) { #dacha-hud { --fh-belt-h:56px; } }
+@media (max-width:940px), (max-height:320px) { #dacha-hud { --fh-belt-h:52px; } }
+@media (min-width:620px) and (max-height:430px) {
+  #dacha-hud .fh-quest-drawer { left:calc(100% + 6px); top:0; width:min(340px,43vw);
+    max-height:calc(100dvh - var(--fh-t) - var(--fh-b) - 62px); padding:6px 8px; }
+  #dacha-hud .fh-quest-drawer ul { gap:0; }
+}
+@media (max-height:360px) {
+  #dacha-hud .fh-cinema { grid-template-columns:60px minmax(0,1fr); padding:7px 10px 5px; gap:3px 8px; }
+  #dacha-hud .fh-cine-art .fh-speaker { width:44px; height:44px; }
+  #dacha-hud .fh-dialog .fh-cine-copy h2 { font-size:17px; }
+  #dacha-hud button.fh-reveal, #dacha-hud button.fh-reveal:hover:not(:disabled) { font-size:15px; line-height:1.14; }
+  #dacha-hud .fh-cine-foot { padding-top:2px; }
+}
+@media (max-width:619px) {
+  #dacha-hud .fh-aux { grid-row:2; grid-column:1; flex-wrap:wrap; gap:3px; }
+  #dacha-hud .fh-crumb { top:calc(var(--fh-t) + 107px); }
+  #dacha-hud .fh-quest-drawer { position:fixed; left:var(--fh-l); top:calc(var(--fh-t) + 104px); }
+  #dacha-hud .fh-cinema { grid-template-columns:42px minmax(0,1fr); padding:9px 7px; gap:4px 7px; }
+  #dacha-hud .fh-cine-art .fh-speaker { width:44px; height:44px; }
+  #dacha-hud .fh-cine-name, #dacha-hud .fh-cine-foot button { font-size:14px; }
+  #dacha-hud .fh-dialog .fh-cine-copy h2 { font-size:17px; }
+  #dacha-hud .fh-action, #dacha-hud.fh-in-house .fh-action { right:var(--fh-r); }
+}
+@media (prefers-reduced-motion:reduce) {
+  #dacha-hud .fh-slot.fh-spot, #dacha-hud button.fh-spot, #dacha-hud .fh-action, #dacha-hud.fh-in-house .fh-action { animation:none; }
+}
+
+/* Leave the stove unobstructed when the journal is closed. Indoors the pill sits on
+   the status row; align the drawer to its LEFT edge so it grows AWAY from the exit. */
+#dacha-hud .fh-status .fh-quest-wrap { display:flex; align-self:stretch; align-items:center; }
+#dacha-hud .fh-status .fh-quest-pill { min-height:44px; border-width:0 0 0 2px; }
+#dacha-hud .fh-status .fh-quest-drawer { left:0; right:auto; top:calc(100% + 6px); white-space:normal; }
+#dacha-hud.fh-in-house .fh-status .fh-water { display:none; }
+#dacha-hud.fh-in-house .fh-status .fh-hero { margin-left:6px; }
+#dacha-hud .fh-aux > * { flex:none; }
+#dacha-hud .fh-quest-drawer { white-space:normal; }
+@media (max-width:619px) {
+  #dacha-hud .fh-aux { flex-direction:column; flex-wrap:nowrap; align-items:flex-start; }
+  #dacha-hud .fh-quest-drawer { position:absolute; left:0; top:calc(100% + 5px); max-height:min(310px,38dvh); }
+}
+
+#dacha-hud .fh-commands { position:relative; }
+#dacha-hud .fh-map { position:absolute; top:calc(100% + 6px); right:0; display:grid; justify-items:end; gap:4px; pointer-events:none; }
+#dacha-hud .fh-map-toggle { min-height:44px; padding:3px 9px; color:var(--fh-gold); background:var(--fh-ink); }
+#dacha-hud .fh-map-toggle::before { content:""; display:inline-block; width:13px; height:11px; margin-right:6px;
+  border:1px solid #9fa871; background:linear-gradient(90deg,#9aa373 30%,#625740 30% 39%,#648469 39% 66%,#453f34 66% 75%,#75b8be 75%); }
+#dacha-hud .fh-map-toggle[aria-expanded="true"] { border-color:#b89159; }
+#dacha-hud .fh-map-panel { width:208px; max-width:calc(100vw - var(--fh-l) - var(--fh-r)); max-height:calc(100dvh - var(--fh-t) - var(--fh-b) - 114px);
+  padding:6px; overflow:auto; overscroll-behavior:contain; pointer-events:auto; touch-action:pan-y; scrollbar-width:thin; }
+#dacha-hud button.fh-map-view { display:block; width:100%; min-height:0; padding:0; border:1px solid #977b57; background:#405b47; }
+#dacha-hud .fh-map-view canvas { position:static; display:block; width:100%; height:auto; image-rendering:pixelated; }
+#dacha-hud .fh-map-legend { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px 5px; margin:6px 0; }
+#dacha-hud :is(.fh-map-key,.fh-map-actors span) { display:inline-flex; gap:4px; align-items:center; font-size:12px; line-height:1.15; }
+#dacha-hud :is(.fh-map-key,.fh-map-actors span)::before { content:""; width:7px; height:7px; flex:none; background:var(--swatch); box-shadow:1px 1px #17191c; }
+#dacha-hud .fh-map-key[data-place="pond"] { color:#9bedf5; }
+#dacha-hud .fh-map-actors { display:flex; flex-wrap:wrap; gap:4px 12px; margin:5px 0; padding-top:5px; border-top:1px solid #715540; }
+#dacha-hud .fh-map-player { --swatch:#fff9df; } #dacha-hud .fh-map-partner { --swatch:#ff9bb2; }
+#dacha-hud .fh-map-actors span::before { height:8px; width:5px; }
+#dacha-hud button.fh-map-pond { width:100%; color:#a6e9ef; text-align:left; padding:4px 7px; }
+#dacha-hud .fh-map-hint p { margin:6px 0; line-height:1.2; }
+#dacha-hud .fh-map-hint .fh-btn { width:100%; }
+#dacha-hud .fh-ingredients { display:grid; gap:5px; margin:5px 0 0; padding:0; list-style:none; }
+#dacha-hud .fh-ingredients li { display:grid; gap:2px; padding:0; border:0; }
+#dacha-hud .fh-ingredients .is-short .fh-ingredient-count { color:#ffdc91; }
+#dacha-hud .fh-source { display:block; margin:2px 0; color:#d5dfbf; font-size:14px; line-height:1.25; }
+#dacha-hud .fh-quest-drawer .fh-ingredients { margin:2px 0 8px 29px; }
+#dacha-hud .fh-quest-drawer .fh-ingredients li { border:0; }
+@media (max-height:430px) {
+  #dacha-hud .fh-map-panel { width:216px; }
+  #dacha-hud .fh-map-view canvas { max-height:84px; object-fit:fill; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #dacha-hud .fh-dialog[data-mode="lesson"] { animation:none; transition:none; }
+}
+
+/* Seasonal story plates and arena controls. These classes are never mounted on the farm. */
+#season-scene.seasons-boss[open] {
+  --rail: clamp(100px, 13vw, 145px);
+  --paper: #f6e8cd;
+  --ink: #24191e;
+  --gold: #f5d33f;
+  --safe-x: max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --safe-y: max(5px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px));
+  --scene-w: min(940px, calc(100vw - var(--rail) - 2 * var(--safe-x) - 8px), calc(200dvh - 4 * var(--safe-y) - 116px));
+  display:grid; grid-template-columns:var(--scene-w) var(--rail); grid-template-areas:"hud hud" "stage rail";
+  grid-template-rows:48px auto; place-content:center; align-items:stretch; justify-items:stretch; gap:6px;
+  padding:var(--safe-y) var(--safe-x); overflow:hidden; font:400 16px/1.2 "MinecraftPixel",monospace;
+  color:var(--paper); background:radial-gradient(ellipse at 48% 46%,#3a3737 0,#23282a 53%,#161b20 100%);
+}
+#season-scene.seasons-boss-summer[open] { background:radial-gradient(ellipse at 48% 46%,#544439 0,#342b2d 56%,#201d23 100%); }
+#season-scene.seasons-boss-winter[open] { background:radial-gradient(ellipse at 48% 46%,#415061 0,#293442 53%,#1a202b 100%); }
+#season-scene.seasons-boss .seasons-boss-hud {
+  grid-area:hud; display:flex; flex-wrap:nowrap; align-items:center; justify-content:space-between;
+  box-sizing:border-box; width:100%; min-width:0; min-height:0; padding:0 2px 0 11px; gap:8px;
+  background:var(--ink); border:2px solid var(--gold); box-shadow:inset 0 0 0 2px #533c39, 0 2px 0 #15151c;
+}
+#season-scene.seasons-boss .seasons-boss-name { display:grid; gap:1px; min-width:0; color:var(--paper); }
+#season-scene.seasons-boss .seasons-boss-month, #season-scene.seasons-boss .seasons-boss-guide-kicker, #season-scene.seasons-boss .seasons-dialog-place {
+  color:var(--season-accent); font:400 10px/1.1 "MinecraftPixel",monospace; letter-spacing:.11em;
+}
+#season-scene.seasons-boss .seasons-boss-title { font:400 16px/1.05 "MinecraftPixel",monospace; white-space:nowrap; }
+#season-scene.seasons-boss .seasons-boss-status { display:flex; align-items:center; justify-content:flex-end; flex:1 1 auto; gap:5px; white-space:nowrap; min-width:0; }
+#season-scene.seasons-boss .seasons-boss-round { color:#dec7a4; padding-right:7px; border-right:1px solid #735b50; }
+#season-scene.seasons-boss .seasons-boss-token { width:21px; height:21px; display:inline-block; flex:none; }
+#season-scene.seasons-boss .seasons-boss-count { color:#fff1b6; }
+#season-scene.seasons-boss .seasons-boss-cue { margin:0 3px; color:var(--season-accent); font-size:12px; }
+#season-scene.seasons-boss .seasons-boss-hearts { width:50px; height:14px; display:block; flex:none; image-rendering:pixelated; }
+#season-scene.seasons-boss .seasons-boss-hud button { min-width:44px; min-height:44px; color:#f8e6bf; font-size:13px; padding:2px 9px; background:transparent; border:0; border-left:1px solid #806344; box-shadow:none; }
+#season-scene.seasons-boss .seasons-boss-stage {
+  grid-area:stage; width:100%; min-width:0; aspect-ratio:2/1; position:relative; box-sizing:border-box;
+  overflow:hidden; align-self:center; border:0; box-shadow:0 0 0 2px #655749, 0 3px 0 2px #16171d; background:#34494c;
+}
+#season-scene.seasons-boss .seasons-boss-stage > canvas { width:100%; height:100%; display:block; image-rendering:pixelated; }
+#season-scene.seasons-boss .seasons-boss-rail {
+  grid-area:rail; display:flex; flex-wrap:nowrap; flex-direction:column; justify-content:flex-end; align-items:stretch;
+  width:100%; min-width:0; min-height:0; box-sizing:border-box; padding:7px; gap:12px;
+  background:#2b2529; border:1px solid #66554a; box-shadow:inset 0 3px 0 #57433c, inset 0 -3px 0 #201c21;
+}
+#season-scene.seasons-boss .seasons-boss-guide { margin:auto 0; min-width:0; display:grid; gap:7px; padding:3px; }
+#season-scene.seasons-boss .seasons-boss-guide::before { content:""; width:21px; height:2px; background:#b5a377; margin-bottom:4px; }
+#season-scene.seasons-boss .seasons-boss-guide-kicker { font-size:9px; line-height:1.25; }
+#season-scene.seasons-boss .seasons-boss-guide-text { color:#e4d8c0; font-size:14px; line-height:1.3; overflow-wrap:anywhere; }
+#season-scene.seasons-boss .seasons-boss-action {
+  min-height:44px; width:100%; padding:6px 3px; font:400 15px/1.1 "MinecraftPixel",monospace;
+  background:#463435; color:#fff0d4; border:2px solid #af9267; box-shadow:inset 0 -3px 0 #33262c,0 2px 0 #19171c;
+}
+#season-scene.seasons-boss .seasons-boss-action.primary { color:#352823; background:#ebd39a; border-color:#ffe7a7; box-shadow:inset 0 -3px 0 #bc996a,0 2px 0 #17151a; }
+#season-scene.seasons-boss .seasons-boss-action:active { transform:translateY(1px); }
+#season-scene.seasons-boss .seasons-boss-action:focus-visible { outline:2px dashed #71482f; outline-offset:-5px; }
+#season-scene.seasons-boss .seasons-dialog {
+  position:absolute; z-index:1; bottom:5px; left:5px; right:5px; padding:6px 10px 7px; box-sizing:border-box;
+  pointer-events:none; background:rgba(35,27,34,.97); border:2px solid #d6ba80;
+  box-shadow:inset 0 0 0 1px #675449,0 2px 0 rgba(23,26,32,.65); color:var(--paper);
+}
+#season-scene.seasons-boss .seasons-dialog[hidden] { display:none; }
+#season-scene.seasons-boss .seasons-dialog-place { color:#dac696; margin-bottom:3px; }
+#season-scene.seasons-boss .seasons-dialog-line { display:grid; grid-template-columns:5.2ch 1fr; gap:7px; margin:2px 0 0; font:400 clamp(13px,1.8vmin,17px)/1.23 "MinecraftPixel",monospace; color:#f7ecd5; }
+#season-scene.seasons-boss .seasons-dialog-speaker { font-weight:400; }
+#season-scene.seasons-boss .seasons-dialog-speaker::after { content:":"; }
+#season-scene.seasons-boss .seasons-dialog-taya { color:#f1b6ae; }
+#season-scene.seasons-boss .seasons-dialog-sergey { color:#a9d9c5; }
+#season-scene.seasons-boss[data-phase="leaving"] { opacity:0; transition:opacity .2s ease-out; }
+@media (max-aspect-ratio: 3/2) {
+  #season-scene.seasons-boss[open] { --scene-w:min(840px,calc(100vw - 2 * var(--safe-x)),calc(200dvh - 240px));
+    grid-template-columns:var(--scene-w);grid-template-areas:"hud" "stage" "rail";grid-template-rows:48px auto auto;gap:6px; }
+  #season-scene.seasons-boss .seasons-boss-rail { flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px; }
+  #season-scene.seasons-boss .seasons-boss-action { width:auto;min-width:94px;padding:6px 9px; }
+  #season-scene.seasons-boss .seasons-boss-guide { margin:0;gap:2px; }
+  #season-scene.seasons-boss .seasons-boss-guide::before { display:none; }
+}
+@media (max-width:640px) {
+  #season-scene.seasons-boss .seasons-boss-cue { display:none; }
+  #season-scene.seasons-boss .seasons-boss-hud { gap:4px;padding-left:6px; }
+  #season-scene.seasons-boss .seasons-boss-title { font-size:14px; }
+  #season-scene.seasons-boss .seasons-boss-round, #season-scene.seasons-boss .seasons-boss-count { font-size:12px; }
+  #season-scene.seasons-boss .seasons-boss-round { padding-right:3px; }
+  #season-scene.seasons-boss .seasons-boss-hearts { width:38px;height:11px; }
+  #season-scene.seasons-boss .seasons-boss-hud button { font-size:12px;padding:2px 4px; }
+  #season-scene.seasons-boss .seasons-dialog { padding:4px 6px;bottom:3px;left:3px;right:3px; }
+}
+@media (max-height:320px) and (min-aspect-ratio:3/2) {
+  #season-scene.seasons-boss .seasons-dialog { padding:4px 7px;bottom:3px;left:3px;right:3px; }
+  #season-scene.seasons-boss .seasons-dialog-place { font-size:9px;margin-bottom:2px; }
+}
+@media (prefers-reduced-motion: reduce) { #season-scene.seasons-boss[data-phase="leaving"] { transition:none; } }
+
+/* Keep long Russian names and the whole illustration visible on small screens. */
+#season-scene.seasons-boss .seasons-boss-name { flex:0 0 auto; }
+#season-scene.seasons-boss .seasons-boss-month .seasons-boss-round { padding:0;border:0;font:inherit;color:#e3cda9; }
+#season-scene.seasons-boss .seasons-boss-hud button { white-space:nowrap; }
+@media (max-aspect-ratio: 1/1) {
+  #season-scene.seasons-boss .seasons-boss-stage { display:flex;flex-direction:column;aspect-ratio:auto;overflow:visible; }
+  #season-scene.seasons-boss .seasons-boss-stage > canvas { width:100%;height:auto;aspect-ratio:2/1; }
+  #season-scene.seasons-boss .seasons-dialog { position:relative;inset:auto;width:100%;padding:7px;box-shadow:none; }
+}
+@media (max-height:330px) and (min-aspect-ratio:12/5) {
+  #season-scene.seasons-boss[open] { --rail:clamp(195px,32vw,270px); }
+  #season-scene.seasons-boss .seasons-boss-stage { overflow:visible; }
+  #season-scene.seasons-boss .seasons-dialog { left:calc(100% + 6px);right:auto;top:0;bottom:auto;
+    width:var(--rail);max-height:calc(100% - 57px);overflow-y:auto;pointer-events:auto;
+    padding:8px;box-shadow:inset 0 0 0 1px #675449; }
+  #season-scene.seasons-boss:not([data-phase="play"]) .seasons-boss-guide { visibility:hidden; }
+  #season-scene.seasons-boss .seasons-dialog-line { grid-template-columns:1fr;gap:0;margin-top:5px;font-size:13px;line-height:1.13; }
+  #season-scene.seasons-boss .seasons-dialog-place { font-size:9px; }
+  #season-scene.seasons-boss .seasons-dialog-speaker::after { content:""; }
+}
+
+/* The garden UI uses one target label in the world and one persistent thumb control. */
+#season-scene.is-dacha .dacha-world-hint {
+  --hint-edge:min(106px,23vw); position:absolute; z-index:2; transform:translate(-50%,-100%);
+  max-width:min(210px,45vw); width:max-content; padding:3px 7px 4px; pointer-events:none;
+  font:400 14px/1.12 MinecraftPixel; color:#fff1cf; background:#382a22; border:2px solid #e1bc80;
+  box-shadow:0 2px #4e3627; text-align:center;
+}
+#season-scene.is-dacha .dacha-world-hint::after {
+  content:""; position:absolute; left:calc(50% - 3px); bottom:-5px; width:6px; height:3px; background:#e1bc80;
+}
+#season-scene.is-dacha .dacha-world-hint[hidden] {display:none;}
+#season-scene.is-dacha.has-touch .dacha-key-action {display:none;}
+#season-scene.is-dacha:not(.farm-hud-mounted) .dacha-use-btn {border-radius:0;background:#59412e;border:2px solid #d5a666;font:12px MinecraftPixel;}
+#dacha-hud:not(.fh-touch) .fh-action,#dacha-hud:not(.fh-touch) .fh-joy {display:none !important;}
+#dacha-hud.fh-touch .fh-keycap {display:none;}
+#dacha-hud.fh-touch .fh-action,#dacha-hud.fh-touch.fh-in-house .fh-action {
+  position:absolute; inset:auto var(--fh-r) var(--fh-b) auto; display:inline-flex; align-items:center; justify-content:center;
+  gap:5px; width:auto; min-width:96px; max-width:min(204px,44vw); min-height:48px; padding:6px 10px;
+  font-size:13px; line-height:1.15; overflow:hidden; box-sizing:border-box;
+  background:linear-gradient(180deg,#75492c 0%,#502f1c 100%); color:#fff6de;
+  border:2px solid #2b170e; box-shadow:inset 0 0 0 2px #d9a05b,inset 0 4px 0 #f2c985,0 3px 0 #21120b;
+  text-shadow:1px 1px 0 #26140c; animation:none; text-align:left; touch-action:none;
+}
+#dacha-hud.fh-touch .fh-action:active:not([aria-disabled=true]) {
+  transform:translateY(1px); box-shadow:inset 0 0 0 2px #ffe08a,0 2px 0 #21120b;
+}
+#dacha-hud.fh-touch .fh-action .fh-act-name {
+  display:block; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+#dacha-hud.fh-touch .fh-action[aria-disabled=true] {
+  border-color:#2b170e; color:#cab8a6; background:#3e2d24;
+  box-shadow:inset 0 0 0 2px #7a5c44,0 2px 0 #21120b; opacity:.88;
+}
+#dacha-hud.fh-touch .fh-action .fh-icon {width:24px;height:24px;flex:none;}
+#dacha-hud.fh-touch .fh-joy {width:clamp(64px,10vw,82px);height:clamp(64px,10vw,82px);bottom:var(--fh-b);}
+#dacha-hud.fh-touch .fh-belt.fh-indoors {left:calc(var(--fh-l) + 88px);bottom:var(--fh-b);}
+#dacha-hud .fh-map-panel {width:min(388px,84vw);padding:7px;background:#382c24;border-color:#bf975f;}
+#dacha-hud button.fh-map-view {position:relative;overflow:hidden;padding:0;min-height:44px;background:#526747;border:2px solid #8a724a;}
+#dacha-hud .fh-map-view canvas {display:block;width:100%;height:auto;max-height:none;object-fit:contain;image-rendering:pixelated;}
+#dacha-hud .fh-map-zoom {display:block;background:#3e3429;color:#f5dcad;padding:3px;font-size:12px;}
+#dacha-hud .fh-map-legend {grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+#dacha-hud .fh-map-key::before,#dacha-hud .fh-map-actors span::before {display:none;}
+#dacha-hud :is(.fh-map-key,.fh-map-actors) canvas {position:static;width:16px;height:16px;flex:none;image-rendering:pixelated;}
+#dacha-hud .fh-map-actors {gap:3px;align-items:center;}
+#dacha-hud .fh-map-player {margin-right:8px;}
+@media (max-width:999px), (max-height:599px) {
+  #dacha-hud.fh-map-open .fh-toast:not([data-storage]) {visibility:hidden;}
+}
+#dacha-hud .fh-map-goal {margin:4px 0 6px;padding:4px 6px;background:#4d3e2c;color:#ffe29b;border-left:3px solid #edc46f;font-size:13px;}
+#dacha-hud .fh-map-key.fh-target {color:#ffe598;}
+#dacha-hud .fh-map-key.fh-target canvas {outline:1px solid #f6cf73;}
+#season-scene.is-dacha dialog[data-farm-story=intro] {
+  --wood:#553928; background:#f2deb6 !important; color:#3e2d25 !important; border:4px solid var(--wood) !important;
+  box-shadow:inset 0 0 0 2px #d5ab72,inset 0 0 0 4px #f9e8c9,3px 4px #2c201b;
+  padding:0 16px 14px !important; font-family:MinecraftPixel !important;
+}
+#season-scene.is-dacha dialog[data-farm-story=intro]::backdrop {background:rgba(38,28,21,.58);}
+#season-scene.is-dacha [data-farm-story=intro] > div:first-child {
+  margin:0 -16px 10px;padding:6px 13px;background:var(--wood);color:#f5d399 !important;letter-spacing:.035em;
+}
+#season-scene.is-dacha [data-farm-story=intro] h2 {color:#644331 !important;}
+#season-scene.is-dacha [data-farm-story=intro] p {margin:7px 0;line-height:1.28;}
+#season-scene.is-dacha [data-farm-story=intro] button {background:#6b4932 !important;border-color:#a47b4c !important;box-shadow:inset 0 2px #886245,0 2px #503826;}
+#season-scene.is-dacha [data-farm-story=intro] button:first-child {background:#526348 !important;border-color:#83905f !important;}
+@media (min-width:620px) and (max-height:520px) {
+  #dacha-hud.fh-touch .fh-top {align-items:flex-start;gap:4px;}
+  #dacha-hud.fh-touch .fh-left {flex-direction:row;align-items:center;gap:2px;}
+  #dacha-hud.fh-touch .fh-status,#dacha-hud.fh-touch .fh-commands {min-height:44px;font-size:13px;gap:2px;}
+  #dacha-hud.fh-touch .fh-status {padding:0 0 0 4px;border-width:1px;gap:0;}
+  #dacha-hud.fh-touch .fh-money,#dacha-hud.fh-touch .fh-water {margin:0 3px;padding-left:4px;border-left-width:1px;}
+  #dacha-hud.fh-touch .fh-water {gap:1px;}
+  #dacha-hud.fh-touch .fh-hero {min-width:44px;padding:0 3px;}
+  #dacha-hud.fh-touch .fh-hero > span,#dacha-hud.fh-touch .fh-status .fh-quest-pill > span:nth-child(2) {display:none;}
+  #dacha-hud.fh-touch .fh-quest-pill {padding:1px 5px;}
+  #dacha-hud.fh-touch .fh-indoor {width:58px;border:0;}
+  #dacha-hud.fh-touch .fh-indoor span {display:none;}
+  #dacha-hud.fh-touch .fh-indoor button {border:1px solid var(--fh-edge);font-size:12px;}
+  #dacha-hud.fh-touch .fh-command,#dacha-hud.fh-touch.fh-room-for-shop .fh-command[data-fh=shop] {height:44px;width:44px;padding:0;}
+  #dacha-hud.fh-touch .fh-command-label,#dacha-hud.fh-touch.fh-room-for-shop .fh-command[data-fh=shop] .fh-command-label {display:none;}
+  #dacha-hud.fh-touch .fh-map {position:static;}
+  #dacha-hud.fh-touch .fh-map-toggle {min-width:44px;padding:0 5px;font-size:12px;height:44px;}
+  #dacha-hud.fh-touch .fh-map-toggle::before {margin-right:3px;}
+  #dacha-hud.fh-touch .fh-map-panel {position:fixed;top:calc(var(--fh-t) + 49px);right:var(--fh-r);
+    width:min(576px,calc(100vw - var(--fh-l) - var(--fh-r)));max-height:calc(100dvh - var(--fh-t) - var(--fh-b) - 117px);
+    display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-content:start;align-items:start;gap:8px;overflow:auto;overscroll-behavior:contain;}
+  #dacha-hud.fh-touch .fh-map-legend {grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:2px 3px;}
+  #dacha-hud.fh-touch .fh-map-goal {font-size:12px;}
+  #dacha-hud.fh-touch .fh-map-pond {font-size:12px;}
+  #dacha-hud.fh-touch .fh-status .fh-quest-drawer {position:fixed;top:calc(var(--fh-t) + 50px);left:var(--fh-l);}
+}
+@media (max-width:619px) {
+  #dacha-hud.fh-touch .fh-action,#dacha-hud.fh-touch .fh-joy {bottom:calc(var(--fh-b) + 55px);}
+  #dacha-hud.fh-touch .fh-belt.fh-indoors {left:var(--fh-l);}
+}
+
+/* Fullscreen seasonal arcade. All rules are scoped to this dialog, not the dacha. */
+#season-scene.seasons-boss-rework[open] {
+  --arena-panel:#24212b;--arena-ink:#191a25;--arena-paper:#fff2d6;--arena-muted:#c6bbb1;
+  --arena-x:max(clamp(10px,2.1vw,38px),env(safe-area-inset-left,0px));
+  --arena-r:max(clamp(10px,2.1vw,38px),env(safe-area-inset-right,0px));
+  --arena-top:max(6px,env(safe-area-inset-top,0px));--arena-b:max(6px,env(safe-area-inset-bottom,0px));
+  display:block;position:fixed;inset:0;box-sizing:border-box;width:100vw;height:100vh;height:100dvh;
+  max-width:none;max-height:none;min-width:0;min-height:0;margin:0;padding:0;border:0;overflow:hidden;
+  color:var(--arena-paper);background:#253239;font:400 16px/1.2 "MinecraftPixel",monospace;
+}
+#season-scene.seasons-boss-rework .seasons-boss-field {
+  position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;box-shadow:none;
+  aspect-ratio:auto;background:#253239;overflow:hidden;
+}
+#season-scene.seasons-boss-rework .seasons-boss-canvas {
+  position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;image-rendering:pixelated;
+}
+#season-scene.seasons-boss-rework .seasons-boss-overlay {
+  position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;image-rendering:pixelated;z-index:1;
+}
+#season-scene.seasons-boss-rework .seasons-boss-top,
+#season-scene.seasons-boss-rework .seasons-boss-bottom {
+  position:absolute;z-index:2;left:0;right:0;width:auto;min-width:0;max-width:none;min-height:0;
+  display:grid;box-sizing:border-box;margin:0;align-items:center;pointer-events:none;gap:12px;
+}
+#season-scene.seasons-boss-rework .seasons-boss-top {
+  top:0;grid-template-columns:1fr minmax(0,min(52%,680px)) 1fr;
+  padding:var(--arena-top) var(--arena-r) 9px var(--arena-x);
+  background:linear-gradient(#191b27fa,#22232deb 78%,#24232d8a);border:0;border-bottom:1px solid #aa997a88;
+}
+#season-scene.seasons-boss-rework .seasons-boss-vitals {justify-self:start;display:grid;gap:5px;}
+#season-scene.seasons-boss-rework .seasons-boss-kicker,
+#season-scene.seasons-boss-rework .seasons-boss-phase {
+  color:var(--arena-accent);font:400 12px/1.05 "MinecraftPixel",monospace;letter-spacing:.065em;
+}
+#season-scene.seasons-boss-rework .seasons-boss-life {display:block;width:84px;height:17px;image-rendering:pixelated;}
+#season-scene.seasons-boss-rework .seasons-boss-health {
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:5px 8px;min-width:0;
+}
+#season-scene.seasons-boss-rework .seasons-boss-identity {
+  text-align:center;white-space:nowrap;color:var(--arena-paper);font:400 clamp(18px,2.4vmin,26px)/1.07 "MinecraftPixel",monospace;
+}
+#season-scene.seasons-boss-rework .seasons-boss-counting {justify-self:end;color:var(--arena-muted);font-size:13px;white-space:nowrap;}
+#season-scene.seasons-boss-rework .seasons-boss-hp {
+  grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:2px;height:13px;
+  background:#13141e;outline:1px solid #a49183;box-sizing:border-box;
+}
+#season-scene.seasons-boss-rework .seasons-boss-hp span {display:block;background:#513745;overflow:hidden;}
+#season-scene.seasons-boss-rework .seasons-boss-hp i,
+#season-scene.seasons-boss-rework .seasons-boss-meter i {
+  display:block;width:100%;height:100%;transform-origin:left center;transition:transform 100ms linear;
+  background:#e27d77;box-shadow:inset 0 2px #ffc3a0,inset 0 -2px #a84c61;
+}
+#season-scene.seasons-boss-rework[data-round="2"] .seasons-boss-hp i {background:#ed956a;}
+#season-scene.seasons-boss-rework[data-round="3"] .seasons-boss-hp i {background:#ed8393;}
+#season-scene.seasons-boss-rework button {
+  pointer-events:auto;min-width:44px;min-height:44px;margin:0;padding:6px 12px;box-sizing:border-box;
+  font:400 15px/1.08 "MinecraftPixel",monospace;color:var(--arena-paper);white-space:nowrap;touch-action:manipulation;
+  border:1px solid #8e8079;background:#322e39;box-shadow:inset 0 -3px #27242e;
+}
+#season-scene.seasons-boss-rework button:hover:not(:disabled) {background:#4b4049;}
+#season-scene.seasons-boss-rework button:focus-visible {outline:2px dashed #fff3bd;outline-offset:-5px;}
+#season-scene.seasons-boss-rework .seasons-boss-top button,
+#season-scene.seasons-boss-rework button.seasons-boss-skip {
+  justify-self:end;border:0;border-bottom:1px solid #9a8b7b;background:#24232d;color:#e1d5c6;box-shadow:none;
+}
+#season-scene.seasons-boss-rework .seasons-boss-bottom {
+  bottom:0;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;
+  padding:7px var(--arena-r) var(--arena-b) var(--arena-x);
+  background:linear-gradient(#22232dcc,#24222bf0 40%,#1d1b25fb);border:0;border-top:1px solid #a896777a;
+}
+#season-scene.seasons-boss-rework .seasons-boss-resources {
+  grid-column:1;justify-self:start;display:grid;grid-template-columns:auto auto;align-items:baseline;
+  gap:2px 9px;white-space:nowrap;color:#f7e4c2;font-size:15px;min-width:0;
+}
+#season-scene.seasons-boss-rework .seasons-boss-res-head {
+  grid-column:1/-1;display:flex;align-items:baseline;gap:8px;min-width:0;
+}
+#season-scene.seasons-boss-rework .seasons-boss-lamp-stat {
+  color:#d9c8a9;font-size:11px;padding-left:7px;border-left:1px solid #6e605f;letter-spacing:.04em;
+}
+#season-scene.seasons-boss-rework .seasons-boss-lamp-stat.is-lit {
+  color:#ffe985;border-left-color:#ffd770;
+}
+#season-scene.seasons-boss-rework .seasons-boss-resources small {font-size:10px;}
+#season-scene.seasons-boss-rework .seasons-boss-meter {grid-column:1/-1;background:#52484f;height:3px;}
+#season-scene.seasons-boss-rework .seasons-boss-meter i {background:#a4d5ad;box-shadow:none;}
+#season-scene.seasons-boss-rework .seasons-boss-loadout {grid-column:2;display:flex;align-items:stretch;gap:5px;}
+#season-scene.seasons-boss-rework .seasons-boss-tool {
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;touch-action:none;
+}
+#season-scene.seasons-boss-rework .seasons-boss-tool[aria-pressed="true"] {border-color:var(--arena-accent);box-shadow:inset 0 -3px var(--arena-accent);background:#49454b;}
+#season-scene.seasons-boss-rework .seasons-boss-tool[data-loading="true"] {border-bottom-color:#f1bf79;}
+#season-scene.seasons-boss-rework .seasons-boss-tool[data-action="rifle"] {position:relative;}
+#season-scene.seasons-boss-rework .seasons-boss-tool[data-action="rifle"]::after {content:"";position:absolute;bottom:1px;left:0;width:var(--heat-level,0%);height:2px;background:#ffb36b;pointer-events:none;}
+#season-scene.seasons-boss-rework .seasons-boss-tool:disabled {opacity:1;color:#b5aba8;background:#2e2a35;border-color:#625961;}
+#season-scene.seasons-boss-rework .seasons-boss-icon {width:27px;height:12px;display:block;image-rendering:pixelated;}
+#season-scene.seasons-boss-rework .seasons-boss-tool kbd {font:400 11px/1 "MinecraftPixel",monospace;color:#d9c6a9;}
+#season-scene.seasons-boss-rework .seasons-boss-tool kbd::before {content:"[";}
+#season-scene.seasons-boss-rework .seasons-boss-tool kbd::after {content:"]";}
+#season-scene.seasons-boss-rework .seasons-boss-command {grid-column:3;justify-self:end;display:flex;gap:8px;align-items:center;}
+#season-scene.seasons-boss-rework .seasons-boss-sr {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+#season-scene.seasons-boss-rework:not([data-phase="play"]) .seasons-boss-bottom {display:flex;justify-content:center;align-items:center;gap:clamp(14px,3vw,48px);}
+#season-scene.seasons-boss-rework .seasons-boss-talk {max-width:680px;min-width:0;padding:3px 4px 3px 12px;border-left:3px solid var(--arena-accent);}
+#season-scene.seasons-boss-rework .seasons-boss-quote {margin:3px 0 0;font:400 clamp(15px,2vmin,21px)/1.25 "MinecraftPixel",monospace;color:var(--arena-paper);}
+#season-scene.seasons-boss-rework .seasons-boss-quote strong {font-weight:400;color:var(--arena-accent);}
+#season-scene.seasons-boss-rework button.seasons-boss-go {min-width:108px;border-color:#f3dfad;background:#e6cc91;color:#30242e;box-shadow:inset 0 -3px #b99666;}
+#season-scene.seasons-boss-rework button.seasons-boss-go:hover {background:#f5dc9e;}
+#season-scene.seasons-boss-rework .seasons-boss-guide-line {display:block;margin:4px 0 0;color:#d9d3be;font-size:12px;line-height:1.15;}
+#season-scene.seasons-boss-rework .seasons-boss-playhint {
+  position:absolute;bottom:calc(100% + 4px);left:var(--arena-x);width:max-content;max-width:38vw;
+  padding:4px 8px;background:#24232dee;color:#fff0d6;border-left:2px solid var(--arena-accent);font-size:13px;line-height:1.2;
+}
+#season-scene.seasons-boss-rework .seasons-boss-playhint[data-side="right"] {left:auto;right:var(--arena-r);}
+#season-scene.seasons-boss-rework [hidden] {display:none!important;}
+@media (max-width:1050px),(max-height:490px) {
+  #season-scene.seasons-boss-rework[open] {--arena-top:max(2px,env(safe-area-inset-top,0px));--arena-b:max(3px,env(safe-area-inset-bottom,0px));}
+  #season-scene.seasons-boss-rework .seasons-boss-top {padding-bottom:3px;gap:8px;}
+  #season-scene.seasons-boss-rework .seasons-boss-bottom {padding-top:3px;gap:6px;}
+  #season-scene.seasons-boss-rework .seasons-boss-health {gap:4px 5px;}
+  #season-scene.seasons-boss-rework .seasons-boss-identity {font-size:17px;}
+  #season-scene.seasons-boss-rework .seasons-boss-hp {height:9px;padding:1px;}
+  #season-scene.seasons-boss-rework .seasons-boss-life {width:70px;height:14px;}
+  #season-scene.seasons-boss-rework .seasons-boss-kicker,#season-scene.seasons-boss-rework .seasons-boss-phase,#season-scene.seasons-boss-rework .seasons-boss-counting {font-size:11px;}
+  #season-scene.seasons-boss-rework .seasons-boss-tool {min-height:44px;padding:5px 5px;gap:2px;font-size:13px;}
+  #season-scene.seasons-boss-rework .seasons-boss-tool kbd {font-size:9px;}
+  #season-scene.seasons-boss-rework .seasons-boss-icon {width:21px;height:10px;}
+  #season-scene.seasons-boss-rework .seasons-boss-resources {font-size:12px;gap:1px 5px;}
+  #season-scene.seasons-boss-rework .seasons-boss-res-head {gap:4px;}
+  #season-scene.seasons-boss-rework .seasons-boss-lamp-stat {font-size:9px;padding-left:4px;}
+}
+@media (max-width:780px) {
+  #season-scene.seasons-boss-rework .seasons-boss-tool kbd {display:none;}
+  #season-scene.seasons-boss-rework .seasons-boss-tool {gap:3px;}
+  #season-scene.seasons-boss-rework .seasons-boss-icon {width:24px;height:11px;}
+}
+@media (max-width:540px) {
+  #season-scene.seasons-boss-rework .seasons-boss-health {grid-template-columns:auto 1fr;}
+  #season-scene.seasons-boss-rework .seasons-boss-identity {font-size:14px;}
+  #season-scene.seasons-boss-rework .seasons-boss-phase {font-size:9px;}
+  #season-scene.seasons-boss-rework .seasons-boss-counting {display:none;}
+  #season-scene.seasons-boss-rework .seasons-boss-life {width:49px;height:10px;}
+  #season-scene.seasons-boss-rework .seasons-boss-bottom {grid-template-columns:1fr 1fr;}
+  #season-scene.seasons-boss-rework .seasons-boss-loadout {grid-column:1/-1;grid-row:2;justify-content:center;}
+  #season-scene.seasons-boss-rework .seasons-boss-command {grid-column:2;grid-row:1;}
+  #season-scene.seasons-boss-rework:not([data-phase="play"]) .seasons-boss-bottom {flex-wrap:wrap;gap:4px;justify-content:space-between;}
+}
+@media (prefers-reduced-motion:reduce) {
+  #season-scene.seasons-boss-rework .seasons-boss-hp i,#season-scene.seasons-boss-rework .seasons-boss-meter i {transition:none;}
+}
+#season-scene.seasons-boss-rework .seasons-boss-health.is-hit .seasons-boss-hp i {filter:brightness(1.3);}
