@@ -47,6 +47,25 @@ def run(browser, url):
       const eye=Journey.hero(document.getElementById('st-sergey')).getContext('2d').getImageData(14,12,1,1).data;
       return eye[2]>eye[0] && Journey.tile(3).width===32;
     }""")
+    # All custom bays use the same water mask for walking and car obstacles.
+    assert page.evaluate("""() => {
+      const banks=TrailWorld.getObstacles().filter(o=>o.kind==="coast");
+      for(const [x,y] of [[2740,864],[2460,2080],[1260,357]]){
+        if(!banks.some(o=>o.x0<=x&&o.x1>=x&&o.y0<=y&&o.y1>=y))return false;
+        __mdState().teleport(x,y);
+        const s=__mdState();
+        if(TrailWorld.isWaterAt(s.px,s.py,8))return false;
+      }
+      __mdState().teleport(2740,1040);
+      return true;
+    }""")
+    page.wait_for_timeout(800)  # let the map transition release movement input
+    page.keyboard.down("ArrowUp")
+    page.evaluate("()=>{for(let i=0;i<80;i++)__mdState().stepTrail(.032)}")
+    page.keyboard.up("ArrowUp")
+    assert page.evaluate("""()=>{const {px,py}=__mdState();
+      return py<990 && py>955 && !TrailWorld.isWaterAt(px,py,8)
+    }""")
     for i in range(12):
         page.locator(".trail-q-btn").nth(i).evaluate("button=>button.click()")
         assert page.evaluate("""i=>{

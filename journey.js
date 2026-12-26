@@ -29,26 +29,7 @@ window.Journey = (() => {
       r(x-3,y-3,7,7,ink);r(x-2,y-2,5,5,cream);
       r(x,y-2,1,3,ink);r(x,y,2,1,ink);
     }
-    if(id==='icon'){
-      ['#292449','#494073','#996092','#ed867b','#ffc477','#ffdf94','#409eac','#245679'].forEach((col,i)=>r(0,i*4,32,4,col));
-      for(const [x,y] of [[3,5],[26,7],[8,2],[22,3]]){r(x-1,y,3,1,cream);r(x,y-1,1,3,cream)}
-      ['0110110','1111111','1111111','0111110','0011100','0001000'].forEach((row,y)=>[...row].forEach((v,x)=>{if(+v)dot(13+x,3+y,'#ff4767')}));
-      dot(14,4,'#ffdec6');
-      for(const girl of [false,true]){
-        const x=girl?17:3, y=girl?14:12, hair=girl?'#995133':'#522735',hi=girl?'#dc9554':'#844338';
-        r(x+1,y+10,10,9,ink);r(x,y+12,12,8,ink);r(x+1,y+13,10,7,girl?'#70414a':'#76bca6');
-        r(x+4,y+11,4,3,cream);r(x,y+1,12,girl?14:8,ink);r(x+1,y,10,12,ink);
-        r(x+1,y+1,10,girl?13:7,hair);r(x+2,y+4,8,7,'#ffbf90');r(x+3,y+10,6,2,'#ffbf90');
-        for(const a of [3,8]){r(x+a,y+6,1,2,ink);dot(x+a,y+7,girl?'#624030':'#138aff')}
-        r(x+5,y+9,2,1,'#b65150');
-        if(girl){
-          for(let i=0;i<5;i++){r(x+1,y+1+i,5-i,1,hi);r(x+6+i,y+1+i,5-i,1,hi)}
-          r(x+1,y+6,1,6,hi);r(x+10,y+6,1,5,hi);
-        }else for(const [a,b] of [[-1,2],[1,0],[4,-1],[7,0],[9,2],[4,2],[1,2]]){
-          r(x+a,y+b,4,3,hair);r(x+a+1,y+b-1,2,2,hair);r(x+a+1,y+b,2,1,hi);
-        }
-      }
-    } else if(id===3){
+    if(id===3){
       flag(3,3);flag(24,3);
       for(const x of [2,24]){
         r(x,13,6,17,ink);r(x+1,14,4,15,'#cb7648');r(x+1,15,2,13,cream);
@@ -122,15 +103,24 @@ window.Journey = (() => {
     }
     atlas.set(id,el);return el;
   }
-  function draw(c,id,x,y,s=3){
-    c.save();c.imageSmoothingEnabled=false;
-    c.drawImage(tile(id),Math.round(x)-16*s,Math.round(y)-30*s,32*s,32*s);c.restore();
-  }
-  return {names,tile,draw};
+  return {names,tile};
 })();
 {
-  let hero;
+  let hero,taya;
   Journey.hero = image => {
+    if(image.id==="st-taya"){
+      if(taya)return taya;
+      taya=document.createElement("canvas");
+      taya.width=taya.height=128;
+      const ctx=taya.getContext("2d");
+      ctx.drawImage(image,0,0);
+      // Keep her warm hazel eyes readable at native size, excluding the blink.
+      for(const col of [0,32,96])for(const x of [13,17]){
+        ctx.fillStyle="#422c37";ctx.fillRect(col+x,10,1,1);
+        ctx.fillStyle="#76503e";ctx.fillRect(col+x,11,1,1);
+      }
+      return taya;
+    }
     if(image.id!=="st-sergey")return image;
     if(hero)return hero;
     hero=document.createElement("canvas");

@@ -2264,8 +2264,16 @@
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "rgba(30, 20, 40, 0.22)";
     ctx.fillRect(16, 66, 72, 6);
-    drawCharacter(ctx, "dasha", 16, 22, 2, f, seasonOrWinter, false, "down", { staticFrame: true });
-    drawCharacter(ctx, "misha", 54, 22, 2, f ? ((f + 1) % 4) + 1 : 0, seasonOrWinter, false, "down", { staticFrame: true });
+    // The rotation prompt can be painted before either sprite has decoded.
+    for(const [id,x] of [["st-taya",1],["st-sergey",39]]){
+      const img=document.getElementById(id);
+      if(!img)continue;
+      if(img.naturalWidth) ctx.drawImage(Journey.hero(img),0,0,32,32,x,8,64,64);
+      else if(!img.complete && !img.dataset.rotatePending){
+        img.dataset.rotatePending="1";
+        img.addEventListener("load",()=>renderRotateCouple(canvasEl,0,true),{once:true});
+      }
+    }
     drawPixelHeart(ctx, 46, 4, 2, "#ff4d6d", "#ff99ac");
   }
 
@@ -4732,8 +4740,26 @@
 
   /* ==================== РЕАЛЬНЫЕ ЗДАНИЯ (STARDEW VALLEY 3/4 ПИКСЕЛЬ-АРТ) ==================== */
   function drawLandmark(ctx, type, x, y, s, t, seasonOverride) {
-    const localArt={star:"star",station:"station",dasha_house:1,gym:7,kb_shop:6};
-    if(Object.hasOwn(localArt,type))return Journey.draw(ctx,localArt[type],x+12,y,10);
+    if(type==="star" || type==="station"){
+      const station=type==="station";
+      if(station) drawTownhouse2F(ctx,x,y,5,"ochre",true);
+      else drawHouseSmall(ctx,x,y,4,"blue",false);
+      const px=pxHelper(ctx,x,y,2);
+      if(station){
+        for(let i=-10;i<=10;i++){
+          const h=Math.round(Math.sqrt(100-i*i));
+          px(i,-110-h,1,2*h+1,"#493332");
+          if(h>1)px(i,-109-h,1,2*h-1,"#fbd47b");
+          if(h>3)px(i,-107-h,1,2*h-5,"#fff4d6");
+        }
+        px(-1,-116,2,7,"#4c3541");px(0,-111,5,2,"#4c3541");
+      }else{
+        ["....*....","...***...","*********",".*******.","..*****..","..**.**..",".**...**."].forEach((row,j)=>{
+          [...row].forEach((v,i)=>{if(v==="*")px(i*2-9,j*2-69,2,2,j<3?"#ffed97":"#ffba43")});
+        });
+      }
+      return;
+    }
     const PK = window.PixelKit;
     const px = type==="gym" ? astronPixels(ctx,x,y,s) : pxHelper(ctx,x,y,s);
     const curSeason = seasonOverride
@@ -4997,7 +5023,7 @@
         px(16, -56, 43, 17, "#e31e24");
         px(16, -56, 43, 1, "#ff5258");
         px(16, -40, 43, 1, "#9c1419");
-        drawAstronLogo(ctx, Math.round(x + 16 * s + 2), Math.round(y - 56 * s + 1), 2);
+        drawPixelHeart(ctx,x+30*s,y-56*s,4,"#fff1c8","#ffffff");
 
         // Вертикальный синий зеркальный витраж 2-го этажа башни
         px(24, -37, 26, 13, "#323f4f");
@@ -5227,7 +5253,7 @@
         // The shop keeps its ground footprint; upper floors use the same world ruler as people.
         const storeTop = -26;
         const levelPitch = 20; // 60 world px at 3×, comparable with a 58 px character
-        const occupiedLevels = 8;
+        const occupiedLevels = 4;
         const roofY = storeTop - occupiedLevels * levelPitch - 4;
         const roofRise = -114 - roofY;
         const raised = (originalY) => originalY - roofRise;
@@ -5247,7 +5273,7 @@
           plinth: "#4a352c",
           win: "#293c52",
           lit: "#f7d47c",
-        }, { plinthH: 18, floors: 8, winter: isWinter });
+        }, { plinthH: 18, floors: occupiedLevels, winter: isWinter });
         for (let sx = 1; sx < 17; sx++) {
           const sy = -Math.floor(sx * 0.5);
           px(40 + sx, -25 + sy, 1, 7, "#b53f0a");

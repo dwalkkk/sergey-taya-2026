@@ -27,16 +27,29 @@
         const edge=Math.min(X-2450,3030-X,Y-745,1260-Y);
         if(edge<12+n%19)continue;
         if(path){
-          const seam=Y%16===0||(X+(Y%32?28:0))%60===0;
-          fill(x,y,2,2,seam?'#b57b59':n%6?'#edb974':'#f6c982');
-          if(n%31===0)fill(x,y,3,1,'#ffde99');
-        }else{
-          fill(x,y,2,2,n%11?'#83be73':'#96cd78');
-          if(n%37===1){fill(x,y,2,1,'#468d65');fill(x+1,y-1,1,1,'#468d65')}
-          if(n%161===2){fill(x,y,2,2,'#fffcce');fill(x+1,y,1,1,'#ffc450')}
+          const row=Math.floor(Y/12),u=(X+row*36)%96;
+          const seam=Y%12===0 || u===0;
+          fill(x,y,2,2,seam?"#986342":row%3?"#d99e61":"#d69a58");
+          if(Y%12===4)fill(x,y,2,1,"#efbb7f");
+          if(n%7===0)fill(x,y,3,1,"#b47a4e");
+          if(u===4&&Y%12===8)fill(x,y,1,1,"#724135");
         }
       }
     }
   }
-  Object.assign(Journey,{shore,paint});
+  // Horizontal spans cover the same cells as paint(), including shallow water.
+  // Vehicles, door transfers and both types of walking share these colliders.
+  function addBanks(add){
+    for(const [cx,cy,w,h] of regions){
+      for(let y=cy-h-12;y<=cy+h+12;y+=8){
+        let start=null;
+        for(let x=cx-w-48;x<=cx+w+48;x+=4){
+          const wet=shore(x,y)<2 || shore(x,y+4)<2;
+          if(wet && start===null)start=x;
+          if(!wet && start!==null){add(start-2,y-2,x+2,y+8,"coast");start=null}
+        }
+      }
+    }
+  }
+  Object.assign(Journey,{shore,paint,addBanks});
 })();

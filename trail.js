@@ -118,6 +118,7 @@
 
   function districtAt(wx, wy) {
     const season = seasonAt(wx, wy);
+    if(Math.hypot(wx-2260,wy-925)<180)return {id:season,season,name:"Орлёнок · Звёздный"};
     return {id:season, season, name:Journey.names[monthAt(wx,wy)]};
   }
 
@@ -1356,7 +1357,7 @@
   // extruded right wall. Shadows are ground lighting, not solid structures.
   // The foot collider stays shallow so actors can still pass BEHIND a house.
   const STRUCTURE_ART = {
-    star:[-49,-86,50,1], station:[-54,-71,62,1], dasha_house:[-60,-89,71,1], gym:[-58,-69,76,1], kb_shop:[-45,-217,59,1],
+    star:[-49,-86,50,1], station:[-54,-71,62,1], dasha_house:[-60,-89,71,1], gym:[-58,-69,76,1], kb_shop:[-45,-137,59,1],
     house:[-24,-47,33,1], townhouse2:[-27,-67,37,1], midrise5:[-35,-99,49,1], kiosk:[-23,-38,33,1],
     gazebo:[-23,-42,24,1], yasnaya_tower:[-33,-132,47,3], bus_stop:[-26,-35,31,1], pergola:[-26,-30,26,1],
   };
@@ -2067,6 +2068,8 @@
       if(Journey.shore(x,y)<10 || (Math.abs(x-2740)<215 && Math.abs(y-1000)<148))
         decorItems.splice(i,1);
     }
+    for(const [x,y] of [[2550,985],[2630,986],[2955,986]])
+      decorItems.push({kind:"pine",season:"spring",x,y,s:2});
     const addObs = (x0, y0, x1, y1, kind) => {
       if (x1 - x0 < 6 || y1 - y0 < 5) return;
       obstacles.push({
@@ -2085,7 +2088,7 @@
         let wLeft = 132;
         let wRight = 168;
         let hBase = 84;
-        if (sp.landmark === "star") { wLeft=120; wRight=120; hBase=55; }
+        if (sp.landmark === "star") { wLeft=88; wRight=128; hBase=55; }
         else if (sp.landmark === "station") { wLeft = 156; wRight = 183; hBase = 78; }
         else if (sp.landmark === "dasha_house") { wLeft = 174; wRight = 210; hBase = 84; }
         else if (sp.landmark === "gym") { wLeft = 162; wRight = 225; hBase = 82; }
@@ -2186,6 +2189,7 @@
     }
 
     // 9б. Честные сплошные коллайдеры берегов весеннего ручья и заводи вплотную к перилам мостиков (0 щелей воды!)
+    Journey.addBanks(addObs);
     const addBrookSpan = (yStart, yEnd) => {
       for (let wy = yStart; wy < yEnd; wy += 24) {
         const y0 = wy;
@@ -2991,10 +2995,6 @@
   }
 
   function drawDecorItem(pctx, it, t, story, busBoard, calm = false) {
-    if(["midrise5","townhouse2","house","yasnaya_tower"].includes(it.kind)){
-      const region=monthAt(it.x,it.y);
-      return Journey.draw(pctx,[0,1,2,6,9,1,6,10,9,9,7,1][region],it.x,it.y,it.kind==="house"?5:7);
-    }
     const S = window.PixelSprites;
     if (!S) return;
     switch (it.kind) {
@@ -3110,19 +3110,9 @@
     const minY = snapCamY - 160;
     const maxY = snapCamY + vh + padY;
     const renderList = [];
-    const scenery = (id,x,y,s) => {
+    for(const [id,x,y] of [["boat",2616,901],["boat",2588,2100],["rock",2440,2140],["boat",1170,390],["gate",2740,992]]){
       if(x>=minX && x<=maxX && y>=minY && y<=maxY)
-        renderList.push({x,y,draw:c=>Journey.draw(c,id,x,y,s)});
-    };
-    scenery("boat",2616,901,3);
-    scenery("boat",2588,2100,3);
-    scenery(5,2440,2140,4);
-    scenery("boat",1170,390,3);
-    scenery(3,2740,992,5);
-    for(const x of [2560,2636,2900,2956]) scenery("pine",x,994-(x%3)*8,3);
-    for(let i=0;i<CHEST_COORDS.length;i++){
-      const {x,y}=CHEST_COORDS[i];
-      if(i!==3 && i!==5) scenery(i,x,y-68,3);
+        renderList.push({x,y:id==="gate"?y-35:y,draw:c=>Camp.paint(c,id,x,y)});
     }
     const story = o.story || null;
     const couple = Array.isArray(o.actors) ? o.actors.find(a => a.revealAnchors) : null;
@@ -3567,7 +3557,7 @@
         const theme=chestTheme(sp.monthIdx);
         putLabel(sp.x,sp.y-61,theme ? "Испытание" : sp.label,isNear?"#ffe066":theme?theme.light:"#f5f4f0",12);
       } else if (sp.kind === "building" && !sp.isPavilion) {
-        const by=sp.y-260, boxX=sp.x;
+        const by=sp.y-({star:196,station:341,kb_shop:418,dasha_house:282,gym:246}[sp.landmark]||260), boxX=sp.x;
         const inView=by>snapCamY+20 && by<snapCamY+vh-20;
         if(CT){
           if (inView) {

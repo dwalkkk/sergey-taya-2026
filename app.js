@@ -5426,6 +5426,8 @@
 
   // Сабстеппинг пешей ходьбы (<= 3.5px) с проверкой всех препятствий И припаркованной машины!
   function footHitsObstacle(x, y, hw, hh, ignoreParkedCar) {
+    // The two walkers stand on either side of the logical player centre.
+    if(Journey.shore(x,y)<40 && [-21,0,21].some(dx=>Journey.shore(x+dx,y)<10))return true;
     const TW = window.TrailWorld;
     if (!TW || typeof TW.getObstacles !== "function") return false;
     const obs = TW.getObstacles();
