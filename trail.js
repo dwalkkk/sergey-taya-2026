@@ -1072,67 +1072,27 @@
   }
 
   /* -------------------- Региональная архитектура и сюжетные пропы -------------------- */
-  // Южный кипарис «Орлёнка» (Регионы 1 и 4) с плавным ветром WorldWind (0 джиттера)
-  function drawSouthernCypress(ctx, x, y, s, t, calm) {
-    const step = s || 2.6;
-    const bx = Math.round(x);
-    const by = Math.round(y);
-    const px = makePx(ctx, bx, by, step);
-    const lean = treeLean({ x: bx, y: by }, t || 0, Boolean(calm)) * 0.85;
-    drawUnifiedPropShadow(ctx, bx, by, step, { kind: "tree", rootR: 3, rx: 6, ry: 3, trunkH: 14 });
-    // Неподвижный ствол у земли
-    px(-2, -6, 4, 6, "#3b2618");
-    px(-1, -6, 2, 6, "#69452c");
-    // Плавный наклон хвойной кроны вокруг вершины ствола (без рваного Math.round джиттера!)
-    const layers = [
-      [-6, 12, -11], [-7, 14, -17], [-6, 12, -23],
-      [-5, 10, -29], [-4, 8, -34], [-3, 6, -38], [-1, 3, -41],
-    ];
-    ctx.save();
-    if (Math.abs(lean) >= 0.0005) {
-      const pivotY = Math.round(by - 6 * step);
-      ctx.translate(bx, pivotY);
-      ctx.transform(1, 0, -lean, 1, 0, 0);
-      ctx.translate(-bx, -pivotY);
+  // Logs and flame from the dacha hearth in misha-dasha/farm-interior.js.
+  const hearthCell = document.createElement("canvas");
+  hearthCell.width = hearthCell.height = 32;
+  function drawOrlyonokCampfire(ctx,x,y,s,t,calm) {
+    const c=hearthCell.getContext("2d");
+    c.clearRect(0,0,32,32);
+    if (calm) t=0;
+    const px=(ctx,u,v,w,h,color)=>{
+      ctx.fillStyle=color;
+      ctx.fillRect(u,v-32,w,h);
+    };
+    window.PixelSprites.drawUnifiedShadowWorld(ctx,x,y,2,{kind:"oval",rx:13,ry:3,castY:2,yBase:0});
+    for(const x of [9,15]){px(c,x,55,9,3,"#8c5a37");px(c,x+1,55,7,1,"#c18351");}
+    const v=Math.floor(t*5);
+    for(const [x,base,k] of [[10,6,2],[14,10,0],[18,8,3],[21,6,5]]){
+      const h=base+Math.round(Math.sin(v*.8+k));
+      for(let j=0;j<h;j++){const w=1+Math.min(2,Math.floor(j/3)),a=x+Math.round((1-j/h)*Math.sin(v*.8+k+j*.4));
+        px(c,a-w,55-h+j,w+1,1,j<h*.4?"#da7644":"#f2a04b");if(j>h*.55)px(c,a-1,55-h+j,2,1,"#ffcf70");}
     }
-    const cpx = makePx(ctx, bx, by, step);
-    layers.forEach(([lx, lw, ly], idx) => {
-      cpx(lx - 1, ly, lw + 2, 6, "#132e1d");
-      cpx(lx, ly + 1, lw, 5, idx % 2 === 0 ? "#1f5934" : "#286e40");
-      cpx(lx + 1, ly + 1, Math.max(2, Math.floor(lw * 0.45)), 4, "#469656");
-    });
-    ctx.restore();
-  }
-
-  // Орлятский вечерний костёр с брёвнами для посиделок у моря (Регион 1)
-  function drawOrlyonokCampfire(ctx, x, y, s, t) {
-    const step = s || 2.4;
-    const px = makePx(ctx, x, y, step);
-    const time = t || 0;
-    const pulse = 0.24 + 0.08 * Math.sin(time * 7.2);
-    // Тёплый ореол костра на песке/земле
-    px(-16, -8, 32, 16, `rgba(255, 166, 64, ${pulse.toFixed(2)})`);
-    // Брёвнышки по кругу («Орлятский круг»)
-    px(-18, -11, 10, 4, "#3b2416"); px(-17, -10, 8, 2, "#8c5835");
-    px(8, -11, 10, 4, "#3b2416");  px(9, -10, 8, 2, "#8c5835");
-    px(-17, 5, 10, 4, "#3b2416");   px(-16, 6, 8, 2, "#7a4b2c");
-    px(7, 5, 10, 4, "#3b2416");    px(8, 6, 8, 2, "#7a4b2c");
-    // Каменное кольцо и скрещённые поленья
-    px(-7, -3, 14, 6, "#45413e");
-    px(-6, -2, 12, 4, "#7a736c");
-    px(-5, -2, 10, 2, "#59331d");
-    px(-4, -1, 8, 2, "#ff5c26");
-    // Живое пиксельное пламя
-    const f1 = Math.round(Math.sin(time * 9.5) * 1.3);
-    const f2 = Math.round(Math.cos(time * 11.0) * 1.2);
-    px(-4, -7, 8, 6, "#e8451e");
-    px(-3 + f1, -11, 6, 6, "#ff8c24");
-    px(-2 - f2, -13, 4, 4, "#ffd24d");
-    px(-1 + f1, -9, 3, 4, "#fff7b8");
-    // Искры к звёздному небу
-    const spY = Math.round((time * 14) % 9);
-    px(-2 + f2, -15 - spY, 1, 1, "#ffe066");
-    px(2 - f1, -13 - ((spY + 4) % 9), 1, 1, "#ff944d");
+    px(c,15,53,3,2,"#ffe7a4");
+    ctx.drawImage(hearthCell,x-48,y-72,96,96);
   }
 
   // Зимний дорожный указатель города с тёплым фонарём (Регион 2: Йошкар-Ола / Иркутск · 4 000 км)
@@ -1472,6 +1432,58 @@
   const chunkCache = new Array(CHUNKS_X * CHUNKS_Y).fill(null);
   let minimapBaseCanvas = null;
 
+  const SEASON_NAMES = ["winter", "spring", "autumn", "summer"];
+  let terrainAtlas = null;
+  const TILE = 16;
+  const VARIANTS = 16;
+
+  function getTerrainAtlas() {
+    if (terrainAtlas) return terrainAtlas;
+    const PK = window.PixelKit;
+    const grass = document.createElement("canvas");
+    const dirt = document.createElement("canvas");
+    grass.width = dirt.width = VARIANTS * TILE;
+    grass.height = dirt.height = SEASON_NAMES.length * TILE;
+    const g = grass.getContext("2d");
+    const d = dirt.getContext("2d");
+    SEASON_NAMES.forEach((season, row) => {
+      const pal = PK.PAL.seasons[season];
+      for (let n = 0; n < VARIANTS; n++) {
+        const ax = n * TILE;
+        const ay = row * TILE;
+        PK.grassTile(g, ax, ay, season, 57 + 17 * n, 1);
+        // Утоптанная дорога: крупные тихие пятна и редкие камешки
+        // вместо одинаковых горизонтальных колей в каждом тайле.
+        const rand = mulberry32((n + 11) * 1031);
+        d.fillStyle = pal.pathBase;
+        d.fillRect(ax, ay, TILE, TILE);
+        for (let i = 0; i < 3; i++) {
+          const px = ax + 1 + Math.floor(rand() * 9);
+          const py = ay + 1 + Math.floor(rand() * 11);
+          const w = 3 + Math.floor(rand() * 4);
+          d.fillStyle = i === 1 ? pal.pathHi : pal.pathMid;
+          d.globalAlpha = i === 1 ? 0.42 : 0.58;
+          d.fillRect(px, py, w, 2);
+          d.fillRect(px + 1, py - 1, w - 2, 1);
+          d.fillRect(px + 1, py + 2, w - 2, 1);
+        }
+        d.globalAlpha = 1;
+        if (rand() > 0.22) {
+          const px = ax + 2 + Math.floor(rand() * 10);
+          const py = ay + 2 + Math.floor(rand() * 9);
+          d.fillStyle = pal.pathDark;
+          d.globalAlpha = 0.68;
+          d.fillRect(px, py + 1, 3, 1);
+          d.fillStyle = pal.pathHi;
+          d.fillRect(px, py, 2, 1);
+          d.globalAlpha = 1;
+        }
+      }
+    });
+    terrainAtlas = { grass, dirt };
+    return terrainAtlas;
+  }
+
   function bakeChunk(cx, cy) {
     const PK = window.PixelKit;
     const S = window.PixelSprites;
@@ -1500,25 +1512,14 @@
       if (PK) PK[fn](bctx, 0, 0, sName, seed, 1);
       return b;
     };
-    const grassTileMap = {
-      winter: makeSeasonBuf("winter", "grassTile", 13),
-      spring: makeSeasonBuf("spring", "grassTile", 13),
-      summer: makeSeasonBuf("summer", "grassTile", 13),
-      autumn: makeSeasonBuf("autumn", "grassTile", 13),
-    };
+    const atlas = getTerrainAtlas();
+    const tileVariant = (gx, gy) => Math.floor(hash2(gx + 271, gy - 113) * VARIANTS);
     const stoneTileMap = {
       winter: makeSeasonBuf("winter", "stonePathTile", 19),
       spring: makeSeasonBuf("spring", "stonePathTile", 23),
       summer: makeSeasonBuf("summer", "stonePathTile", 23),
       autumn: makeSeasonBuf("autumn", "stonePathTile", 23),
     };
-    const dirtTileMap = {
-      winter: makeSeasonBuf("winter", "stonePathTile", 17),
-      spring: makeSeasonBuf("spring", "dirtPathTile", 17),
-      summer: makeSeasonBuf("summer", "dirtPathTile", 17),
-      autumn: makeSeasonBuf("autumn", "dirtPathTile", 17),
-    };
-
     const nearBorderX1 = x0 + cw > BORDER_X1 - TRANSITION_BAND && x0 < BORDER_X1 + TRANSITION_BAND;
     const nearBorderX2 = x0 + cw > BORDER_X2 - TRANSITION_BAND && x0 < BORDER_X2 + TRANSITION_BAND;
     const nearBorderY = y0 + ch > BORDER_Y - TRANSITION_BAND && y0 < BORDER_Y + TRANSITION_BAND;
@@ -1531,23 +1532,17 @@
         const ay = ty * T;
         const wxMid = x0 + (ax + T / 2) * 2;
         const wyMid = y0 + (ay + T / 2) * 2;
-        if (!hasSeasonTransition) {
-          const sName = seasonAtRaw(wxMid, wyMid);
-          if (PK) PK.grassTile(ctx, ax, ay, sName, 13 + ((cx + cy) & 3), 1);
-          else {
-            ctx.fillStyle = sName === "winter" ? "#dbe6f5" : "#6ca644";
-            ctx.fillRect(ax, ay, T, T);
-          }
-        } else {
-          const baseSeason = seasonAt(wxMid, wyMid);
-          ctx.drawImage(grassTileMap[baseSeason], ax, ay);
+        const tileX = tileVariant(x0 / (2*T) + tx, y0 / (2*T) + ty) * T;
+        const baseSeason = hasSeasonTransition ? seasonAt(wxMid,wyMid) : seasonAtRaw(wxMid,wyMid);
+        ctx.drawImage(atlas.grass,tileX,SEASON_NAMES.indexOf(baseSeason)*T,T,T,ax,ay,T,T);
+        if (hasSeasonTransition) {
           for (let sy = 0; sy < T; sy += SUB) {
             for (let sx = 0; sx < T; sx += SUB) {
               const swx = x0 + (ax + sx + SUB / 2) * 2;
               const swy = y0 + (ay + sy + SUB / 2) * 2;
               const sSub = seasonAt(swx, swy);
               if (sSub !== baseSeason) {
-                ctx.drawImage(grassTileMap[sSub], sx, sy, SUB, SUB, ax + sx, ay + sy, SUB, SUB);
+                ctx.drawImage(atlas.grass, tileX + sx, SEASON_NAMES.indexOf(sSub)*T + sy, SUB, SUB, ax + sx, ay + sy, SUB, SUB);
               }
               if (sSub === "winter") {
                 if (seasonAt(swx + SUB * 2, swy) !== "winter") {
@@ -1725,8 +1720,11 @@
           ctx.fillRect(ax, ay, 2, 2);
         } else {
           const useStone = sName === "winter" || (wx >= 2450 && wy >= 1200 && wy <= 1760) || (wx >= 1520 && wx <= 2420 && wy <= 740);
-          const srcBuf = useStone ? stoneTileMap[sName === "winter" ? "winter" : "summer"] : dirtTileMap[sName];
-          ctx.drawImage(srcBuf, sx, sy, 2, 2, ax, ay, 2, 2);
+          if (useStone) ctx.drawImage(stoneTileMap[sName === "winter" ? "winter" : "summer"],sx,sy,2,2,ax,ay,2,2);
+          else {
+            const tileX=tileVariant(Math.floor(wx/(2*T)),Math.floor(wy/(2*T)))*T;
+            ctx.drawImage(atlas.dirt,tileX+sx,SEASON_NAMES.indexOf(sName)*T+sy,2,2,ax,ay,2,2);
+          }
           const edge = !roadTypeAt(wx - 4, wy) || !roadTypeAt(wx + 4, wy) || !roadTypeAt(wx, wy - 4) || !roadTypeAt(wx, wy + 4);
           if (edge && smoothNoise(wx / 16, wy / 16) > 0.36) {
             ctx.fillStyle = sName === "winter" ? "#8ea5c4" : (sName === "autumn" ? "#7d522d" : "#786244");
@@ -1752,10 +1750,6 @@
     : null;
 
   const forestSprites = new Map();
-  const treeItems = new WeakMap();
-  const isTree = (it) => it && (it.kind === "pine" || it.kind === "birch" || it.kind === "round_tree");
-
-  // 6 авторских форм лиственных крон и 6 профилей елей/сосен из v151
   const BOUGHS = [
     [[0,0,-2,7,-1,13,3,18,4,26,2,31,4,36],[-1,12,-5,18,-11,20,-14,25,-14,29],[3,18,8,21,12,22,15,28],[4,25,-1,28,-6,32,-5,36],[2,31,7,33,10,37]],
     [[0,0,2,6,1,13,-2,18,-6,23,-7,30,-5,38],[1,11,6,16,8,23,12,27,12,33],[-5,22,-11,25,-15,25,-17,30],[-7,29,-11,32,-12,37],[8,23,5,28,5,33]],
@@ -1765,36 +1759,32 @@
     [[0,0,2,6,0,12,0,17,-3,22,-3,28,-7,35],[0,12,-6,16,-10,17,-13,23,-12,28],[0,17,4,21,7,27,6,35],[-3,27,1,30,2,34],[4,21,10,22,14,26,15,32]],
   ];
   const LEAF_INKS = {
-    spring: [
-      ["#354e40","#52734b","#80a55c","#b2c877","#e1dc9c","#f6f1c8"],
-      ["#694655","#946474","#b97c87","#dca3a6","#f1c3ba","#fff0d6"],
-    ],
-    summer: [
-      ["#253f37","#365c44","#4e8052","#79a25f","#aac375","#d8d694"],
-      ["#25443a","#326448","#468653","#6ba35c","#97bf6d","#cad78c"],
-    ],
-    autumn: [
-      ["#68454a","#9b5541","#c37745","#de9d52","#efbe6b","#f9d99a"],
-      ["#62404a","#853e46","#a84b47","#c96b50","#e89465","#f6bb85"],
-      ["#665035","#937439","#b99845","#d8b454","#efd273","#f9e4a0"],
-    ],
+    spring: [["#354e40","#52734b","#80a55c","#b2c877","#e1dc9c","#f6f1c8"],
+             ["#694655","#946474","#b97c87","#dca3a6","#f1c3ba","#fff0d6"]],
+    summer: [["#253f37","#365c44","#4e8052","#79a25f","#aac375","#d8d694"],
+             ["#25443a","#326448","#468653","#6ba35c","#97bf6d","#cad78c"]],
+    autumn: [["#68454a","#9b5541","#c37745","#de9d52","#efbe6b","#f9d99a"],
+             ["#62404a","#853e46","#a84b47","#c96b50","#e89465","#f6bb85"],
+             ["#665035","#937439","#b99845","#d8b454","#efd273","#f9e4a0"]],
   };
   const NEEDLE_INKS = {
-    winter: ["#304b51","#385d58","#46756a","#698f7e","#9db9a4"],
-    spring: ["#2b463d","#3c6550","#578463","#79a573","#abc589"],
-    summer: ["#263e3a","#335945","#477457","#66916a","#91ab75"],
-    autumn: ["#394b40","#485e46","#637950","#86945e","#b0aa72"],
+    winter:["#304b51","#385d58","#46756a","#698f7e","#9db9a4"],
+    spring:["#2b463d","#3c6550","#578463","#79a573","#abc589"],
+    summer:["#263e3a","#335945","#477457","#66916a","#91ab75"],
+    autumn:["#394b40","#485e46","#637950","#86945e","#b0aa72"],
   };
+  // Six conifer profiles: crown height, lowest live bough, span, lean and
+  // left/right bough lengths from base to tip. Not six recolours of one cone.
   const FIRS = [
-    [37,7,14,1,[1,0.86,0.68,0.49,0.30],[0.91,1,0.62,0.56,0.27]],
-    [40,12,11,-2,[0.81,1,0.85,0.58,0.28],[1,0.77,0.71,0.47,0.31]],
-    [33,6,16,3,[1,0.78,0.62,0.47],[0.70,0.96,0.59,0.35]],
-    [36,13,14,-3,[0.73,0.98,0.62,0.37],[1,0.64,0.76,0.32]],
-    [32,6,12,0,[0.90,1,0.67,0.40],[1,0.78,0.68,0.34]],
-    [39,9,13,2,[0.82,1,0.76,0.60,0.34],[1,0.79,0.84,0.48,0.25]],
+    [37,7,14,1,[1,.86,.68,.49,.30],[.91,1,.62,.56,.27]],
+    [40,12,11,-2,[.81,1,.85,.58,.28],[1,.77,.71,.47,.31]],
+    [33,6,16,3,[1,.78,.62,.47],[.70,.96,.59,.35]],
+    [36,13,14,-3,[.73,.98,.62,.37],[1,.64,.76,.32]],
+    [32,6,12,0,[.90,1,.67,.40],[1,.78,.68,.34]],
+    [39,9,13,2,[.82,1,.76,.60,.34],[1,.79,.84,.48,.25]],
   ];
-
-  // Лесная опушка по внешним сухопутным границам карты (не перекрывает Чёрное море и Байкал!)
+  const treeItems = new WeakMap();
+  const isTree = it => it.kind === "pine" || it.kind === "birch" || it.kind === "round_tree";
   function buildForestEdge() {
     const trees = [];
     for (let cy = 0; cy < CHUNKS_Y; cy++) {
@@ -1861,269 +1851,234 @@
 
   function bakeTree(kind, season, v, flip) {
     const canvas = document.createElement("canvas");
-    const ox = 25;
-    const oy = 46;
-    canvas.width = 60;
-    canvas.height = 60;
-    const g = canvas.getContext("2d");
-    g.imageSmoothingEnabled = false;
-    const pine = kind === "pine";
-    const birch = kind === "birch";
-    const winter = season === "winter";
-    drawUnifiedPropShadow(g, ox, oy, 1, {
-      kind: "tree",
-      rootR: 4,
-      rx: winter && !pine ? 8 : (pine ? 10 : 11),
-      ry: 3,
-      trunkH: pine ? 16 : 19,
+    const ox=25, oy=46;
+    canvas.width=60; canvas.height=60;
+    const g=canvas.getContext("2d",{willReadFrequently:true});
+    g.imageSmoothingEnabled=false;
+    const pine=kind==="pine", birch=kind==="birch", winter=season==="winter";
+    // Bake ONE SE cast in the anchored rows, before any branches or snow.
+    window.PixelSprites.drawUnifiedShadowWorld(g,ox,oy,1,{
+      kind:"tree",rootR:4,rx:winter&&!pine ? 8 : pine ? 10 : 11,ry:3,trunkH:pine ? 16 : 19,
     });
-    const px = (x, h, w, d, col) => {
-      g.fillStyle = col;
-      g.fillRect(ox + Math.round(x), oy - Math.round(h), w, d);
+    const px=(x,h,w,d,col)=>{
+      g.fillStyle=col; g.fillRect(ox+Math.round(x),oy-Math.round(h),w,d);
     };
-    const rng = mulberry32(1709 + v * 113 + (pine ? 41 : birch ? 919 : 0));
-    const bark = birch
-      ? ["#414553","#737982","#b5b4aa","#e9dfc9","#5b5860"]
-      : (winter
-        ? ["#493f4a","#725954","#9b7562","#c59a79","#695660"]
-        : ["#483c3b","#6c5143","#997556","#bd9369","#67554e"]);
-
-    function stick(a, width, taper, snow) {
-      const dots = [];
-      for (let j = 2; j < a.length; j += 2) {
-        const x0 = a[j - 2];
-        const h0 = a[j - 1];
-        const dx = a[j] - x0;
-        const dh = a[j + 1] - h0;
-        const n = Math.max(Math.abs(dx), Math.abs(dh), 1);
-        for (let i = 0; i < n || (i === n && j === a.length - 2); i++) {
-          const u = i / n;
-          const life = (j / 2 - 1 + u) / (a.length / 2 - 1);
-          dots.push([
-            Math.round(x0 + dx * u),
-            Math.round(h0 + dh * u),
-            Math.max(1, Math.round(width + (taper - width) * life)),
-            Math.abs(dx) > 0.7 * Math.abs(dh),
-          ]);
+    const rng=mulberry32(1709+v*113+(pine?41:birch?919:0));
+    const bark=birch ? ["#414553","#737982","#b5b4aa","#e9dfc9","#5b5860"] :
+      winter ? ["#493f4a","#725954","#9b7562","#c59a79","#695660"] :
+      ["#483c3b","#6c5143","#997556","#bd9369","#67554e"];
+    function stick(a,width,taper,snow) {
+      // Integer square stepping makes narrow diagonals connected. Build the
+      // outline first, then light the interior; never stroke antialiased paths.
+      const dots=[];
+      for(let j=2;j<a.length;j+=2){
+        const x0=a[j-2], h0=a[j-1], dx=a[j]-x0, dh=a[j+1]-h0;
+        const n=Math.max(Math.abs(dx),Math.abs(dh),1);
+        for(let i=0;i<n || (i===n && j===a.length-2);i++){
+          const u=i/n, life=(j/2-1+u)/(a.length/2-1);
+          dots.push([Math.round(x0+dx*u),Math.round(h0+dh*u),
+            Math.max(1,Math.round(width+(taper-width)*life)),Math.abs(dx)>.7*Math.abs(dh)]);
         }
       }
-      for (let i = 0; i < dots.length; i++) {
-        const [x, h, w] = dots[i];
-        px(x - (w >> 1), h + (w >> 1), w, w, w === 1 ? bark[4] : bark[0]);
-      }
-      for (let i = 0; i < dots.length; i++) {
-        const [x, h, w, ledge] = dots[i];
-        const l = x - (w >> 1);
-        const top = h + (w >> 1);
-        if (w >= 3) px(l + 1, top - 1, w - 2, w - 2, bark[birch ? 3 : 1]);
-        if (w >= 4) px(l + 1, top - 1, 1, Math.max(1, w - 3), bark[2]);
-        if (w >= 4 && i % 10 < 4) px(l + 1, h, 1, 1, bark[3]);
-        if (birch && w >= 3 && i % 8 === 3) px(l + (i % 3 ? w - 2 : 0), h, 2, 1, bark[0]);
-        if (snow && ledge && h > 10 && i % 12 > 2) {
-          px(l, top + 1, Math.max(1, w - 1), 1, "#b6cadd");
-          if (i % 12 > 4) px(l, top + 2, Math.max(1, w - 2), 1, "#f2eddb");
+      for(const [x,h,w] of dots) px(x-(w>>1),h+(w>>1),w,w,w===1?bark[4]:bark[0]);
+      for(let i=0;i<dots.length;i++){
+        const [x,h,w,ledge]=dots[i], l=x-(w>>1), top=h+(w>>1);
+        if(w>=3) px(l+1,top-1,w-2,w-2,bark[birch ? 3 : 1]);
+        if(w>=4) px(l+1,top-1,1,Math.max(1,w-3),bark[2]);
+        if(w>=4 && i%10<4) px(l+1,h,1,1,bark[3]);
+        if(birch && w>=3 && i%8===3) px(l+(i%3? w-2:0),h,2,1,bark[0]);
+        if(snow && ledge && h>10 && i%12>2) {
+          px(l,top+1,Math.max(1,w-1),1,"#b6cadd");
+          if(i%12>4) px(l,top+2,Math.max(1,w-2),1,"#f2eddb");
         }
       }
     }
-
-    const rootWidth = birch ? 5 : 7;
-    if (winter) {
-      px(-8, 0, 15, 2, "#a4bacd");
-      px(-6, 2, 11, 2, "#c6d9e3");
-      px(-5, 3, 7, 2, "#edf0e7");
+    const rootWidth=birch?5:7;
+    // Ground snow is a shaped bank around, rather than a second ground shadow.
+    if(winter) {
+      px(-8,0,15,2,"#a4bacd");px(-6,2,11,2,"#c6d9e3");px(-5,3,7,2,"#edf0e7");
     }
-    stick([-rootWidth, 0, -3, 1, 0, 5], 2, 4, false);
-    stick([rootWidth, 0, 3, 2, 0, 5], 2, 4, false);
-
-    if (pine) {
-      const [Ht, foot, span, leanF, L, R] = FIRS[v];
-      const p = NEEDLE_INKS[season] || NEEDLE_INKS.summer;
-      stick([0, 0, 0, 7, flip * leanF, Math.round(Ht * 0.56), flip * leanF, Ht - 1], 5, 1, false);
-      for (let k = 0; k < L.length; k++) {
-        const y = foot + Math.round(k * (Ht - foot - 6) / (L.length - 1));
-        const cx = Math.round(leanF * flip * (y / Ht));
-        const left = Math.round(span * (flip < 0 ? R[k] : L[k]));
-        const right = Math.round(span * (flip < 0 ? L[k] : R[k]));
-        const rise = k === L.length - 1 ? Ht - y : Math.round((Ht - foot) / L.length) + 5;
-        for (let x = -left; x <= right; x++) {
-          const u = Math.abs(x) / Math.max(1, x < 0 ? left : right);
-          const teeth = (Math.abs(x * 3 + k * 5) % 9 < 3) ? 1 : 0;
-          const ridge = Math.round(rise * (1 - Math.pow(u, 0.74)));
-          const hem = Math.round(2 * (1 - u)) + teeth - (u > 0.76 ? 2 : 0);
-          const top = y + ridge;
-          const bot = y - 1 + hem;
-          px(cx + x, top, 1, Math.max(1, top - bot + 1), p[0]);
-          if (top - bot > 1) px(cx + x, top - 1, 1, top - bot - 1, p[1]);
-          if (top - bot > 3) px(cx + x, top, 1, Math.max(1, Math.floor((top - bot) * 0.58)), p[x < 0 ? 3 : 2]);
-          if (x < 0 && (x + k * 2) % 6 === 0) px(cx + x, top, 2, 1, p[4]);
-          if (winter && u < 0.9 && ((x + left + k * 3) % 11 > 1 || u < 0.2)) {
-            px(cx + x, top + 1, 1, Math.min(3, top - bot + 1), "#afc7d4");
-            if (x < 2 || u < 0.55) px(cx + x, top + 1, 1, 1, "#edf0e6");
+    stick([-rootWidth,0,-3,1,0,5],2,4,false);
+    stick([rootWidth,0,3,2,0,5],2,4,false);
+    if(pine){
+      const [H,foot,span,lean,L,R]=FIRS[v], p=NEEDLE_INKS[season];
+      stick([0,0,0,7,flip*lean,Math.round(H*.56),flip*lean,H-1],5,1,false);
+      // Back-to-front drooping shelves with an irregular underskirt. Snow
+      // clings to lit shoulders, never to the dark spaces between branches.
+      for(let k=0;k<L.length;k++){
+        const y=foot+Math.round(k*(H-foot-6)/(L.length-1));
+        const cx=Math.round(lean*flip*(y/H));
+        const left=Math.round(span*(flip<0?R[k]:L[k])),right=Math.round(span*(flip<0?L[k]:R[k]));
+        const rise=k===L.length-1?H-y:Math.round((H-foot)/L.length)+5;
+        for(let x=-left;x<=right;x++){
+          const u=Math.abs(x)/(x<0?left:right), teeth=(Math.abs(x*3+k*5)%9<3)?1:0;
+          const ridge=Math.round(rise*(1-Math.pow(u,.74)));
+          const hem=Math.round(2*(1-u))+teeth-(u>.76?2:0);
+          const top=y+ridge, bot=y-1+hem;
+          px(cx+x,top,1,Math.max(1,top-bot+1),p[0]);
+          if(top-bot>1) px(cx+x,top-1,1,top-bot-1,p[1]);
+          if(top-bot>3) px(cx+x,top,1,Math.max(1,Math.floor((top-bot)*.58)),p[x<0?3:2]);
+          if(x<0 && (x+k*2)%6===0) px(cx+x,top,2,1,p[4]);
+          if(winter && u<.9 && ((x+left+k*3)%11>1 || u<.2)){
+            px(cx+x,top+1,1,Math.min(3,top-bot+1),"#afc7d4");
+            if(x<2 || u<.55) px(cx+x,top+1,1,1,"#edf0e6");
           }
         }
       }
     } else {
-      const limbs = BOUGHS[v].map((a) => a.map((n, i) => Math.round(
-        i % 2
-          ? n * (winter ? (birch ? 1.03 : 1) : (birch ? 0.88 : 0.81))
-          : n * flip * (birch ? 0.76 : 1)
-      )));
-      for (let k = limbs.length - 1; k >= 0; k--) {
-        const a = limbs[k];
-        const j = a.length - 4;
-        const x = a[j];
-        const h = a[j + 1];
-        const out = Math.sign(a[j + 2] - x) || ((k % 2 ? 1 : -1) * flip);
-        if (winter) {
-          const q = k === 0 ? 4 : 3;
-          stick([x, h, x - out * q, h + 2, x - out * (q + 1), h + 5 + (k + v) % 2], 2, 1, false);
-          if (k % 2 === 0) stick([a[2], a[3], a[2] + out * 3, a[3] + 3, a[2] + out * 3, a[3] + 6], 1, 1, false);
+      const limbs=BOUGHS[v].map(a=>a.map((n,i)=>Math.round(i%2 ?
+        n*(winter ? (birch?1.03:1) : (birch?.88:.81)) : n*flip*(birch?.76:1))));
+      for(let k=limbs.length-1;k>=0;k--){
+        const a=limbs[k], j=a.length-4, x=a[j], h=a[j+1];
+        const out=Math.sign(a[j+2]-x)||((k%2?1:-1)*flip);
+        if(winter){
+          const q=k===0?4:3;
+          stick([x,h,x-out*q,h+2,x-out*(q+1),h+5+(k+v)%2],2,1,false);
+          if(k%2===0) stick([a[2],a[3],a[2]+out*3,a[3]+3,a[2]+out*3,a[3]+6],1,1,false);
         }
-        stick(a, k === 0 ? (birch ? 5 : 6) : 3, 1, winter);
+        stick(a,k===0?(birch?5:6):3,1,winter);
       }
-      if (winter) {
-        for (let m = 1; m < limbs.length; m++) {
-          const a = limbs[m];
-          let best = 2;
-          let score = 0;
-          for (let j = 2; j < a.length; j += 2) {
-            const q = Math.abs(a[j] - a[j - 2]) / (1 + Math.abs(a[j + 1] - a[j - 1]));
-            if (q > score) { best = j; score = q; }
+      if(winter){
+        // A little ledge of powder on the most level elbow of each bough.
+        // Leave the upright fingers bare, as on a real leafless tree.
+        for(const a of limbs.slice(1)){
+          let best=2,score=0;
+          for(let j=2;j<a.length;j+=2){
+            const q=Math.abs(a[j]-a[j-2])/(1+Math.abs(a[j+1]-a[j-1]));
+            if(q>score){best=j;score=q;}
           }
-          if (score < 0.8) continue;
-          const dx = a[best] - a[best - 2];
-          const dh = a[best + 1] - a[best - 1];
-          const len = Math.abs(dx);
-          for (let i = 1; i < len; i++) {
-            const x = a[best - 2] + Math.sign(dx) * i;
-            const h = Math.round(a[best - 1] + dh * i / len) + 2;
-            px(x, h, 1, 2, "#b7cbdc");
-            px(x, h + 1, 1, 1, i % 5 === 0 ? "#dce4e8" : "#fbf2df");
+          if(score<.8)continue;
+          const dx=a[best]-a[best-2],dh=a[best+1]-a[best-1],len=Math.abs(dx);
+          for(let i=1;i<len;i++){
+            const x=a[best-2]+Math.sign(dx)*i,h=Math.round(a[best-1]+dh*i/len)+2;
+            px(x,h,1,2,"#b7cbdc");px(x,h+1,1,1,i%5===0?"#dce4e8":"#fbf2df");
           }
         }
       } else {
-        const paletteList = LEAF_INKS[season] || LEAF_INKS.summer;
-        const swatch = season === "autumn"
-          ? (birch ? 2 : v % 3)
-          : (season === "spring" ? (birch || v % 3 !== 1 ? 0 : 1) : v % 2);
-        const p = paletteList[swatch % paletteList.length];
-        function tuft(cx, cy, rx, ry, front) {
-          for (let row = -ry; row <= ry; row++) {
-            const wide = Math.sqrt(Math.max(0, 1 - Math.pow(row / (ry + 0.35), 2)));
-            const a = Math.round(rx * wide) + (row % 3 === 0 ? 1 : 0);
-            const b = Math.round(rx * wide) + (row % 4 === 0 ? 1 : 0);
-            const h = cy - row;
-            px(cx - a, h, a + b + 1, 1, p[0]);
-            if (a + b > 2) px(cx - a + 1, h, a + b - 1, 1, row > ry * 0.57 ? p[1] : p[2]);
-            if (row < ry * 0.3 && a > 1) {
-              px(cx - a + 1, h, Math.max(1, Math.round((a + b) * (0.44 - (row / ry) * 0.18))), 1, p[3]);
+        const swatch=season==="autumn"?(birch?2:v%3):season==="spring"?(birch||v%3!==1?0:1):v%2;
+        const p=LEAF_INKS[season][swatch];
+        // Paint clusters from back to front. Fringes and joins break the
+        // circular outline; small two-tone leaf groups describe the light.
+        function tuft(cx,cy,rx,ry,front) {
+          for(let row=-ry;row<=ry;row++){
+            const wide=Math.sqrt(Math.max(0,1-(row/(ry+.35))**2));
+            const a=Math.round(rx*wide)+(row%3===0?1:0);
+            const b=Math.round(rx*wide)+(row%4===0?1:0);
+            const h=cy-row;
+            px(cx-a,h,a+b+1,1,p[0]);
+            if(a+b>2) px(cx-a+1,h,a+b-1,1,row>ry*.57?p[1]:p[2]);
+            if(row<ry*.3 && a>1) px(cx-a+1,h,Math.max(1,Math.round((a+b)*(.44-row/ry*.18))),1,p[3]);
+          }
+          for(let n=0;n<rx+1;n++){
+            const x=cx+Math.round((rng()-.5)*rx*1.35), h=cy+Math.round((rng()-.27)*ry);
+            px(x,h,2,1,p[n%4?3:4]);if(n%3===0)px(x-1,h-1,2,1,p[4]);
+            if(season==="spring" && (n+v)%4===0){
+              px(x,h,2,2,birch?"#dbdd95":"#e7b5b3");px(x,h+1,1,1,birch?p[5]:"#fff0d8");
             }
           }
-          for (let n = 0; n < rx + 1; n++) {
-            const x = cx + Math.round((rng() - 0.5) * rx * 1.35);
-            const h = cy + Math.round((rng() - 0.27) * ry);
-            px(x, h, 2, 1, p[n % 4 ? 3 : 4]);
-            if (n % 3 === 0) px(x - 1, h - 1, 2, 1, p[4]);
-            if (season === "spring" && (n + v) % 4 === 0) {
-              px(x, h, 2, 2, birch ? "#dbdd95" : "#e7b5b3");
-              px(x, h + 1, 1, 1, birch ? p[5] : "#fff0d8");
-            }
+          for(let n=0;n<3;n++){
+            const x=cx-rx+2+Math.floor(rng()*(2*rx-3)),h=cy-ry+1;
+            px(x,h,2,birch?3+n%2:2,p[n%2?1:2]);
           }
-          for (let n = 0; n < 3; n++) {
-            const x = cx - rx + 2 + Math.floor(rng() * Math.max(1, 2 * rx - 3));
-            const h = cy - ry + 1;
-            px(x, h, 2, birch ? 3 + (n % 2) : 2, p[n % 2 ? 1 : 2]);
-          }
-          if (front) px(cx - Math.floor(rx / 2), cy + ry - 2, 2, 1, p[4]);
+          if(front) px(cx-Math.floor(rx/2),cy+ry-2,2,1,p[4]);
         }
-        const tips = limbs.map((a) => [a[a.length - 2], a[a.length - 1]]);
-        for (let j = tips.length - 1; j >= 0; j--) {
-          const [x, h] = tips[j];
-          tuft(x, h - 2, birch ? 3 + (j + v) % 2 : 4 + (j + v) % 2, birch ? 5 + (j % 2) : 4 + (j % 2), false);
+        const tips=limbs.map(a=>[a[a.length-2],a[a.length-1]]);
+        for(let j=tips.length-1;j>=0;j--){
+          const [x,h]=tips[j];
+          tuft(x,h-2,birch?3+(j+v)%2:4+(j+v)%2,birch?5+(j%2):4+(j%2),false);
         }
-        const joint = limbs[0];
-        tuft(joint[6], joint[7] + 5, birch ? 6 : 8, birch ? 7 : 6, true);
-        const side = limbs[1];
-        tuft(side[4], side[5] + 2, birch ? 4 : 6, 5, true);
+        const joint=limbs[0];
+        tuft(joint[6],joint[7]+5,birch?6:8,birch?7:6,true);
+        const side=limbs[1];
+        tuft(side[4],side[5]+2,birch?4:6,5,true);
       }
     }
-    if (winter) {
-      px(-10, 0, 8, 2, "#b4cbd7");
-      px(-9, 1, 6, 1, "#f5f2e7");
-      px(-6, 2, 3, 1, "#e2e8e4");
-      px(3, 0, 6, 2, "#c6d9df");
-      px(4, 1, 4, 1, "#f5f2e7");
-      px(9, 0, 2, 1, "#e7ebdf");
+    if(winter){
+      px(-10,0,8,2,"#b4cbd7");px(-9,1,6,1,"#f5f2e7");px(-6,2,3,1,"#e2e8e4");
+      px(3,0,6,2,"#c6d9df");px(4,1,4,1,"#f5f2e7");px(9,0,2,1,"#e7ebdf");
     } else {
-      px(-5, 1, 2, 2, "#617956");
-      px(-6, 2, 1, 2, "#93a264");
-      px(4, 1, 3, 1, "#747b51");
+      px(-5,1,2,2,"#617956");px(-6,2,1,2,"#93a264");px(4,1,3,1,"#747b51");
     }
-    return { canvas, ox, oy };
+    const rgba=g.getImageData(0,0,canvas.width,canvas.height).data;
+    return {canvas,ox,oy,rgba};
   }
 
   function getTreeArt(item) {
-    let art = treeItems.get(item);
-    if (art) return art;
-    const season = item.season || seasonAt(item.x, item.y) || "summer";
-    const v = Math.floor(hash2(item.x, item.y) * 6);
-    const flip = hash2(item.y + 53, item.x - 19) < 0.5 ? -1 : 1;
-    const key = `${item.kind}:${season}:${v}:${flip}`;
-    art = forestSprites.get(key);
-    if (!art) {
-      art = bakeTree(item.kind, season, v, flip);
-      forestSprites.set(key, art);
-    }
-    treeItems.set(item, art);
+    if(!window.PixelSprites) return null;
+    let art=treeItems.get(item);
+    if(art) return art;
+    const season=item.season||seasonAt(item.x,item.y), v=Math.floor(hash2(item.x,item.y)*6);
+    const flip=hash2(item.y+53,item.x-19)<.5?-1:1;
+    const key=item.kind+":"+season+":"+v+":"+flip;
+    art=forestSprites.get(key);
+    if(!art){art=bakeTree(item.kind,season,v,flip);forestSprites.set(key,art);}
+    treeItems.set(item,art);
     return art;
   }
-
-  const forkHeight = 13;
-  let sceneWindTime = 0;
-  let sceneWindCalm = false;
-
-  function treeLean(it, t, calm) {
-    if (calm) return 0;
-    const WW = window.WorldWind;
-    if (WW && typeof WW.getSway === "function") {
-      return (WW.getSway(it.x, it.y, t) || 0) * 0.040;
+  // The trunk/cast are stationary. Shear the original crown continuously about
+  // its first fork (two image draws, no sequence of whole-art-pixel poses).
+  const forkHeight=13;
+  function treeLean(it,t,calm) {
+    return calm ? 0 : (window.WorldWind?.getSway(it.x,it.y,t) || 0)*.038;
+  }
+  // Curve only the crown. Store fractional pixel *coverage* at the source
+  // resolution; nearest-neighbour scaling of the finished pixels stays on.
+  // A rounding-only shear makes each scanline jump a full display pixel.
+  const crownCache=new Map();
+  let artId=0;
+  function crownPose(art,q) {
+    const key=(art.windId || (art.windId=++artId))*128+q;
+    let c=crownCache.get(key);
+    if(c){crownCache.delete(key);crownCache.set(key,c);return c;}
+    const w=art.canvas.width,h=art.oy-forkHeight,src=art.rgba;
+    c=document.createElement("canvas");c.width=w;c.height=h;
+    const g=c.getContext("2d");g.imageSmoothingEnabled=false;
+    const pixels=g.createImageData(w,h),dst=pixels.data;
+    for(let y=0;y<h;y++){
+      const drift=(h-y-.5)*q/512, shift=Math.floor(drift), f=drift-shift;
+      for(let x=1;x<w-1;x++){
+        const sx=x-shift;
+        if(sx<1||sx>=w)continue;
+        const k=(y*w+sx)*4, d=(y*w+x)*4;
+        const a=src[k+3]*(1-f), b=src[k-1]*f, coverage=a+b;
+        if(!coverage)continue;
+        dst[d+3]=coverage;
+        for(let j=0;j<3;j++)dst[d+j]=(src[k+j]*a+src[k-4+j]*b)/coverage;
+      }
     }
-    return 0;
+    g.putImageData(pixels,0,0);
+    if(crownCache.size>=320)crownCache.delete(crownCache.keys().next().value);
+    crownCache.set(key,c);return c;
+  }
+  function drawForestTree(ctx,item,t=0,calm=false) {
+    const art=getTreeArt(item);
+    if(!art) return;
+    const sc=Math.max(1,Math.round(item.s)), img=art.canvas, w=img.width, h=img.height;
+    const x=Math.round(item.x/sc)*sc-art.ox*sc, y=Math.round(item.y/sc)*sc-art.oy*sc;
+    const lean=treeLean(item,t,calm), fork=art.oy-forkHeight;
+    const q=Math.round(lean*512);
+    if(!q) ctx.drawImage(img,x,y,w*sc,h*sc);
+    else {
+      ctx.drawImage(img,0,fork,w,h-fork,x,y+fork*sc,w*sc,(h-fork)*sc);
+      ctx.drawImage(crownPose(art,q),x,y,w*sc,fork*sc);
+    }
+    window.WorldWind?.fallingLeaves(ctx,item,t,seasonAt,calm);
+  }
+  function treeCovers(it,art,x,y,t,calm) {
+    const sc=Math.max(1,Math.round(it.s)),sy=Math.round(it.y/sc)*sc,sx=Math.round(it.x/sc)*sc;
+    const row=(y-sy)/sc;
+    // Invert the exact same shear before sampling the original alpha mask.
+    const dx=Math.max(0,-row-forkHeight)*treeLean(it,t,calm);
+    return coversPoint(art,Math.floor((x-sx)/sc-dx)+art.ox,Math.floor(row)+art.oy);
+  }
+  let sceneWindTime=0, sceneWindCalm=false;
+
+  function coversPoint(art, x, y) {
+    return x >= 0 && y >= 0 && x < art.canvas.width && y < art.canvas.height
+      && art.rgba[(y * art.canvas.width + x) * 4 + 3] >= 215;
   }
 
-  function drawForestTree(ctx, item, t, calm) {
-    const art = getTreeArt(item);
-    if (!art) return;
-    const sc = Math.max(1, Math.round(item.s || 3));
-    const img = art.canvas;
-    const w = img.width;
-    const h = img.height;
-    const x = Math.round(item.x / sc) * sc - art.ox * sc;
-    const y = Math.round(item.y / sc) * sc - art.oy * sc;
-    const lean = treeLean(item, t || 0, Boolean(calm));
-    const fork = art.oy - forkHeight;
 
-    // Неподвижный ствол и тень у корней
-    ctx.drawImage(img, 0, fork, w, h - fork, x, y + fork * sc, w * sc, (h - fork) * sc);
-
-    // Плавный сдвиг кроны от бегущего фронта ветра WorldWind (0 джиттера, 0 getImageData!)
-    if (Math.abs(lean) < 0.0005) {
-      ctx.drawImage(img, 0, 0, w, fork, x, y, w * sc, fork * sc);
-    } else {
-      const pivotX = x + art.ox * sc;
-      const pivotY = y + fork * sc;
-      ctx.save();
-      ctx.translate(pivotX, pivotY);
-      ctx.transform(1, 0, -lean, 1, 0, 0);
-      ctx.drawImage(img, 0, 0, w, fork, -art.ox * sc, -fork * sc, w * sc, fork * sc);
-      ctx.restore();
-    }
-
-    // Опадающие осенние листья с крон лиственных деревьев
-    if (item.kind !== "pine" && window.WorldWind && typeof window.WorldWind.fallingLeaves === "function") {
-      window.WorldWind.fallingLeaves(ctx, item, t || 0, seasonAt, Boolean(calm));
-    }
-  }
 
   /* -------------------- Единый слой 16-bit nano/ пропов (0 getImageData!) -------------------- */
   const NANO_FILE_MAP = {
@@ -2439,31 +2394,9 @@
     return (dyTop >= t && dyTop <= b) || (dyBot >= t && dyBot <= b);
   }
 
-  function treeCoversPoint(it, worldX, worldY, t, calm) {
-    const sc = Math.max(1, Math.round(it.s || 3));
-    const lean = treeLean(it, t, calm);
-    if (it.kind === "cypress") {
-      const h = (it.y - worldY) / sc;
-      if (h < 2 || h > 41) return false;
-      const dx = (worldX - it.x) / sc - Math.max(0, h - 6) * lean * 0.85;
-      const halfW = h < 8 ? 2.5 : Math.max(2, 7.2 * (1 - Math.max(0, h - 14) / 30));
-      return Math.abs(dx) <= halfW;
-    }
-    const h = (it.y - worldY) / sc;
-    if (h < 2 || h > 42) return false;
-    const dx = (worldX - it.x) / sc - Math.max(0, h - forkHeight) * lean;
-    if (h < 10) return Math.abs(dx) <= 3.5;
-    if (it.kind === "pine") {
-      const halfW = Math.max(2, 14 * (1 - (h - 7) / 34));
-      return Math.abs(dx) <= halfW;
-    }
-    // Лиственная крона (round_tree / birch) — овал над стволом
-    const rx = it.kind === "birch" ? 13 : 16;
-    const ry = 15;
-    const cy = 26;
-    const ex = dx / rx;
-    const ey = (h - cy) / ry;
-    return (ex * ex + ey * ey) <= 1;
+  function treeCoversPoint(it,x,y) {
+    const art=getTreeArt(it);
+    return art && treeCovers(it,art,x,y,sceneWindTime,sceneWindCalm);
   }
 
   // Проверяет, перекрыта ли точка надписи (worldX, labelY) непрозрачным зданием, стендом или кроной впереди героя
@@ -2484,10 +2417,10 @@
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (SOLID_DECOR_ENVELOPES[it.kind] && opaqueStructureAt(it, worldX, labelY, depthY)) return true;
-      if ((isTree(it) || it.kind === "cypress") && it.y + 1 > depthY
+      if (isTree(it) && it.y + 1 > depthY
           && Math.abs(it.x - worldX) < 92 && labelY > it.y - 160 && labelY < it.y + 2) {
-        if (treeCoversPoint(it, worldX, labelY, sceneWindTime, sceneWindCalm)
-            || treeCoversPoint(it, worldX, labelY + 14, sceneWindTime, sceneWindCalm)) {
+        if (treeCoversPoint(it, worldX, labelY)
+            || treeCoversPoint(it, worldX, labelY + 14)) {
           return true;
         }
       }
@@ -2495,8 +2428,8 @@
     for (let i = 0; i < forestEdge.length; i++) {
       const tr = forestEdge[i];
       if (tr.y + 1 <= depthY || Math.abs(tr.x - worldX) >= 92 || labelY <= tr.y - 160 || labelY >= tr.y + 2) continue;
-      if (treeCoversPoint(tr, worldX, labelY, sceneWindTime, sceneWindCalm)
-          || treeCoversPoint(tr, worldX, labelY + 14, sceneWindTime, sceneWindCalm)) {
+      if (treeCoversPoint(tr, worldX, labelY)
+          || treeCoversPoint(tr, worldX, labelY + 14)) {
         return true;
       }
     }
@@ -2746,7 +2679,7 @@
     });
 
     // 3. Сюжетные точки регионов:
-    // 3а. Регион 1: Орлятский костёр и южные кипарисы вдоль набережной Чёрного моря
+    // 3а. Регион 1: Орлятский костёр и сосны вдоль набережной Чёрного моря
     const campX = 445;
     const campY = 1912;
     decorItems.push({ kind: "campfire", x: campX, y: campY, s: 2.5 });
@@ -2756,7 +2689,7 @@
     [370, 520, 725, 1020, 1245, 1380].forEach((cx, idx) => {
       const cy = idx % 2 === 0 ? 2088 : 1875;
       if (!isRoadAt(cx, cy, 24)) {
-        decorItems.push({ kind: "cypress", x: cx, y: cy, s: 2.6 });
+        decorItems.push({ kind: "pine", x: cx, y: cy, s: 2.6 });
         reservedZones.push({ x: cx, y: cy, r: 44 });
       }
     });
@@ -2808,7 +2741,7 @@
       reservedZones.push({ x: fx, y: 1868, r: 46 });
     });
     [1660, 1740, 2180, 2295].forEach((cx) => {
-      decorItems.push({ kind: "cypress", x: cx, y: 2092, s: 2.6 });
+      decorItems.push({ kind: "pine", x: cx, y: 2092, s: 2.6 });
       reservedZones.push({ x: cx, y: 2092, r: 42 });
     });
 
@@ -2995,14 +2928,14 @@
           return { kind: "rock", x: dx, y: dy, s: 2, winter: true };
         }
         if (s === "autumn") {
-          if (r < 0.28) return { kind: "cypress", x: dx, y: dy, s: 2.5 };
+          if (r < 0.28) return { kind: "pine", x: dx, y: dy, s: 2.5 };
           if (r < 0.54) return { kind: "pine", x: dx, y: dy, s: 3, season: "autumn" };
           if (r < 0.70) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "autumn" };
           if (r < 0.86) return { kind: "bush", x: dx, y: dy, s: 2, season: "autumn" };
           return { kind: "flowers", x: dx, y: dy, s: 2, season: "autumn" };
         }
         if (s === "spring") {
-          if (dy > 1500 && r < 0.26) return { kind: "cypress", x: dx, y: dy, s: 2.5 };
+          if (dy > 1500 && r < 0.26) return { kind: "pine", x: dx, y: dy, s: 2.5 };
           if (r < 0.44) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "spring" };
           if (r < 0.62) return { kind: "pine", x: dx, y: dy, s: 3, season: "spring" };
           if (r < 0.78) return { kind: "bush", x: dx, y: dy, s: 2, season: "spring" };
@@ -3084,8 +3017,6 @@
         addObs(it.x - 14, it.y - 8, it.x + 14, it.y + 1, "sign");
       } else if (it.kind === "telegraph_pole" || it.kind === "flagpole" || it.kind === "serge_post") {
         addObs(it.x - 8, it.y - 8, it.x + 8, it.y + 1, "pole");
-      } else if (it.kind === "cypress") {
-        addObs(it.x - 10, it.y - 10, it.x + 10, it.y + 1, "tree_trunk");
       } else if (it.kind === "house") {
         addObs(it.x - 22 * sc, it.y - 19 * sc, it.x + 32 * sc, it.y, "house");
       } else if (it.kind === "townhouse2") {
@@ -3323,8 +3254,7 @@
   function drawDecorItem(pctx, it, t, story, calm) {
     const S = window.PixelSprites;
     switch (it.kind) {
-      case "cypress": drawSouthernCypress(pctx, it.x, it.y, it.s, t, calm); return;
-      case "campfire": drawOrlyonokCampfire(pctx, it.x, it.y, it.s, t); return;
+      case "campfire": drawOrlyonokCampfire(pctx, it.x, it.y, it.s, t, calm); return;
       case "city_sign": drawCityDistanceSign(pctx, it.x, it.y, it.s, t); return;
       case "phone_booth": drawWinterPhoneBooth(pctx, it.x, it.y, it.s, t); return;
       case "telegraph_pole": drawTelegraphPole(pctx, it.x, it.y, it.s); return;
@@ -3385,12 +3315,13 @@
     const snapCamX = Math.floor(camX / 2) * 2;
     const snapCamY = Math.floor(camY / 2) * 2;
     const isCalm = Boolean(o.calm || (quietWeather && quietWeather.matches));
+    sceneWindTime = t || 0;
+    sceneWindCalm = isCalm;
     const rainLevel = typeof o.rainLevel === "number" ? o.rainLevel : 0;
     const weatherQuality = typeof o.quality === "number"
       ? o.quality
       : (typeof o.weatherStep === "number" ? o.weatherStep : 1);
-    sceneWindTime = t || 0;
-    sceneWindCalm = isCalm;
+
 
     pctx.save();
     const sx = (typeof o.scaleX === "number" && o.scaleX > 0) ? o.scaleX : 0.5;
@@ -3507,7 +3438,7 @@
       }
       let sortY = it.y;
       if (it.kind === "park_fountain") sortY = it.y + Math.round(7 * (it.s || 2.1));
-      else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree" || it.kind === "cypress") sortY = it.y + 1;
+      else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree" || it.kind === "pine") sortY = it.y + 1;
       renderList.push({ x: it.x, y: sortY, draw: (c) => drawDecorItem(c, it, t, story, isCalm) });
     }
 

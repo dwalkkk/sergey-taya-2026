@@ -104,14 +104,14 @@
   // One clock drives the autumn ambience, ground, falling drops and the couple.
   // Time advances only on the map: a background tab never fast-forwards a shower.
   function stepRain(r, autumn, onFoot, dt, reduced) {
-    if (autumn && !r.inside) { r.clock=0; r.next=4.8; r.showers=0; r.raining=false; }
+    if (autumn && !r.inside) { r.clock=0; r.next=0.35; r.showers=0; r.raining=false; }
     r.inside=autumn;
     if (autumn) {
       r.clock+=dt;
       if (r.clock>=r.next) {
         r.raining=!r.raining;
         if(r.raining) r.showers++;
-        r.next+=r.raining ? 17+4*Math.sin(r.showers*1.6) : 26+6*Math.cos(r.showers*2.7);
+        r.next+=r.raining ? 17+4*Math.sin(r.showers*1.6) : 13+3*Math.cos(r.showers*2.7);
       }
     } else { r.raining=false; r.clock=0; }
     const toward=(x,target,speed)=>x<target ? Math.min(target,x+dt*speed) : Math.max(target,x-dt*speed);
@@ -172,16 +172,16 @@
   }
   function drops(g,cx,cy,w,h,t,level,seasonAt,quality,calm) {
     if(!(level>.013) || calm)return;
-    const tw=quality>=4?164:quality>=2?127:98, th=77;
-    const dy=t*143,dx=-t*33;
+    const tw=quality>=4?105:quality>=2?75:51, th=47;
+    const dy=t*178,dx=-t*40;
     g.save();
-    g.globalAlpha*=level*.69;
+    g.globalAlpha*=level*.82;
     for(let j=Math.floor((cy-dy-8)/th);j<=Math.floor((cy+h-dy+8)/th);j++)
       for(let i=Math.floor((cx-dx-8)/tw);i<=Math.floor((cx+w-dx+8)/tw);i++){
         const a=seed(i,j),b=seed(j+51,i-9), x=Math.round(i*tw+dx+a*tw),y=Math.round(j*th+dy+b*th);
         if(seasonAt(x,y)!=="autumn")continue;
-        g.fillStyle="#c7dce0";g.fillRect(x,y,2,4);
-        g.fillStyle="#9fbdc4";g.fillRect(x-1,y+4,2,4);if(a>.55)g.fillRect(x-2,y+8,1,3);
+        g.fillStyle="#e3f4ff";g.fillRect(x,y,2,4);
+        g.fillStyle="#b9dbe8";g.fillRect(x-1,y+4,2,4);if(a>.55)g.fillRect(x-2,y+8,1,3);
       }
     g.restore();
   }

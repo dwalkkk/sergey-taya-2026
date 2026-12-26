@@ -5038,34 +5038,44 @@
     });
   }
 
+  function swingOffset(t) {
+    const wave=Math.sin((t || 0)*2.8);
+    return {x:Math.round(wave*2),y:-Math.round(Math.abs(wave))};
+  }
   function drawPergola(ctx, x, y, s, t) {
     const px = pxHelper(ctx, x, y, s);
     drawUnifiedShadow(px, { kind: "box", xLeft: -24, xRight: 24, yBase: 0, height: 24, scale: 0.22 });
     // Задняя резная решётка и 4 деревянных столба
-    px(-24, -24, 4, 25, "#331e12");
-    px(-23, -23, 2, 23, "#6e4226");
-    px(20, -24, 4, 25, "#331e12");
-    px(21, -23, 2, 23, "#6e4226");
+    px(-24, -26, 4, 27, "#331e12");
+    px(-23, -25, 2, 25, "#6e4226");
+    px(20, -26, 4, 27, "#331e12");
+    px(21, -25, 2, 25, "#6e4226");
     px(-20, -20, 40, 14, "#4a2c1a");
     for (let gx = -18; gx <= 16; gx += 4) {
       px(gx, -19, 2, 12, "#6e4226");
     }
-    // Подвесные качели-лавочка внутри
-    const sw = Math.round(Math.sin((t || 0) * 2.2));
-    px(-10, -22, 1, 14, "#262a33");
-    px(9, -22, 1, 14, "#262a33");
-    px(-13 + sw, -9, 26, 4, "#331e12");
-    px(-12 + sw, -8, 24, 2, "#cf8544");
+    // Подвесные качели-лавочка внутри (синхронизировано 1:1 с парой: Math.sin(t * 2.8))
+    const {x:swArt,y:liftArt}=swingOffset(t);
+    const pSteps = 15;
+    for (let ci = 0; ci <= pSteps; ci++) {
+      const u = ci / pSteps;
+      const col = ci % 2 === 0 ? "#4a5263" : "#262a33";
+      px(Math.round(-11 + swArt * u), -24 + ci + Math.round(liftArt * u), 1, 1, col);
+      px(Math.round(10 + swArt * u), -24 + ci + Math.round(liftArt * u), 1, 1, col);
+    }
+    px(-13 + swArt, -9 + liftArt, 26, 4, "#331e12");
+    px(-12 + swArt, -8 + liftArt, 24, 2, "#cf8544");
+    px(-12 + swArt, -8 + liftArt, 24, 1, "#eba463");
     // Крыша-решётка перголы сверху
-    px(-26, -28, 52, 6, "#2b190f");
-    px(-25, -27, 50, 4, "#5e3820");
+    px(-26, -30, 52, 6, "#2b190f");
+    px(-25, -29, 50, 4, "#5e3820");
     for (let rx = -22; rx <= 20; rx += 5) {
-      px(rx, -27, 2, 4, "#875434");
+      px(rx, -29, 2, 4, "#875434");
     }
   }
 
   function drawYasnayaTower(ctx, x, y, s, variant) {
-    // Высотный квартальный дом (реалистичный масштаб: 1-й этаж 25 арт-px = 75 world px, выше персонажей, 0 левитации)ции!)
+    // ЖК «Ясная поляна» (реалистичный масштаб: 1-й торговый этаж 25 арт-px = 75 world px, намного выше персонажей, 0 левитации!)
     const PK = window.PixelKit;
     const step = Math.max(1, Math.round(s));
     const bx = Math.round(x / step) * step;
@@ -5073,7 +5083,8 @@
     const px = pxHelper(ctx, bx, by, step);
     const v = variant || 0;
     const floors = v === 1 ? 4 : 3;
-    const bodyH = floors * 13 + 8;
+    const levelPitch = 20;
+    const bodyH = floors * levelPitch + 8;
     const groundH = 25;
     const topY = -groundH - bodyH;
 
@@ -5098,10 +5109,16 @@
     draw3DFlatRoof(px, -32, 32, topY, 14, {
       out: "#453930", parapet: "#e6e0d3", parapetSide: "#b5aea0", deck: "#686f7d",
     }, { paraH: 4 });
-    // Лифтовая будка на 3D-крыше
-    draw3DSideWall(px, 11, topY - 11, topY - 6, 5, { out: "#453930", wall: "#b5aea0" }, {});
-    px(-5, topY - 11, 16, 6, "#453930");
-    px(-4, topY - 10, 14, 4, "#ded8cb");
+    // Лифтовая будка: передняя и боковая стены плюс собственная кровля.
+    draw3DSideWall(px, 11, topY - 13, topY - 6, 8, {
+      out: "#453930", wall: "#b5aea0", wallDark: "#9b958c",
+    }, {});
+    draw3DFlatRoof(px, -5, 11, topY - 13, 8, {
+      out: "#453930", parapet: "#ddd6c9", parapetSide: "#aaa294", deck: "#848b9b",
+    }, { paraH: 2, noVents: true });
+    px(-5, topY - 13, 16, 8, "#453930");
+    px(-4, topY - 12, 14, 6, "#ded8cb");
+    px(-4, topY - 12, 14, 1, "#c2b9a8");
 
     if (PK) {
       PK.brickWall(ctx, bx - 31 * step, by + topY * step, 62 * step, bodyH * step, {
@@ -5119,15 +5136,16 @@
 
     // Жилые этажи с глубокими синими лоджиями (13 арт-px на этаж)
     for (let fl = 0; fl < floors; fl++) {
-      const fy = topY + 4 + fl * 13;
-      px(-12, fy, 24, 10, "#2c3c52");
-      px(-11, fy + 1, 22, 5, "#5386bd");
+      const fy = topY + 4 + fl * levelPitch;
+      px(-31, fy + 15, 62, 1, "#d5b393");
+      px(-12, fy, 24, 13, "#2c3c52");
+      px(-11, fy + 1, 22, 8, "#5386bd");
       px(-11, fy + 1, 22, 1, "#9ed0fa");
       px(-9, fy + 2, 4, 2, "#cde9ff");
       px(3, fy + 2, 4, 2, "#cde9ff");
-      px(-11, fy + 6, 22, 3, "#dfe5ed");
-      px(-4, fy + 1, 1, 8, "#f2f6fa");
-      px(3, fy + 1, 1, 8, "#f2f6fa");
+      px(-11, fy + 9, 22, 3, "#dfe5ed");
+      px(-4, fy + 1, 1, 11, "#f2f6fa");
+      px(3, fy + 1, 1, 11, "#f2f6fa");
       if (PK) {
         PK.window(ctx, bx - 25 * step, by + fy * step, 8 * step, 9 * step, { lit: (fl + v) % 3 === 0 }, step);
         PK.window(ctx, bx + 17 * step, by + fy * step, 8 * step, 9 * step, { lit: (fl + v) % 2 === 1 }, step);
@@ -5362,15 +5380,15 @@
 
   function drawPlayground(ctx, x, y, s, t) {
     // Живая детская площадка в стиле Stardew Valley 3/4: деревянная башенка с синей черепичной крышей и флажком,
-    // лесенка, объёмная горка с бортиками, зелёные А-образные качели и яркая качалка на тёплом покрытии!
+    // лесенка, объёмная горка с бортиками, широкие парные зелёные А-образные качели и яркая качалка на тёплом покрытии!
     const px = pxHelper(ctx, x, y, s);
-    drawUnifiedShadow(px, { kind: "box", xLeft: -24, xRight: 24, yBase: 5, height: 20, scale: 0.20 });
+    drawUnifiedShadow(px, { kind: "box", xLeft: -24, xRight: 32, yBase: 5, height: 20, scale: 0.20 });
 
-    // Тёплое терракотовое покрытие с деревянным бордюром и цветными классиками
-    px(-24, -5, 48, 12, "#523224");
-    px(-23, -4, 46, 10, "#a86148");
-    px(-22, -3, 44, 8, "#c4795e");
-    px(-22, -3, 44, 1, "#db9276");
+    // Тёплое терракотовое покрытие с деревянным бордюром и цветными классиками (расширено под двухместные качели x = -24..32)
+    px(-24, -5, 56, 12, "#523224");
+    px(-23, -4, 54, 10, "#a86148");
+    px(-22, -3, 52, 8, "#c4795e");
+    px(-22, -3, 52, 1, "#db9276");
     // Яркие вставки-кружочки на покрытии
     px(-3, 1, 3, 2, "#f2c94c");
     px(2, 2, 3, 2, "#6fcf97");
@@ -5407,23 +5425,28 @@
     }
     px(3, -3, 4, 2, "#e88b25");
 
-    // Зелёные парковые качели с А-образными опорами и красными креплениями
-    const sw = Math.round(Math.sin((t || 0) * 2.8));
-    px(7, -21, 3, 21, "#183d22");
-    px(8, -20, 1, 19, "#469e56");
-    px(19, -21, 3, 21, "#183d22");
-    px(20, -20, 1, 19, "#469e56");
-    px(6, -22, 17, 3, "#183d22");
-    px(7, -21, 15, 2, "#2f7d40");
-    px(7, -21, 15, 1, "#5ec26f");
-    px(7, -21, 2, 2, "#e6495c");
-    px(20, -21, 2, 2, "#e6495c");
-    // Цепи и качающееся сиденье
-    px(11, -19, 1, 11, "#38404f");
-    px(16, -19, 1, 11, "#38404f");
-    px(10 + sw, -8, 8, 3, "#4d2812");
-    px(11 + sw, -8, 6, 2, "#f5c84c");
-    px(11 + sw, -8, 6, 1, "#ffe88a");
+    // Широкие двухместные зелёные парковые качели (x = 4..30 арт-px, центр сиденья x = 17 арт-px = +34 world-px)
+    const {x:swArt,y:liftArt}=swingOffset(t);
+    px(5, -25, 3, 25, "#183d22");
+    px(6, -24, 1, 23, "#469e56");
+    px(27, -25, 3, 25, "#183d22");
+    px(28, -24, 1, 23, "#469e56");
+    px(4, -26, 27, 3, "#183d22");
+    px(5, -25, 25, 2, "#2f7d40");
+    px(5, -25, 25, 1, "#5ec26f");
+    px(5, -25, 2, 2, "#e6495c");
+    px(28, -25, 2, 2, "#e6495c");
+    // Цепи под наклоном и широкое парное сиденье (18 арт-px = 36 world-px, 0 касаний стоек!)
+    const cSteps = 15;
+    for (let ci = 0; ci <= cSteps; ci++) {
+      const u = ci / cSteps;
+      const col = ci % 2 === 0 ? "#687387" : "#38404f";
+      px(Math.round(9 + swArt * u), -23 + ci + Math.round(liftArt * u), 1, 1, col);
+      px(Math.round(24 + swArt * u), -23 + ci + Math.round(liftArt * u), 1, 1, col);
+    }
+    px(8 + swArt, -8 + liftArt, 18, 3, "#4d2812");
+    px(9 + swArt, -8 + liftArt, 16, 2, "#f5c84c");
+    px(9 + swArt, -8 + liftArt, 16, 1, "#ffe88a");
 
     // Маленькая пружинная лошадка-качалка спереди слева
     px(-15, 0, 2, 3, "#38404f");
@@ -6215,13 +6238,16 @@
     px(-21, -3, 42, 3, "#54504c");
     px(-21, -3, 42, 1, "#7d7770");
 
-    // Полноростовая остеклённая дверь для покупателей слева (18 арт-px = 54 world px!)
-    px(-19, -18, 10, 18, O);
-    px(-18, -17, 8, 17, "#70452a");
-    px(-17, -15, 6, 8, k === "bakery" ? "#ffe49c" : "#82b7dc");
-    px(-16, -14, 2, 4, "#fff9e2");
-    px(-12, -8, 1, 2, "#ffd966");
-    px(-19, 0, 10, 1, "#a69e94");
+    // Visually usable 39×63 world-px opening; keep the existing centered approach and collision.
+    px(-21, -22, 15, 22, O);
+    px(-20, -21, 13, 21, "#70452a");
+    px(-20, -21, 1, 21, "#976645");
+    px(-19, -19, 10, 11, "#312b2e");
+    px(-18, -18, 8, 9, k === "bakery" ? "#ffe49c" : "#82b7dc");
+    px(-17, -17, 3, 5, "#fff9e2");
+    px(-18, -7, 8, 5, "#815438");
+    px(-10, -8, 1, 2, "#ffd966");
+    px(-21, 0, 15, 1, "#a69e94");
 
     // Большая тёплая витрина справа (-6..+19, y=-19..-7)
     px(-6, -19, 25, 12, "#262f3b");
@@ -6236,7 +6262,7 @@
         px(bx0, -11, 4, 2, "#c76a1c");
       });
     }
-    px(-7, -7, 27, 2, "#ede2cc");
+    px(-6, -7, 26, 2, "#ede2cc");
 
     // Аккуратный полосатый козырёк-маркиза НА ФАСАДЕ над дверью и витриной (под карнизом крыши, с мягкой тенью!)
     px(-21, -20, 42, 1, "rgba(20, 18, 28, 0.28)");
@@ -6291,16 +6317,28 @@
     });
     px(-1, -24, 3, 4, "#382b24");
     px(0, -23, 1, 2, "#ffe880");
-    for (let row = 0; row < 13; row++) {
-      const hw = 22 - Math.floor(row * 1.5);
-      const col = winter
-        ? (row % 2 === 0 ? "#e6f1fc" : "#d0e1f5")
-        : (row % 2 === 0 ? "#a64532" : "#8c3525");
-      px(-hw, -25 - row, hw * 2, 1, col);
-      px(-hw - 1, -25 - row, 1, 1, O);
-      px(hw, -25 - row, 1, 1, O);
+    const roofOut = winter ? "#435570" : "#52281f";
+    const eaveY = -25;
+    const roofH = 14;
+    // Тёмная окантовка и карниз сохраняют силуэт даже на белом снегу.
+    for (let row = 0; row <= roofH; row++) {
+      const span = Math.max(0, Math.round(22 * (1 - row / roofH)));
+      const y = eaveY - row;
+      const seam = row % 4 === 1;
+      const lit = winter ? (seam ? "#b9d1eb" : "#e5f1fc") : (seam ? "#913b29" : "#b94836");
+      const shade = winter ? (seam ? "#88a6cc" : "#abc8e8") : (seam ? "#702e23" : "#8e392c");
+      // Соседние строки нахлёстываются, не образуя пунктир на скате.
+      const prevSpan = Math.min(22, Math.round(22 * (1 - (row - 1) / roofH)));
+      px(-prevSpan, y, prevSpan * 2 + 1, 1, roofOut);
+      if (span > 1) {
+        px(-span + 1, y, span * 2 - 1, 1, lit);
+        const darkWidth = Math.max(1, Math.round(span * 0.62));
+        px(span - darkWidth, y, darkWidth, 1, shade);
+      }
     }
-    px(-1, -39, 3, 2, "#e8be4a");
+    px(-22, eaveY + 1, 45, 2, roofOut);
+    px(-21, eaveY + 1, 43, 1, winter ? "#7897bd" : "#864736");
+    px(-1, eaveY - roofH - 2, 3, 2, "#e8be4a");
   }
 
   function drawBenchVariant(ctx, x, y, s, variant, withHeart, t) {

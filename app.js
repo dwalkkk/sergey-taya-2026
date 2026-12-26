@@ -3792,7 +3792,7 @@
       Number.isFinite(a.x + a.y) &&
       !(state.worldPose?.kind === "snow_angels");
     if (allowSpeakerZoom) {
-      return { target: touchControls() ? 1.60 : 1.72, fx: a.x, fy: a.y - 26, speed: 5.5, isSpeaker: true };
+      return { target: touchControls() ? 1.24 : 1.32, fx: a.x, fy: a.y - 26, speed: 5.5, isSpeaker: true };
     }
     if (state.cinematic) {
       const kf = sampleCinematicFrame(state.cinematic);
@@ -7601,8 +7601,9 @@
         lastIsInt = false;
         const artW = Math.max(180, Math.round((cw * effDpr) / k));
         const artH = Math.min(maxArtH, Math.max(120, Math.round((ch * effDpr) / k)));
-        canvas.width = artW;
-        canvas.height = artH;
+        // Keep the field of view while preserving each world pixel.
+        canvas.width = artW * 2;
+        canvas.height = artH * 2;
         state.mapBaseVW = artW * 2;
         state.mapBaseVH = artH * 2;
       }
@@ -7884,8 +7885,8 @@
     const stepDt = Math.min(0.05, Math.max(0, dt || 0));
     const zk = 1 - Math.exp(-(desired.speed || 5.2) * stepDt);
     state.camZoom.cur += (desired.target - state.camZoom.cur) * zk;
-    if (desired.target === 1 && Math.abs(state.camZoom.cur - 1) < 0.002) {
-      state.camZoom.cur = 1;
+    if (Math.abs(state.camZoom.cur - desired.target) < 0.002) {
+      state.camZoom.cur = desired.target;
     }
     const z = Math.max(1, state.camZoom.cur);
 
@@ -12029,7 +12030,7 @@
       tries += 1;
       if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
         const s = document.createElement("script");
-        s.src = "epilogue.js?v=155";
+        s.src = "epilogue.js?v=156";
         s.async = true;
         s.dataset.epilogueRetry = "1";
         document.head.appendChild(s);
