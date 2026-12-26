@@ -1663,7 +1663,6 @@
         S.drawCharacter(ctx, "taya", tayaX - 16, footY - 46 - stepBob, 2, marchFrame, "spring", false, "up", { ceremonial: true });
         S.drawCharacter(ctx, "sergey", sergeyX - 16, footY - 46 - stepBob, 2, marchFrame, "spring", false, "up", { ceremonial: true });
       }
-      drawCeremonialSashOverlay(ctx, tayaX, footY, stepBob);
       drawCeremonialSashOverlay(ctx, sergeyX, footY, stepBob);
 
       // Парадный шнур флагштока в руках Знаменной группы

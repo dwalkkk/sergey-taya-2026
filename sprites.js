@@ -63,7 +63,7 @@
 
   const WARDROBE_TAYA_CATALOG = {
     top: [
-      { id: "auto", label: "По сезону" },
+      { id: "auto", label: "Основной образ" },
       { id: "summer", label: "Тёмно-синий свитер" },
       { id: "autumn", label: "Шоколадный свитшот" },
       { id: "sweater_cream", label: "Кремовый свитер" },
@@ -72,7 +72,7 @@
       { id: "ceremonial", label: "Знаменная форма" },
     ],
     bottom: [
-      { id: "auto", label: "По сезону" },
+      { id: "auto", label: "Основной образ" },
       { id: "jeans", label: "Голубые джинсы" },
       { id: "jeans_dark", label: "Тёмные джинсы" },
       { id: "jeans_cream", label: "Светлые брюки" },
@@ -89,7 +89,7 @@
 
   const WARDROBE_SERGEY_CATALOG = {
     top: [
-      { id: "auto", label: "По сезону" },
+      { id: "auto", label: "Основной образ" },
       { id: "summer", label: "Чёрное поло" },
       { id: "polo_white", label: "Белое поло" },
       { id: "polo_navy", label: "Синее поло" },
@@ -99,7 +99,7 @@
       { id: "ceremonial", label: "Знаменная форма" },
     ],
     bottom: [
-      { id: "auto", label: "По сезону" },
+      { id: "auto", label: "Основной образ" },
       { id: "trousers", label: "Чёрные брюки" },
       { id: "jeans_blue", label: "Синие джинсы" },
       { id: "winter_pants", label: "Зимние ботинки" },
@@ -285,7 +285,36 @@
     return c;
   }
 
+  // The supplied PNGs have four directions and four 32px cells per row.
+  // Keep the engine's existing column layout for portraits, emotes and walking.
+  const mainFallback = { sergey_main: "sergey_summer", taya_main: "taya_summer", taya_flag_guard: "taya_ceremonial" };
+
   function getMcpSheetCanvas(key) {
+    if (mainFallback[key] && !heroCanvases.has(key)) {
+      const source = document.getElementById(key);
+      if (!source || !source.complete || source.naturalWidth !== 128 || source.naturalHeight !== 128) {
+        if (source && !source.complete) source.onload = () => emoteCharCellCache.clear();
+        return getMcpSheetCanvas(mainFallback[key]);
+      }
+      const sheet = document.createElement("canvas");
+      sheet.width = 320;
+      sheet.height = 256;
+      const ctx = sheet.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      const rows = [0, 1, 2, 3, 1, 2, 1, 2];
+      // The third front cell is a blink, never a passing step.
+      const columns = [1, 0, 3, 0, 0, 2, 1, null, 0, 2];
+      rows.forEach((r, y) => columns.forEach((c, x) => {
+        if (c === null) {
+          // Special poses are absent from the four-column sheets.
+          ctx.drawImage(getMcpSheetCanvas(mainFallback[key]), 224, r * 32, 32, 32, 224, y * 32, 32, 32);
+        } else {
+          // Source feet end at y=30, the game's ground line is y=29.
+          ctx.drawImage(source, c * 32, r * 32 + 1, 32, 31, x * 32, y * 32, 32, 31);
+        }
+      }));
+      heroCanvases.set(key, sheet);
+    }
     if (!heroCanvases.has(key)) {
       heroCanvases.set(key, decodeRleSheet(heroSheets[key]));
     }
@@ -305,20 +334,8 @@
 
   function resolveSeasonalSheetKey(who, seasonOrWinter, opts) {
     const isTaya = isTayaWho(who);
-    if (opts && opts.ceremonial) {
-      return isTaya ? "taya_ceremonial" : "sergey_ceremonial";
-    }
-    if (seasonOrWinter === "ceremonial") {
-      return isTaya ? "taya_ceremonial" : "sergey_ceremonial";
-    }
-    let mode = "autumn";
-    if (seasonOrWinter === true || seasonOrWinter === "winter") mode = "winter";
-    else if (seasonOrWinter === false || seasonOrWinter === "summer") mode = "summer";
-    else if (seasonOrWinter === "spring" || seasonOrWinter === "autumn") mode = "autumn";
-    if (!isTaya) {
-      return mode === "winter" ? "sergey_winter" : (mode === "summer" ? "sergey_summer" : "sergey_autumn");
-    }
-    return mode === "winter" ? "taya_winter" : (mode === "summer" ? "taya_summer" : "taya_autumn");
+    if (!isTaya) return "sergey_main";
+    return opts?.ceremonial || seasonOrWinter === "ceremonial" ? "taya_flag_guard" : "taya_main";
   }
 
   function resolveWardrobeSheets(who, seasonOrWinter, opts) {
@@ -330,8 +347,17 @@
     const w = (opts && opts.wardrobeOverride) || (heroKey ? wardrobePrefs[heroKey] : null);
     if (!w) return { topKey: seasonalKey, bottomKey: seasonalKey, splitY: 0, acc: "none" };
 
-    let topKey = seasonalKey;
-    let bottomKey = seasonalKey;
+    const top = w.top || "auto";
+    const bottom = w.bottom || "auto";
+    const isTaya = heroKey === "taya";
+    if ((top === "auto" || top === "summer" || (isTaya && top === "ceremonial")) &&
+        (bottom === "auto" || (top !== "ceremonial" && bottom === (isTaya ? "jeans" : "trousers")))) {
+      const key = top === "ceremonial" ? "taya_flag_guard" : seasonalKey;
+      return { topKey: key, bottomKey: key, splitY: 0, acc: w.acc || "none" };
+    }
+    // Explicit alternate clothes use matching upper and lower body geometry.
+    let topKey = mainFallback[seasonalKey];
+    let bottomKey = topKey;
     if (heroKey === "taya") {
       if (w.top === "summer") topKey = "taya_summer";
       else if (w.top === "autumn") topKey = "taya_autumn";
@@ -875,7 +901,7 @@
     const height = splitY || 32;
     ctx.drawImage(getMcpSheetCanvas(topKey), sx, sy, 32, height, dx, dy, size, height * unit32);
     if (!opts?.pose) {
-      const bob = sourceCol === 1 || sourceCol === 3;
+      const bob = !mainFallback[topKey] && (sourceCol === 1 || sourceCol === 3);
       drawWardrobeAccessory(ctx, who, acc, dir || (flipX ? "left" : "right"), dx, dy, unit32, bob ? -1 : 0);
     }
     ctx.restore();
@@ -7195,7 +7221,7 @@
     saveWardrobePrefs,
     resolveWardrobeSheets,
     drawWardrobeAccessory,
-    buildWardrobeVariantCanvas: (key) => heroSheets[key] ? getMcpSheetCanvas(key) : null,
+    buildWardrobeVariantCanvas: (key) => (heroSheets[key] || mainFallback[key]) ? getMcpSheetCanvas(key) : null,
     WARDROBE_CATALOG,
     getDashaSlim,
     setDashaSlim,
