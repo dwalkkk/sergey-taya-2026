@@ -42,18 +42,18 @@
 | `step_stone` | Шаги по брусчатке, камню и плитке | `footstepBus` |
 | `step_wood` | Шаги по деревянному мосту и дубовому паркету | `footstepBus` |
 | `step_leaves` | Шаги по сухим осенним листьям | `footstepBus` |
-| `step_carpet` | Шаги по коврам и полам в помещениях | `footstepBus` |
+| `step_carpet` | Шаги по коврам и резиновому полу зала «Астрон» | `footstepBus` |
 | `trees_wind` | Бесшовный луп шелеста ветра в кронах деревьев | `treesBus` |
 | `nature_summer` | Бесшовный луп весенне-летней природы и птиц | `natureBus` |
 | `nature_autumn` | Бесшовный луп осенней природы и листвы | `natureBus` |
 | `nature_winter` | Бесшовный луп зимнего морозного воздуха | `natureBus` |
 | `nature_pond` | Бесшовный луп воды у июньского пруда | `natureBus` |
 | `type_click` | Короткие клики печати букв субтитров | `dialogueBus` |
-| `punch` | Ударные акценты и эффекты действий | `sfxBus` |
-| `whoosh` | Взмахи, рывок и переходы | `sfxBus` |
-| `clink` | Звон ключей, посуды и дверных ручек | `sfxBus` |
+| `punch` | Удары в боях (гопники и босс Королёва) | `sfxBus` |
+| `whoosh` | Взмахи, рывок и махи гирей | `sfxBus` |
+| `clink` | Звон блинов штанги, шейкера и дверных ручек | `sfxBus` |
 | `paper` | Шелест страниц альбома, дневника и записок | `sfxBus` |
-| `engine` | Бесшовный луп мотора Lamborghini | `sfxBus` |
-| `horn` | Клаксон Lamborghini | `sfxBus` |
-| `swing` | Скрип качелей | `sfxBus` |
+| `engine` | Бесшовный луп мотора Audi RS | `sfxBus` |
+| `horn` | Клаксон Audi RS | `sfxBus` |
+| `swing` | Скрип качелей во дворе дома Даши | `sfxBus` |
 | `firework` | Залпы и треск финального новогоднего салюта | `sfxBus` |

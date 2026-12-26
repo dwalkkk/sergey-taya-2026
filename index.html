@@ -9,45 +9,41 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Серёжа и Тая" />
+  <meta name="apple-mobile-web-app-title" content="Тася и Серёжа" />
   <meta name="theme-color" content="#24191e" />
-  <title>Серёжа и Тая — Наша история</title>
+  <title>Тася и Серёжа - Игра о нашем 2026</title>
   <link rel="preload" href="fonts/minecraft.ttf" as="font" type="font/ttf" crossorigin>
 
-  <link rel="manifest" href="manifest.json?v=156" />
+  <link rel="manifest" href="manifest.json?v=157" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=156" />
-  <link rel="stylesheet" href="map-ui.css?v=156" />
-  <link rel="stylesheet" href="story-polish.css?v=156" />
-  <link rel="stylesheet" href="seasons.css?v=156" />
-  <link rel="stylesheet" href="finale-controls.css?v=156" />
+  <link rel="stylesheet" href="styles.css?v=157" />
+  <link rel="stylesheet" href="map-ui.css?v=157" />
+  <link rel="stylesheet" href="story-polish.css?v=157" />
+  <link rel="stylesheet" href="seasons.css?v=157" />
+  <link rel="stylesheet" href="finale-controls.css?v=157" />
   <style>
     #rpg-portrait.rpg-portrait {box-sizing:content-box;flex:0 0 48px;width:48px;height:48px;image-rendering:pixelated}
     @media (max-width:1000px),(max-height:600px) {
       #rpg-portrait.rpg-portrait {flex-basis:32px;width:32px;height:32px}
     }
   </style>
+  <link rel="stylesheet" href="our-story.css?v=157">
 </head>
 <body class="app-loading">
-  <div hidden aria-hidden="true">
-    <img id="sergey_main" src="media/sprites/nano_sergey_taya/sergey_main_32.png?v=156" fetchpriority="high">
-    <img id="taya_main" src="media/sprites/nano_sergey_taya/taya_main_32.png?v=156" fetchpriority="high">
-    <img id="taya_flag_guard" src="media/sprites/nano_sergey_taya/taya_flag_guard_32.png?v=156" fetchpriority="high">
-  </div>
   <div id="version-gate" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="version-gate-title" style="display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;padding:16px;background:#24191e;color:#fff5e4;font-family:'MinecraftPixel',monospace;text-align:center;">
     <div style="max-width:440px;width:100%;padding:20px 18px;background:#2c1e26;border:3px solid #f5d33f;box-shadow:0 6px 0 #140c10;">
       <h2 id="version-gate-title" style="margin:0 0 12px;font-size:16px;font-weight:400;color:#ffe07d;line-height:1.4;">Нет такой версии</h2>
       <p id="version-gate-sub" style="margin:0 0 18px;font-size:12px;font-weight:400;color:#f3e6d3;line-height:1.6;"></p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <button id="btn-version-current" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">Открыть v156</button>
+        <button id="btn-version-current" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">Открыть v140</button>
         <button id="btn-version-reload" class="pixel-btn pixel-btn-light pixel-btn-sm" type="button">Обновить</button>
       </div>
     </div>
   </div>
   <script>
     (function () {
-      var CURRENT_VER = "156";
+      var CURRENT_VER = "157";
       window.__MD_APP_VERSION = CURRENT_VER;
       try {
         var params = new URLSearchParams(window.location.search);
@@ -91,16 +87,15 @@
       } catch (_) {}
     })();
   </script>
-
   <!-- Обязательный экран установки PWA на экран «Домой» (только для iOS вне standalone) -->
   <div id="ios-install-gate" class="ios-install-gate hidden" role="dialog" aria-modal="true" aria-labelledby="ios-install-title">
     <div class="ios-install-card">
       <div class="ios-install-visual">
-        <img class="ios-install-app-icon" src="media/sprites/ui/apple-touch-icon.png" alt="Серёжа и Тая" draggable="false" />
+        <img class="ios-install-app-icon" src="media/sprites/ui/apple-touch-icon.png" alt="Тася и Серёжа" draggable="false" />
       </div>
       <div class="ios-install-content">
         <h2 id="ios-install-title" class="ios-install-title">Добавь игру на экран «Домой»</h2>
-        <p class="ios-install-sub">Так наша история откроется на весь экран, как настоящее приложение</p>
+        <p class="ios-install-sub">Так игра откроется на весь экран, как настоящее приложение</p>
         <ol class="ios-install-steps" id="ios-install-steps">
           <li class="ios-install-step">
             <span class="ios-step-num">1</span>
@@ -133,7 +128,7 @@
       </div>
       <h2 class="rotate-title">Поверни телефон</h2>
       <p class="rotate-sub">Игра работает в горизонтальном режиме, поверни iPhone набок</p>
-      <canvas id="rotate-couple" class="rotate-couple" width="104" height="76" aria-label="Серёжа и Тая"></canvas>
+      <canvas id="rotate-couple" class="rotate-couple" width="104" height="76" aria-label="Тася и Серёжа"></canvas>
     </div>
   </div>
 
@@ -148,11 +143,11 @@
         <div class="title-center">
           <div class="title-hero">
             <h1 class="pixel-logo" id="title-logo">
-              <span id="title-left">СЕРЁЖА</span>
+              <span id="title-left">ТАСЯ</span>
               <img class="px-ui-icon px-logo-heart" src="media/sprites/ui/heart.png" alt="" draggable="false" />
-              <span id="title-right">ТАЯ</span>
+              <span id="title-right">СЕРЁЖА</span>
             </h1>
-            <p class="title-subtitle" id="title-subtitle">от «Звёздного» — в закат</p>
+            <p class="title-subtitle" id="title-subtitle">игра о нашем 2026</p>
           </div>
 
           <div class="title-actions">
@@ -160,8 +155,8 @@
               <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /> <span id="btn-start-label">Загрузка...</span>
             </button>
             <div class="title-sub-actions">
-              <button id="btn-title-wardrobe" class="pixel-btn pixel-btn-light pixel-btn-sm title-wardrobe-btn" type="button" title="Выбрать одежду для Серёжи и Таи"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=156" alt="" draggable="false" /> Гардероб</button>
-              <button id="btn-title-settings" class="pixel-btn pixel-btn-light pixel-btn-sm title-settings-btn" type="button" title="Настройки игры"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=156" alt="" draggable="false" /> Настройки</button>
+              <button id="btn-title-wardrobe" class="pixel-btn pixel-btn-light pixel-btn-sm title-wardrobe-btn" type="button" title="Выбрать одежду для Таси и Серёжи"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /> Гардероб</button>
+              <button id="btn-title-settings" class="pixel-btn pixel-btn-light pixel-btn-sm title-settings-btn" type="button" title="Настройки игры"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" /> Настройки</button>
               <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Звук</button>
               <button id="btn-reset-progress" class="pixel-btn pixel-btn-dark pixel-btn-sm title-reset-btn hidden" type="button" title="Сбросить прогресс и начать с дневника">Начать заново</button>
             </div>
@@ -172,7 +167,7 @@
               </div>
             </div>
             <div id="reset-confirm-box" class="reset-confirm-box hidden" role="alert">
-              <span class="reset-confirm-text">Начать нашу историю с самой первой страницы?</span>
+              <span class="reset-confirm-text">Начать 2026 с самой первой страницы?</span>
               <div class="reset-confirm-btns">
                 <button id="btn-reset-confirm" class="pixel-btn pixel-btn-gold pixel-btn-xs" type="button">Да, заново</button>
                 <button id="btn-reset-cancel" class="pixel-btn pixel-btn-light pixel-btn-xs" type="button">Отмена</button>
@@ -180,37 +175,37 @@
             </div>
           </div>
         </div>
-        <p class="title-progress" id="title-progress">для Таи и Серёжи · наше путешествие через города</p>
+        <p class="title-progress" id="title-progress">для тебя, Тася · начни наше путешествие по 2026</p>
       </div>
     </section>
 
-    <!-- ======================== ЭКРАН 2: ОТКРЫТЫЙ МИР НАШЕЙ ИСТОРИИ И ИНТЕРЬЕРЫ ======================== -->
-    <section id="screen-map" class="screen screen-map" aria-label="Карта нашей истории">
+    <!-- ======================== ЭКРАН 2: КАРТА-ТРОПИНКА 2026 И ИНТЕРЬЕРЫ ======================== -->
+    <section id="screen-map" class="screen screen-map" aria-label="Карта нашего 2026">
       <canvas id="map-canvas" class="full-canvas"></canvas>
       <canvas id="map-text-canvas" class="full-canvas map-text-canvas" aria-hidden="true"></canvas>
 
-      <!-- HUD открытого мира: Дневник нашей истории и Главы слева, кнопки и мини-карта справа, быстрые действия снизу -->
-      <aside id="trail-chapters-panel" class="trail-chapters-panel" aria-label="Дневник нашей истории">
+      <!-- HUD открытого мира: Дневник 2026 и Альбомы слева, кнопки и мини-карта справа, быстрые действия снизу -->
+      <aside id="trail-chapters-panel" class="trail-chapters-panel" aria-label="Дневник 2026">
         <button id="btn-diary-toggle" class="diary-mobile-toggle" type="button" aria-expanded="false" aria-controls="diary-panel-body">
           <span class="diary-toggle-title">Дневник</span>
-          <span class="diary-toggle-count" id="diary-toggle-count">0/7</span>
+          <span class="diary-toggle-count" id="diary-toggle-count">0/12</span>
           <img id="diary-toggle-arrow" class="px-ui-icon diary-toggle-arrow" src="media/sprites/ui/arrow_down.png" alt="" draggable="false" />
         </button>
         <div id="diary-panel-body" class="diary-panel-body">
           <div class="trail-chapters-head" id="trail-chapters-head">
             <div class="trail-ch-head-main">
-              <span class="trail-ch-names">Наша история</span>
-              <span class="trail-ch-count" id="trail-ch-count">0 / 7</span>
+              <span class="trail-ch-names">Дневник 2026</span>
+              <span class="trail-ch-count" id="trail-ch-count">0 / 12</span>
             </div>
             <button id="btn-diary-close" class="diary-close-btn" type="button" aria-label="Свернуть дневник" title="Свернуть дневник">
               <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" />
             </button>
           </div>
           <p id="diary-pause-note" class="diary-pause-note">Движение на паузе. Сверни дневник, чтобы идти дальше.</p>
-          <button id="diary-guide-note" class="diary-guide-note" type="button" title="Отметить текущий шаг дневника на карте">Найди дневник на тропинке у берега</button>
+          <button id="diary-guide-note" class="diary-guide-note" type="button" title="Отметить текущий шаг дневника на карте">Найди дневник на тропинке</button>
           <div class="trail-panel-tabs" role="tablist">
             <button id="tab-btn-quests" class="trail-tab-btn is-active" type="button" role="tab" aria-selected="true">Путь</button>
-            <button id="tab-btn-albums" class="trail-tab-btn" type="button" role="tab" aria-selected="false">Главы</button>
+            <button id="tab-btn-albums" class="trail-tab-btn" type="button" role="tab" aria-selected="false">Месяцы</button>
           </div>
           <div id="trail-quests-list" class="trail-quests-list"></div>
           <div id="trail-chapters-list" class="trail-chapters-list hidden"></div>
@@ -218,17 +213,17 @@
       </aside>
 
       <div id="trail-top-right" class="trail-top-right">
-        <button id="btn-trail-wardrobe" class="trail-sq-btn" type="button" title="Гардероб" aria-label="Гардероб"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=156" alt="" draggable="false" /></button>
-        <button id="btn-trail-settings" class="trail-sq-btn" type="button" title="Настройки" aria-label="Настройки"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=156" alt="" draggable="false" /></button>
+        <button id="btn-trail-wardrobe" class="trail-sq-btn" type="button" title="Гардероб" aria-label="Гардероб"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /></button>
+        <button id="btn-trail-settings" class="trail-sq-btn" type="button" title="Настройки" aria-label="Настройки"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" /></button>
         <button id="btn-trail-music" class="trail-sq-btn is-music-on" type="button" title="Звук" aria-label="Звук"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /></button>
         <button id="btn-trail-finale" class="trail-sq-btn" type="button" title="Финал" aria-label="Финал"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" /></button>
         <button id="btn-trail-home" class="trail-sq-btn" type="button" title="На стартовый экран" aria-label="На старт"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
       </div>
 
       <div id="trail-bottom-nav" class="trail-bottom-nav">
-        <button id="btn-trail-prev" class="pixel-btn pixel-btn-light trail-prev-btn" type="button" title="Сесть в нашу Lamborghini" aria-label="К машине">Машина</button>
+        <button id="btn-trail-prev" class="pixel-btn pixel-btn-light trail-prev-btn" type="button" title="Сесть в нашу Audi RS" aria-label="К машине">Машина</button>
         <button id="btn-trail-next" class="pixel-btn pixel-btn-gold trail-next-btn" type="button">
-          <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /> <span id="trail-next-label">Наша история</span>
+          <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /> <span id="trail-next-label">Дневник 2026</span>
         </button>
       </div>
 
@@ -245,7 +240,7 @@
 
       <div id="chapter-banner" class="chapter-banner hidden" aria-live="polite">
         <div class="chapter-banner-pill" id="chapter-banner-num">Глава 1</div>
-        <div class="chapter-banner-month" id="chapter-banner-month">1 ноября 2024</div>
+        <div class="chapter-banner-month" id="chapter-banner-month">Январь</div>
       </div>
 
       <!-- Верхний HUD внутри интерьеров -->
@@ -253,14 +248,14 @@
         <div class="hud-left">
           <button id="btn-map-home" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> Назад</button>
           <div class="hud-pill">
-            <span class="hud-city" id="hud-city">Орлёнок</span>
+            <span class="hud-city" id="hud-city">Медведево</span>
             <span class="hud-sep">·</span>
             <span id="map-progress">0/0</span>
           </div>
         </div>
         <div class="hud-right">
-          <button id="btn-map-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Гардероб" aria-label="Гардероб"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=156" alt="" draggable="false" /></button>
-          <button id="btn-map-settings" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Настройки" aria-label="Настройки"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=156" alt="" draggable="false" /></button>
+          <button id="btn-map-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Гардероб" aria-label="Гардероб"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /></button>
+          <button id="btn-map-settings" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Настройки" aria-label="Настройки"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" /></button>
           <button id="btn-music-toggle" class="pixel-btn pixel-btn-xs pixel-btn-dark is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Звук</button>
           <button id="btn-map-places" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">Места</button>
           <button id="btn-map-finale" class="pixel-btn pixel-btn-xs pixel-btn-gold" type="button"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" /> Финал</button>
@@ -269,26 +264,27 @@
 
       <!-- Трекер текущей цели -->
       <div id="quest-pill" class="quest-pill" aria-live="polite">
-        <span id="quest-text">Подними на берегу «Дневник нашей истории»</span>
+        <span id="quest-text">Подними на тропинке «Дневник 2026»</span>
       </div>
 
-      <!-- Мини-карта открытого мира -->
-      <div class="minimap-wrap" id="minimap-wrap" aria-label="Мини-карта путешествия" title="Кликни по карте, чтобы поставить метку">
+      <!-- Мини-карта открытого города -->
+      <div class="minimap-wrap" id="minimap-wrap" aria-label="Мини-карта Йошкар-Олы" title="Кликни по карте, чтобы поставить метку">
         <canvas id="minimap-canvas" width="156" height="104"></canvas>
       </div>
 
-      <!-- Бесшовный встроенный HUD сюжетных церемоний -->
+      <!-- Бесшовный встроенный HUD школьного сценария (урок -> битва с боссом Королёвой прямо в классе!) -->
       <div id="school-scenario-hud" class="school-scenario-hud hidden" aria-live="polite">
         <div class="ss-top-row">
-          <span id="ss-title" class="ss-title">Знаменная группа</span>
+          <span id="ss-title" class="ss-title">Урок в гимназии</span>
           <span id="ss-hearts" class="ss-hearts">5 / 5</span>
+          <button type="button" class="pixel-btn pixel-btn-xs pixel-btn-dark hidden" id="btn-yard-leave">Уйти без боя</button>
         </div>
         <div class="ss-bar-track">
           <div id="ss-bar-fill" class="ss-bar-fill" style="width: 0%"></div>
           <div id="ss-bar-mid" class="ss-bar-mid hidden"></div>
         </div>
         <div class="ss-sub-row">
-          <span id="ss-quote" class="ss-quote">Держи ритм торжественного марша</span>
+          <span id="ss-quote" class="ss-quote">Передавай записки, пока учитель пишет</span>
           <span id="ss-ult" class="ss-ult"></span>
         </div>
       </div>
@@ -307,16 +303,16 @@
 
       <!-- Подсказка при приближении к достопримечательности -->
       <button id="map-prompt" class="map-prompt hidden" type="button">
-        <span class="prompt-month" id="prompt-month">1 ноября 2024</span>
-        <span class="prompt-place" id="prompt-place">ВДЦ «Орлёнок» · д/л «Звёздный»</span>
+        <span class="prompt-month" id="prompt-month">Февраль</span>
+        <span class="prompt-place" id="prompt-place">Набережная Брюгге</span>
         <span class="prompt-cta">Нажми E, чтобы войти</span>
       </button>
 
       <!-- Сенсорные и экранные элементы управления (пиксельный джойстик в стиле Minecraft Bedrock + кнопки действия) -->
       <div class="gamepad-controls" aria-label="Управление персонажем">
         <div id="touch-dpad" class="mc-joystick" role="application" aria-label="Джойстик движения">
-          <img class="mc-joy-base" src="media/sprites/ui/mc_joy_base.png?v=156" alt="" draggable="false" aria-hidden="true" />
-          <img id="mc-joy-knob" class="mc-joy-knob" src="media/sprites/ui/mc_joy_knob.png?v=156" alt="" draggable="false" aria-hidden="true" />
+          <img class="mc-joy-base" src="media/sprites/ui/mc_joy_base.png?v=98" alt="" draggable="false" aria-hidden="true" />
+          <img id="mc-joy-knob" class="mc-joy-knob" src="media/sprites/ui/mc_joy_knob.png?v=98" alt="" draggable="false" aria-hidden="true" />
         </div>
 
         <div class="gamepad-hint" id="gamepad-hint">
@@ -336,27 +332,26 @@
           </button>
         </div>
       </div>
-      <!-- Кинематографические полосы и кнопка мгновенного пропуска кат-сцен -->
+      <!-- Кинематографические полосы и кнопка мгновенного пропуска кат-сцен (Вариант 3А) -->
       <div id="cine-bar-top" class="cine-bar cine-bar-top" aria-hidden="true"></div>
       <div id="cine-bar-bot" class="cine-bar cine-bar-bot">
         <span id="cine-caption" class="cine-caption"></span>
         <button id="btn-cine-skip" class="pixel-btn pixel-btn-xs pixel-btn-dark cine-skip-btn" type="button">Пропустить</button>
       </div>
     </section>
-
     <div id="places-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Наши места">
       <div class="places-card">
         <header class="places-header">
           <h3>Наши места</h3>
           <button id="btn-places-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" /></button>
         </header>
-        <p class="places-tip">Выбери важную точку нашей истории или открой альбом глав:</p>
+        <p class="places-tip">Выбери место на карте или открой календарь:</p>
         <div id="places-grid" class="places-grid"></div>
       </div>
     </div>
 
-    <!-- Экран 3: Альбом главы -->
-    <section id="screen-calendar" class="screen screen-calendar" aria-label="Альбом главы">
+    <!-- Экран 3: Календарь месяца -->
+    <section id="screen-calendar" class="screen screen-calendar" aria-label="Календарь месяца">
       <div class="calendar-stage">
         <div class="calendar-book" id="calendar-book">
           <div class="binder-rings" aria-hidden="true">
@@ -366,16 +361,17 @@
           <header class="cal-header">
             <div class="cal-title-row">
               <div class="cal-heading-group">
-                <h2 class="cal-month-title" id="cal-month-title">1 НОЯБРЯ <span class="cal-year">2024</span></h2>
-                <p class="cal-subtitle" id="cal-subtitle">Знакомство в «Звёздном»</p>
+                <h2 class="cal-month-title" id="cal-month-title">Январь <span class="cal-year">2026</span></h2>
+                <p class="cal-subtitle" id="cal-subtitle">Начинаем наш 2026 вместе</p>
               </div>
-              <div class="cal-place-tag" id="cal-place-tag">ВДЦ «Орлёнок» · д/л «Звёздный»</div>
+              <div class="cal-place-tag" id="cal-place-tag">Царевококшайский кремль</div>
               <div class="cal-nav-arrows">
-                <button id="btn-prev-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Предыдущая глава" aria-label="Предыдущая глава"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
-                <button id="btn-next-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Следующая глава" aria-label="Следующая глава"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
+                <button id="btn-prev-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Предыдущий месяц" aria-label="Предыдущий месяц"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
+                <button id="btn-next-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Следующий месяц" aria-label="Следующий месяц"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
               </div>
             </div>
 
+            <div id="st-strip" aria-label="Снимки и видео за месяц"></div>
             <div class="voice-bar" id="voice-bar">
               <button id="btn-voice-play" class="voice-play-btn" type="button" aria-label="Воспроизвести голосовое"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
               <span class="voice-label" id="voice-label">1 голосовое</span>
@@ -399,7 +395,7 @@
           <footer class="cal-footer">
             <div class="cal-footer-left">
               <span class="cal-progress" id="cal-progress">просмотрено 0 из 0</span>
-              <span class="cal-hint-desktop">стрелки или клик по дню - открыть</span>
+              <button class="st-read" id="st-read" type="button">История</button><button class="st-read" id="st-pics" type="button">Альбом</button>
               <span class="cal-scroll-hint">Ещё недели ниже ↓</span>
             </div>
             <button id="btn-to-map" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">
@@ -416,7 +412,7 @@
 
       <div class="finale-header">
         <button id="btn-finale-map" class="pixel-btn pixel-btn-sm pixel-btn-dark" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> Карта</button>
-        <h2 class="finale-badge">Наша история в одном сердце</h2>
+        <h2 class="finale-badge">Наш 2026 в одном сердце</h2>
         <button id="btn-finale-motion" class="pixel-btn pixel-btn-sm pixel-btn-dark" type="button" aria-label="Пауза анимации сердца" aria-pressed="false">Пауза</button>
       </div>
 
@@ -424,12 +420,12 @@
 
       <div class="finale-footer">
         <button id="btn-replay-finale" class="pixel-btn pixel-btn-dark" type="button" aria-label="Повторить анимацию сердца и салют">Салют ещё раз</button>
-        <button id="btn-open-finale-gallery" class="pixel-btn pixel-btn-dark" type="button">Все фото <span id="finale-gallery-total"></span></button>
+        <button id="btn-open-finale-gallery" class="pixel-btn pixel-btn-dark" type="button">Галерея <span id="finale-gallery-total"></span></button>
         <button id="btn-open-letter" class="pixel-btn pixel-btn-gold" type="button">
           Письмо <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
         </button>
-        <button id="btn-open-epilogue" class="pixel-btn pixel-btn-dark epilogue-btn" type="button">
-          В закат на Lambo <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
+        <button id="btn-epilogue" class="pixel-btn pixel-btn-dark epilogue-btn" type="button">
+          Эпилог 2035 <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
         </button>
       </div>
     </section>
@@ -438,11 +434,11 @@
       <section class="finale-gallery">
         <header class="finale-gallery-head">
           <div class="finale-gallery-heading">
-            <h2 id="finale-gallery-title">Все фото нашей истории</h2>
+            <h2 id="finale-gallery-title">Галерея 2026</h2>
             <span id="finale-gallery-count" role="status"></span>
           </div>
           <div class="finale-gallery-controls">
-            <select id="finale-gallery-filter" aria-label="Глава воспоминаний"><option value="all">Все главы</option></select>
+            <select id="finale-gallery-filter" aria-label="Месяц воспоминаний"><option value="all">Весь год</option></select>
             <button id="btn-close-finale-gallery" class="pixel-btn pixel-btn-dark" type="button" aria-label="К сердцу"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" /></button>
           </div>
         </header>
@@ -474,6 +470,8 @@
         </div>
 
         <div class="mem-text-col">
+          <div id="mem-load-feedback" class="hidden"><p id="mem-load-note" class="mem-caption" style="font-family:var(--font-pixel);font-size:clamp(14px,3.8vmin,18px);line-height:1.35" role="status"></p>
+          <button type="button" class="pixel-btn pixel-btn-sm pixel-btn-light hidden" id="btn-mem-retry" style="min-height:44px">Повторить</button></div>
           <span id="mem-badge" class="mem-badge hidden"></span>
           <p id="mem-caption" class="mem-caption"></p>
           <p id="mem-date" class="mem-date"></p>
@@ -481,23 +479,23 @@
       </div>
     </div>
 
-    <!-- Модалка письма для Таи -->
-    <div id="letter-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Письмо для Таи">
+    <!-- Модалка новогоднего письма -->
+    <div id="letter-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Письмо на годовщину">
       <div class="letter-card">
         <div class="tape-strip" aria-hidden="true"></div>
         <button id="btn-letter-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" /></button>
-        <h3 id="letter-title" class="letter-title">Любимая Тая</h3>
+        <h3 id="letter-title" class="letter-title">С первой годовщиной, Тася</h3>
         <div id="letter-body" class="letter-body"></div>
         <div class="letter-actions">
           <button id="btn-restart" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">В начало</button>
           <button id="btn-letter-back" class="pixel-btn pixel-btn-light pixel-btn-sm" type="button">К сердцу</button>
-          <button id="btn-letter-epilogue" class="pixel-btn pixel-btn-dark pixel-btn-sm" type="button">Эпилог · В закат</button>
+          <button id="btn-letter-epilogue" class="pixel-btn pixel-btn-dark pixel-btn-sm" type="button">Эпилог 2035</button>
         </div>
         <p class="letter-credits">Источники звуков и лицензии указаны в media/sfx/CREDITS.md</p>
       </div>
     </div>
 
-    <!-- Все интерактивные мини-игры и церемонии работают бесшовно прямо на канвасе комнаты без модальных окон -->
+    <!-- Все 5 тренажёров зала «Астрон» (включая Бит-шейкер) работают бесшовно прямо на канвасе зала без модальных окон -->
 
     <!-- Кнопка редактора -->
     <button id="btn-open-editor" class="editor-fab hidden" type="button" title="Редактор контента" aria-label="Открыть редактор"><img class="px-ui-icon" src="media/sprites/ui/edit.png" alt="" draggable="false" /></button>
@@ -512,7 +510,7 @@
 
         <div class="editor-tabs">
           <button class="editor-tab active" data-tab="general" type="button">Общее</button>
-          <button class="editor-tab" data-tab="months" type="button">Главы и фото</button>
+          <button class="editor-tab" data-tab="months" type="button">Месяцы и фото</button>
           <button class="editor-tab" data-tab="export" type="button">Сохранить</button>
         </div>
 
@@ -531,11 +529,11 @@
               <input id="ed-subtitle" type="text" />
             </label>
             <label class="ed-field">
-              <span>Заголовок письма</span>
+              <span>Заголовок новогоднего письма</span>
               <input id="ed-finale-title" type="text" />
             </label>
             <label class="ed-field">
-              <span>Текст письма</span>
+              <span>Текст новогоднего письма</span>
               <textarea id="ed-finale-letter" rows="5"></textarea>
             </label>
             <label class="ed-checkbox">
@@ -546,15 +544,15 @@
 
           <div class="editor-pane" id="pane-months">
             <label class="ed-field">
-              <span>Выбери главу</span>
+              <span>Выбери месяц</span>
               <select id="ed-month-select"></select>
             </label>
             <label class="ed-field">
-              <span>Название места</span>
+              <span>Название места в Йошкар-Оле</span>
               <input id="ed-month-place" type="text" />
             </label>
             <label class="ed-field">
-              <span>Подпись главы</span>
+              <span>Подпись месяца (рукописный текст)</span>
               <input id="ed-month-subtitle" type="text" />
             </label>
 
@@ -566,7 +564,7 @@
               </label>
               <label class="ed-field">
                 <span>Путь к файлу (media/audio/...)</span>
-                <input id="ed-voice-src" type="text" placeholder="media/audio/ch01.m4a" />
+                <input id="ed-voice-src" type="text" placeholder="media/audio/feb.m4a" />
               </label>
               <label class="ed-file-btn">
                 Выбрать аудио с ПК (для предпросмотра)
@@ -577,7 +575,7 @@
 
             <div class="ed-box">
               <div class="ed-box-head">
-                <h4>Воспоминания главы</h4>
+                <h4>Воспоминания месяца</h4>
                 <button id="btn-ed-add-mem" class="pixel-btn pixel-btn-sm pixel-btn-gold" type="button">Добавить</button>
               </div>
               <div id="ed-memories-list" class="ed-memories-list"></div>
@@ -603,17 +601,17 @@
 
     <audio id="voice-audio" preload="metadata"></audio>
 
-    <!-- ======================== МОДАЛКА ГАРДЕРОБА ======================== -->
-    <div id="wardrobe-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Гардероб Серёжи и Таи">
+    <!-- ======================== МОДАЛКА ГАРДЕРОБА (v98) ======================== -->
+    <div id="wardrobe-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Гардероб Таси и Серёжи">
       <div class="wardrobe-card">
         <header class="wardrobe-header">
           <div class="wardrobe-title-wrap">
-            <img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=156" alt="" draggable="false" />
+            <img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" />
             <h2 class="wardrobe-title">Гардероб</h2>
           </div>
           <div class="wardrobe-hero-switch" role="tablist" aria-label="Выбор героя">
-            <button id="btn-wardrobe-taya" class="wd-seg-btn is-active" type="button" role="tab" aria-selected="true">Тая</button>
-            <button id="btn-wardrobe-sergey" class="wd-seg-btn" type="button" role="tab" aria-selected="false">Серёжа</button>
+            <button id="btn-wardrobe-dasha" class="wd-seg-btn is-active" type="button" role="tab" aria-selected="true">Тася</button>
+            <button id="btn-wardrobe-misha" class="wd-seg-btn" type="button" role="tab" aria-selected="false">Серёжа</button>
           </div>
           <button id="btn-wardrobe-close" class="ssp-close-btn" type="button" aria-label="Закрыть гардероб">
             <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" />
@@ -654,12 +652,12 @@
       </div>
     </div>
 
-    <!-- ======================== МОДАЛКА НАСТРОЕК ИГРЫ ======================== -->
+    <!-- ======================== МОДАЛКА НАСТРОЕК ИГРЫ (v98) ======================== -->
     <div id="game-settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Настройки игры">
       <div class="gset-card">
         <header class="wardrobe-header">
           <div class="wardrobe-title-wrap">
-            <img class="px-ui-icon" src="media/sprites/ui/settings.png?v=156" alt="" draggable="false" />
+            <img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" />
             <h2 class="wardrobe-title">Настройки</h2>
           </div>
           <button id="btn-gset-close" class="ssp-close-btn" type="button" aria-label="Закрыть настройки">
@@ -710,7 +708,8 @@
             <p class="gset-shortcut-note">Громкость и внешний вид можно менять и с карты.</p>
             <div class="gset-link-list">
               <button id="btn-gset-open-sound" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Настройки звука</button>
-              <button id="btn-gset-open-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=156" alt="" draggable="false" /> Гардероб</button>
+              <a id="settings-editor-link" class="pixel-btn pixel-btn-xs pixel-btn-light hidden" href="admin/" title="Редактор содержания игры">Редактор содержания</a>
+              <button id="btn-gset-open-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /> Гардероб</button>
             </div>
             <div class="gset-actions">
               <button id="btn-gset-reset-prog" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">Сброс игры</button>
@@ -720,7 +719,7 @@
       </div>
     </div>
 
-    <!-- Компактная 16-битная пиксельная панель настроек звука -->
+    <!-- Компактная 16-битная пиксельная панель настроек звука (v86) -->
     <div id="sound-settings-panel" class="sound-settings-panel hidden" role="dialog" aria-modal="false" aria-label="Настройки звука">
       <header class="ssp-header">
         <span class="ssp-title">Настройки звука</span>
@@ -782,11 +781,11 @@
       <div class="ach-icon"><img class="px-ui-icon" src="media/sprites/ui/crown.png" alt="" draggable="false" /></div>
       <div class="ach-body">
         <span class="ach-kicker">Достижение открыто</span>
-        <strong id="ach-title" class="ach-title">Знаменная группа «Орлёнка»</strong>
+        <strong id="ach-title" class="ach-title">Постоянный пассажир №30</strong>
       </div>
     </div>
 
-    <!-- Сюжетный оверлей -->
+    <!-- Сюжетный оверлей (ночёвка в сентябре / обратный отсчёт перед финалом) -->
     <div id="story-overlay" class="story-overlay hidden" aria-live="polite">
       <div class="story-overlay-inner">
         <p id="story-overlay-text" class="story-overlay-text"></p>
@@ -834,23 +833,29 @@
       }, 10000);
     })();
   </script>
-  <script src="pixelkit.js?v=156" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=156" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=156" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=156" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="world-wind.js?v=156"></script>
-  <script src="trail.js?v=156" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=156" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="media/sfx/sfx-data.js?v=156"></script>
-  <script src="media/sfx/sfx-cozy.js?v=156"></script>
-  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=156"><\/script>')</script>
-  <script src="farm-layout.js?v=156"></script>
-  <script src="farm-interior.js?v=156"></script>
-  <script src="farm-hud-tutorial.js?v=156"></script>
-  <script src="seasons.js?v=156"></script>
-  <script src="epilogue.js?v=156" async></script>
-  <script src="story-polish.js?v=156"></script>
-  <script src="audio-tuning.js?v=156"></script>
-  <script src="app.js?v=156" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <div hidden>
+    <img id="st-sergey" src="media/sprites/couple/sergey_main_32.png?v=157">
+    <img id="st-taya" src="media/sprites/couple/taya_main_32.png?v=157">
+    <img id="st-flag" src="media/sprites/couple/taya_flag_guard_32.png?v=157">
+  </div>
+  <script src="our-story.js?v=157"></script>
+  <script src="pixelkit.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="world-wind.js?v=157"></script>
+  <script src="trail.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="content-catalog.js?v=157"></script>
+  <script src="content-runtime.js?v=157"></script>
+  <script src="media/sfx/sfx-data.js?v=157"></script>
+  <script src="media/sfx/sfx-cozy.js?v=157"></script>
+  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=157"><\/script>')</script>
+  <script src="boss-arena.js?v=157"></script>
+  <script src="seasons.js?v=157"></script>
+  <script src="epilogue.js?v=157" async></script>
+  <script src="story-polish.js?v=157"></script>
+  <script src="audio-tuning.js?v=157"></script>
+  <script src="app.js?v=157" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

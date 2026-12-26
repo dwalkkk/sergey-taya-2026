@@ -69,14 +69,12 @@
   ];
   const names = {carrot:"Морковь",strawberry:"Клубника",pumpkin:"Тыква",sunflower:"Подсолнух",potato:"Картофель",blueberry:"Черника",melon:"Дыня",
     egg:"Яйцо",eggs:"Яйца",milk:"Молоко",fish:"Рыба",herb:"Зелень",herbs:"Зелень",wood:"Дерево",stone:"Камень"};
-  const talk = ["Садись рядом. Чайник уже закипел, почти как в наши уютные вечера.",
-    "Слышишь, как потрескивает камин? Как хорошо, что 4 000 км давно позади.",
-    "Оставим эти две кружки на столе до утра — и на фото из «Орлёнка» посмотрим?",
-    "Так тепло, что сегодня мы никуда не спешим. Вся жизнь рядом."];
-  const fortunes = ["Сегодня стоит накрыть на двоих: за чаем найдутся самые тёплые слова.",
+  const talk = ["Садись рядом. Чайник ещё горячий.","Слышишь, как потрескивает дерево? Посидим ещё немного.",
+    "Оставим эти две кружки на столе до утра?","Так хорошо, что сегодня мы никуда не спешим."];
+  const fortunes = ["Сегодня стоит накрыть на двоих: за чаем найдутся нужные слова.",
     "Маленькая радость уже рядом. Приберегите друг для друга первую ягоду.",
-    "Сегодня можно никуда не спешить. На крыльце и у пруда хватит места для двоих.",
-    "Хороший день для общего дела — шаг в шаг, как когда-то в «Звёздном»."];
+    "Сегодня можно никуда не спешить. На крыльце хватит места для двоих.",
+    "Хороший день для общего дела. Один ставит чайник, другой достаёт кружки."];
 
   let active=false,state={},cb={},roomId="house",room=rooms.house,W=room.cols*T,H=room.rows*T;
   let pieces=[],stations=[],by={},solids=[],nav=null,player=null,partner=null,guestPresent=false;
@@ -461,8 +459,8 @@
     const supplied=Array.isArray(cb.recipes)?cb.recipes:state.recipes;
     const list=Array.isArray(supplied)?supplied.filter(r=>r&&typeof r.id==="string"&&typeof r.name==="string"&&r.ingredients&&typeof r.ingredients==="object").slice(0,5):[];
     recipes=list.length===5?list:defaults;
-    player={who:state.hero==="sergey"?"sergey":"taya",x:W/2,y:H-30,dir:"up",moving:false};
-    partner=player.who==="taya"?"sergey":"taya";guestPresent=false;
+    player={who:state.hero==="misha"?"misha":"dasha",x:W/2,y:H-30,dir:"up",moving:false};
+    partner=player.who==="dasha"?"misha":"dasha";guestPresent=false;
     pieces=room.pieces;solids=pieces.map(p=>p.foot);stations=stationsFor(id,room);by=Object.fromEntries(stations.map(s=>[s.id,s]));
     active=true;roomAtlas(id);elapsed=0;stride=0;stepDistance=4;lineIndex=0;
     syncGuest();fire=hearthMemory.has(state)?hearthMemory.get(state):true;
@@ -600,7 +598,7 @@
   }
   function keepsakes(c){
     // The 2026 keepsakes use the younger story portraits, not the elderly room sprites.
-    for(const [x,who,coat,hair] of [[103,"sergey","#829a89","#6d5345"],[116,"taya","#bf8280","#8f6c4a"]]){
+    for(const [x,who,coat,hair] of [[103,"misha","#829a89","#6d5345"],[116,"dasha","#bf8280","#8f6c4a"]]){
       box(c,x,14,12,15,"#d2b185",light,ink);px(c,x+2,16,8,9,"#8ea7a1");
       const portrait=typeof host.PixelSprites?.drawPortrait16==="function"?surface(24,24):null;
       if(portrait){
@@ -923,18 +921,18 @@
     else for(let j=0;j<3;j++)px(c,x+j,y+j,w,1,col);
   }
   function maskInteriorArms(g,who,dir,mask){
-    const taya=who==="taya",out=taya?"#4a1f2b":"#3d3228";
+    const dasha=who==="dasha",out=dasha?"#4a1f2b":"#3d3228";
     if(dir==="up"||dir==="down"){
       if(mask==="left"||mask==="both"){
         g.clearRect(6,17,5,7);
         px(g,11,17,1,5,out);
       }
       if(mask==="right"||mask==="both"){
-        g.clearRect(taya?20:21,17,5,7);
-        px(g,taya?19:20,17,1,5,out);
+        g.clearRect(dasha?20:21,17,5,7);
+        px(g,dasha?19:20,17,1,5,out);
       }
     }else if(dir.includes("left")){
-      if(taya){
+      if(dasha){
         // Replace near hanging sleeve+hand on cardigan side with clean torso shading
         px(g,14,17,5,5,"#8f3649");px(g,15,18,3,4,"#7b2b3d");px(g,18,17,1,5,out);
         px(g,14,22,4,1,"#7b2b3d");
@@ -943,7 +941,7 @@
         px(g,17,17,1,5,"#2f5b34");px(g,18,17,1,5,out);
       }
     }else if(dir.includes("right")){
-      if(taya){
+      if(dasha){
         px(g,13,17,5,5,"#8f3649");px(g,14,18,3,4,"#7b2b3d");px(g,13,17,1,5,out);
         px(g,14,22,4,1,"#7b2b3d");
       }else{
@@ -969,7 +967,7 @@
     }
     if(typeof sprites?.drawCharacter==="function"){sprites.drawCharacter(c,who,X,Y,sc,frame,"summer",false,dir,opts);return;}
     const ink=P.ink,away=dir.startsWith("up"),side=dir.includes("left")?-1:dir.includes("right")?1:0;
-    const shift=frame%2,coat=who==="sergey"?"#879b85":"#b77a78";
+    const shift=frame%2,coat=who==="misha"?"#879b85":"#b77a78";
     pattern(c,X+2,Y+2,["...hhhhh...","..hllllhh..",".hhlssshhh.",".hhsssss.h.","..hsssssh..","...sssss...","...cwwc....","..ccwccc...",
       ".sccccccs..",".sccccccs..","..cccccc...","..cccccc...","...bb.bb...","...bb.bb..."],{
       h:"#aca395",l:"#d7d2bb",s:away?"#b8b2a1":"#e6be9a",c:coat,w:"#ded5b4",b:"#72736b"});
@@ -1003,8 +1001,8 @@
       const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}
   }
   function hand(c,x,y,xx,yy){
-    const taya=player.who==="taya";
-    const sleeve=taya?"#8f3649":"#dfd1ad",out=taya?"#4a1f2b":"#4d2b24";
+    const dasha=player.who==="dasha";
+    const sleeve=dasha?"#8f3649":"#dfd1ad",out=dasha?"#4a1f2b":"#4d2b24";
     pixelLine(c,x,y+1,xx,yy+1,out);pixelLine(c,x,y,xx,yy,sleeve);
     px(c,xx-1,yy-1,3,2,"#f5c19b");px(c,xx,yy-1,1,1,"#ffe0c2");
   }
@@ -1255,7 +1253,7 @@
         box(c,inner,y+48,44,44,"#705142","#e7c591","#68483c");
         c.drawImage(faceBuffer.el,inner+2,y+50,40,40);indent=52;
       }
-      text(c,partner==="sergey"?"Серёжа":"Тая",inner+indent+1,y+51,17,"#815547");
+      text(c,partner==="misha"?"Серёжа":"Тася",inner+indent+1,y+51,17,"#815547");
       lines(c,m.utterance,inner+indent+1,y+74,iw-indent-2,15,19,P.ink);
       const rowY=base-50;
       box(c,inner,rowY,iw,44,"#dbbf96","#f1d9ac","#b39876");

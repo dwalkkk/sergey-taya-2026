@@ -8,3 +8,11 @@ Thumbs.db
 __pycache__/
 media/sfx/local/*
 !media/sfx/local/README.md
+.tgcloud/
+dist-tgcloud/
+old-sounds-all.zip
+docs/CHAT_AND_KRUZH_REPORT.md
+docs/*_WITH_IMAGES.zip
+docs/evidence/
+
+tools/target/

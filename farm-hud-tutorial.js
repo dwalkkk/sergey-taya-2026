@@ -4,7 +4,7 @@
   if (window.FarmHUD) return;
   const coarseQuery=window.matchMedia("(pointer: coarse)");
   const compactTouchQuery=window.matchMedia("(max-width: 960px), (max-height: 520px)");
-  const LESSON_KEY = "st2026_dacha_tutorial_v2", QUEST_KEY = "st2026_dacha_quests_v1";
+  const LESSON_KEY = "st157_dacha_tutorial_v2", QUEST_KEY = "st157_dacha_quests_v1";
   const assetBase = new URL("media/sprites/ui/", document.currentScript?.src || document.baseURI);
   const crops = {carrot:"Морковь",strawberry:"Клубника",sunflower:"Подсолнух",pumpkin:"Тыква",blueberry:"Черника",melon:"Дыня"};
   const tools = {hoe:"Мотыга",seed:"Семена",water:"Лейка",hand:"Рука",rod:"Удочка",pickaxe:"Кирка",axe:"Топор",scythe:"Коса"};
@@ -22,7 +22,7 @@
   const places = {house:"Дом",barn:"Ангар",field:"Огород",coop:"Курятник",pond:"Пруд",bench:"Скамейка"};
   // Intro, five real world actions, then a short epilogue. Never mutate the farm save.
   const guide = [
-    {title:"Знакомство с дачей", say:"Добро пожаловать на нашу дачу, Тая! Вот наш огород, курятник, ангар, пруд и тёплый домик. Ходи по дорожкам — заборы, стены и вода не пропускают, а на веранду дома и к дверям можно подойти вплотную!", cta:"Понятно, пойдём к грядкам!"},
+    {title:"Знакомство с дачей", say:"Добро пожаловать на нашу дачу, Тася! Вот наш огород, курятник, ангар, пруд и тёплый домик. Ходи по дорожкам — заборы, стены и вода не пропускают, а на веранду дома и к дверям можно подойти вплотную!", cta:"Понятно, пойдём к грядкам!"},
     {key:"hoed", title:"Вскопать грядку", cue:"Мотыга · вскопай землю", targets:["hoe"], match:/вскоп/i, done:"Первая лунка готова", say:"Выбери мотыгу, подойди к светлой земле и вскопай лунку. Вскапываем мы для того, чтобы посадить семена!", cta:"К грядке"},
     {key:"planted", title:"Посадить семена", cue:"Семена · посади в лунку", targets:["seed"], match:/посад|посе/i, done:"Семена посажены", say:"Отлично получилось! Теперь выбери семена и посади их в лунку.", cta:"Посадить семена"},
     {key:"watered", title:"Полить урожай", cue:"Лейка · полей посев", targets:["water"], match:/полить|набра.*вод/i, done:"Грядка полита", say:"Без воды ростки не вырастут. Возьми лейку и полей грядку! Когда вода закончится, её легко набрать у колодца или пруда.", cta:"Взять лейку"},
@@ -35,7 +35,7 @@
     fish:["Поймай рыбу в пруду","Возьми удочку, дождись поклёвки и удерживай рыбку в полоске."],
     cook:["Приготовь блюдо на плите","Зайди в дом. На плите выбери рецепт, для которого есть продукты."],
     ship:["Продай свой урожай","Собери зрелые плоды рукой и положи их в ящик отправки."],
-    gift:["Угости близкого домашним блюдом","С готовым блюдом подойди к Серёже или Тае и выбери «Угостить»."],
+    gift:["Угости близкого домашним блюдом","С готовым блюдом подойди к Серёже или Тасе и выбери «Угостить»."],
     can:["Купи улучшение лейки","Открой магазин и найди большую лейку в разделе улучшений."],
     milk:["Позаботься о корове","Выбери руку и подойди к корове за свежим молоком."]
   };
@@ -116,53 +116,40 @@
   }
 
 
-  // Render elder portraits via PixelSprites.drawPortrait16 / drawElderCharacter (zero external PNG 404s).
+  // Both portraits use only the front row of the elder sheets. Column two closes the eyes.
+  const elderSheets = new Map();
   function elderFace(who, cls, description){
     const c=create("canvas",cls);c.width=c.height=20;c.dataset.who=who;
     attr(c,"role","img");attr(c,"aria-label",description);
     return c;
   }
   function paintFace(canvas,who,now){
-    const ps=window.PixelSprites;
-    const isTaya=who==="taya";
-    const blink=!u.motion?.matches && (now/1000+(isTaya?.4:1.9))%3.9>=3.72;
-    const mode=typeof ps?.drawPortrait16==="function"?"p":typeof ps?.drawElderCharacter==="function"?"e":typeof ps?.drawCharacter==="function"?"c":"f";
-    const frame=who+":"+Number(blink)+":"+mode;if(canvas.dataset.frame===frame)return;
+    let sheet=elderSheets.get(who);
+    if(!sheet){
+      sheet=new Image();elderSheets.set(who,sheet);
+      sheet.onload=()=>{if(u)paintFaces(performance.now());};
+      const url=new URL("../characters/"+who+"_elder_32.png",assetBase);
+      url.searchParams.set("v",who==="dasha"?"farm-gait1":"farm-eyes2");sheet.src=url.href;
+    }
+    if(!sheet.complete || !sheet.naturalWidth)return;
+    const blink=!u.motion?.matches && (now/1000+(who==="dasha"?.4:1.9))%3.9>=3.72;
+    const frame=who+":"+Number(blink);if(canvas.dataset.frame===frame)return;
     const c=canvas.getContext("2d");if(!c)return;
     canvas.dataset.who=who;canvas.dataset.frame=frame;
     c.imageSmoothingEnabled=false;c.clearRect(0,0,20,20);
-    const tSec=u.motion?.matches?1:(now/1000);
-    if(mode==="p"){
-      ps.drawPortrait16(c,{who,season:"elder"},tSec);
-    }else if(mode==="e"){
-      ps.drawElderCharacter(c,who,2,1,1,0,"down",{t:tSec,noShadow:true,closedEyes:blink});
-    }else if(mode==="c"){
-      ps.drawCharacter(c,who,2,1,1,0,"summer",false,"down",{t:tSec,noShadow:true});
-    }else{
-      // Crisp 20x20 fallback elder portrait (no external file loads)
-      const fill=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
-      fill(4,2,12,5,isTaya?"#e2ddd3":"#d6d3cb");
-      fill(3,5,14,4,isTaya?"#cfc9be":"#c4c0b7");
-      fill(5,6,10,8,"#f0c5a0");
-      if(isTaya){fill(3,8,2,7,"#d8d2c7");fill(15,8,2,7,"#d8d2c7");}
-      if(!blink){fill(7,9,2,2,"#2a1c22");fill(11,9,2,2,"#2a1c22");}
-      else{fill(7,10,2,1,"#573c36");fill(11,10,2,1,"#573c36");}
-      fill(8,12,4,1,"#b9746b");
-      fill(3,14,14,6,isTaya?"#9b3c50":"#6e8670");
-      fill(7,14,6,3,"#efe4cc");
-    }
+    c.drawImage(sheet,(blink?64:0)+6,0,20,20,0,0,20,20);
   }
   function paintFaces(now){
     if(!u?.heroFace || document.hidden)return;
-    paintFace(u.heroFace,u.s.hero==="sergey"?"sergey":"taya",now);
+    paintFace(u.heroFace,u.s.hero==="misha"?"misha":"dasha",now);
     if(u.mode==="lesson" && u.portrait){
-      paintFace(u.portrait,"sergey",now);paintFace(u.listener,"taya",now);
+      paintFace(u.portrait,"misha",now);paintFace(u.listener,"dasha",now);
     }
   }
 
   function defaults() {
     return {day:1,introSeen:true,storyChapter:null,freePlay:false,season:"summer",weather:"sunny",tomorrowWeather:"sunny",timeOfDay:"",
-      coins:0,water:0,maxWater:0,hero:"taya",inHouse:false,room:null,tool:"hoe",selectedSeed:"carrot",
+      coins:0,water:0,maxWater:0,hero:"dasha",inHouse:false,room:null,tool:"hoe",selectedSeed:"carrot",
       seeds:{},basket:{},dishes:{},resources:{},upgrades:{},prompt:null,joystickEnabled:false,
       minimap:null,partnerLocation:"yard",saveError:false,
       tutorialProgress:{},tutorialCounts:null,shipped:null,harvest:null,giftCount:null,boost:0,shopCatalog:[],recipes:[],fishCatalog:{},fishingPhase:""};
@@ -304,7 +291,7 @@
   function makeCinema(){
     const box=create("section","fh-cinema");
     const art=create("div","fh-cine-art"),pair=create("div","fh-cine-pair");
-    u.portrait=elderFace("sergey","fh-speaker","Серёжа говорит");u.listener=elderFace("taya","fh-listener","Тая слушает");
+    u.portrait=elderFace("misha","fh-speaker","Серёжа говорит");u.listener=elderFace("dasha","fh-listener","Тася слушает");
     pair.append(u.portrait,u.listener);art.append(pair,create("span","fh-cine-name","Серёжа"));
     const copy=create("div","fh-cine-copy"), meta=create("div","fh-cine-meta");
     u.folio=create("span");u.seal=create("span","fh-cine-seal");meta.append(u.folio,u.seal);
@@ -484,7 +471,7 @@
     const original=ps?.drawElderCharacter;if(!game || typeof original!=="function")return;
     if(Object.getOwnPropertyDescriptor(ps,"drawElderCharacter")?.writable!==true)return;
     const track=function(ctx,who,x,y,scale){
-      if(u===owner && !owner.s.minimap && ctx?.canvas===game && !owner.s.inHouse && (who==="sergey"||who==="taya")){
+      if(u===owner && !owner.s.minimap && ctx?.canvas===game && !owner.s.inHouse && (who==="misha"||who==="dasha")){
         const v=owner.mapSeen[who] || (owner.mapSeen[who]={});
         v.x=(x+8*scale)/16;v.y=(y+23*scale)/16;v.seen=performance.now();
       }
@@ -512,7 +499,7 @@
       coop:g.points.coop,well:g.points.well,pond:g.points.pond,bench:g.points.bench}:null;
     for(const [id,,x,y] of mapKeys)points[id]??=mapPoint(geo?.[id],w,h,tile,"px")||[x*w/80,y*h/65];
     if(!g&&!m.terrain)points.southPond??=[38*w/80,52*h/65];
-    const me=s.hero==="sergey"?"sergey":"taya",other=me==="sergey"?"taya":"sergey";
+    const me=s.hero==="misha"?"misha":"dasha",other=me==="misha"?"dasha":"misha";
     const actors=m.actors||{},now=performance.now();
     const known=(who,live,location)=>{
       if(location==="house"||location==="barn")return {p:points[location],last:false};
@@ -578,7 +565,7 @@
     u.mapHint.hidden=!hint;attr(u.pondButton,"aria-expanded",hint);words(u.pondButton,hint?"Скрыть путь":"Где пруд?");
     words(u.mapZoom,u.fullMap?"Вся дача · приблизить":"Усадьба · отдалить");words(u.mapGoal,(goal?"Цель: ":"")+caption);
     for(const k of u.mapPanel.querySelectorAll(".fh-map-key"))k.classList.toggle("fh-target",k.dataset.place===goal);
-    const hero=d.me==="sergey"?"Серёжа":"Тая",other=d.other==="sergey"?"Серёжа":"Тая";
+    const hero=d.me==="misha"?"Серёжа":"Тася",other=d.other==="misha"?"Серёжа":"Тася";
     words(u.mapPlayer,hero+(d.player.last?" · след":""));words(u.mapPartner,other+(d.partner.last?" · след":""));
     attr(u.mapPlot,"aria-label",(u.fullMap?"Приблизить усадьбу":"Показать всю дачу")+". "+u.mapGoal.textContent);
     const home=mapKeys.map(([id])=>d.points[id]).concat([d.player.p,d.partner.p,gp].filter(Boolean));
@@ -704,7 +691,7 @@
   }
   function renderHud() {
     if(!u) return;
-    const s=u.s, weather=weatherName(s.weather), hero=s.hero==="sergey"?"Серёжа":"Тая";
+    const s=u.s, weather=weatherName(s.weather), hero=s.hero==="misha"?"Серёжа":"Тася";
     const touch=supportsTouch();u.root.classList.toggle("fh-touch",touch);
     words(u.dayText,"День "+Math.max(1,number(s.day))+(s.inHouse||touch?"":" · "+weather));
     draw(u.weatherArt,s.weather==="rain"?"rain":"sun");

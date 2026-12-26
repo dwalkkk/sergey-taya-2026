@@ -1,20 +1,16 @@
 /* ==========================================================================
-   trail.js — Открытый 2D-мир истории Серёжи и Таи (16-bit Stardew Valley 3/4)
-   7 связанных регионов путешествия:
-   1) ВДЦ «Орлёнок» · д/л «Звёздный» (1 ноября 2024, Чёрное море и костёр)
-   2) Йошкар-Ола — Иркутск · Год на расстоянии и 30 декабря 2025
-   3) Встреча в Йошкар-Оле · Набережная Брюгге и уютная кофейня
-   4) 20 апреля · Снова в «Орлёнке» и площадь Знаменной группы
-   5) 12 июня · Иркутск, озеро Байкал и скала Шаманка
-   6) Лето в Москве · Красная площадь и Москва-Сити
-   7) Возвращение в Йошкар-Олу · Закатный бульвар, Lamborghini и Финал
+   trail.js — Открытый 2D-мир Йошкар-Олы и Медведево 2026 (Stardew Valley)
+   4 бесшовных сезонных района (Зима NW, Весна NE, Лето SE, Осень SW),
+   связанная сетка улиц + изогнутый Бульвар 75-летия Победы, высокая
+   9-этажка «Красное&Белое» под углом 3/4, разнообразная архитектура 1–9 этажей
+   и честные твёрдые AABB-коллайдеры для всех зданий и пропов.
    ========================================================================== */
 (function () {
   "use strict";
 
   const W = 3840;
   const H = 2560;
-  const CHUNK_SIZE = 640; // 6x4 = 24 чанка (320x320 арт-px, кратно 16 без единого шва)
+  const CHUNK_SIZE = 640; // 6×4 = 24 чанка (320×320 арт-px, кратно 16 без единого шва!)
   const CHUNKS_X = Math.ceil(W / CHUNK_SIZE);
   const CHUNKS_Y = Math.ceil(H / CHUNK_SIZE);
 
@@ -23,27 +19,31 @@
   const CH = 280;
   const HALF_X = W / 2; // 1920
   const HALF_Y = H / 2; // 1280
-  const TRANSITION_BAND = 240;
-  const SUN_SLANT_X = 1.32;
 
-  // Золотой закатный бульвар Йошкар-Олы (Регион 7 -> Закатная площадь и Финал)
-  const BLVD_X0 = 2420;
-  const BLVD_X1 = 3460;
+  const BLVD_X0 = 2160;
+  const BLVD_X1 = 3560;
+
+  const START_POS = { x: 1160, y: 640 };
+  const CAR_START = { x: 1295, y: 622 };
+  const DIARY_POS = { x: 1160, y: 696 };
+  // Open passing/parking clearings. Relocated interactions must leave room
+  // for both passengers to exit and use the car again.
+  const DRIVE_CLEARINGS=[
+    {x:2165,y:436,r:78},{x:2310,y:496,r:78},{x:2595,y:588,r:78},
+    {x:1240,y:765,r:105},{x:2740,y:1865,r:95},
+  ];
+
+  const MONTH_SEASONS = [
+    "winter", "winter",
+    "spring", "spring", "spring",
+    "summer", "summer", "summer",
+    "autumn", "autumn", "autumn",
+    "winter",
+  ];
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
   }
-
-  function blvdY(wx) {
-    const u = clamp((wx - BLVD_X0) / (BLVD_X1 - BLVD_X0), 0, 1);
-    return 2014 - Math.round(40 * Math.sin(u * Math.PI));
-  }
-
-  // Старт на тёплой черноморской набережной ВДЦ «Орлёнок» у корпуса «Звёздный»
-  const START_POS = { x: 580, y: 2006 };
-  const DIARY_POS = { x: 654, y: 2024 };
-  // Припаркованная Lamborghini Huracan на золотом закатном бульваре у финальной арки
-  const CAR_START = { x: 3130, y: blvdY(3130) + 10 };
 
   function mulberry32(seed) {
     let a = seed >>> 0;
@@ -77,140 +77,147 @@
     return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
   }
 
-  /* -------------------- 4 органичных сезонных пояса для 7 регионов -------------------- */
-  // Запад-Юг (x < 1460, y >= 1310): autumn (1 ноября 2024 · Орлёнок «Звёздный»)
-  // Запад-Север (x < 1460, y < 1310): winter (Йошкар-Ола — Иркутск · 30 декабря 2025)
-  // Центр (1460 <= x < 2460): spring (Север: Набережная Брюгге; Юг: 20 апреля · Знаменная группа)
-  // Восток (x >= 2460): summer (СВ: Иркутск и Байкал; Центр-В: Москва; ЮВ: Йошкар-Ола и Lamborghini в закат)
-  const BORDER_X1 = 1460;
-  const BORDER_X2 = 2460;
-  const BORDER_Y = 1310;
+  /* -------------------- 4 открытых сезонных района с органичными границами -------------------- */
+  const SEASON_NAMES = ["winter", "spring", "autumn", "summer"];
+  function seasonAxes(x, y) {
+    const waveX = Math.sin(y / 370) * 82 + (smoothNoise(x / 130, y / 130) - 0.5) * 180 + (smoothNoise(x / 48, y / 48) - 0.5) * 42;
+    const waveY = Math.sin(x / 440) * 74 + (smoothNoise(x / 130 + 37, y / 130 + 19) - 0.5) * 180 + (smoothNoise(x / 48 + 11, y / 48 + 7) - 0.5) * 42;
+    // Улица у дома Таси остаётся зимней до подхода к большой дороге, а
+    // перенос границы плавно затухает в соседних кварталах, не меняя маршрутов.
+    const porchReach = clamp(1 - Math.abs(x - 580) / 420, 0, 1);
+    const porchSnow = 132 * porchReach * porchReach * (3 - 2 * porchReach);
+    return {
+      east: x + clamp(waveX, -155, 155) - HALF_X,
+      south: y + clamp(waveY, -145, 145) - HALF_Y - porchSnow,
+    };
+  }
 
-  function seasonAtRaw(wx, wy) {
-    if (wx < BORDER_X1) {
-      return wy < BORDER_Y ? "winter" : "autumn";
-    }
-    if (wx < BORDER_X2) {
-      return "spring";
-    }
-    return "summer";
+  function seasonId(east, south) {
+    return (east >= 0 ? 1 : 0) | (south >= 0 ? 2 : 0);
   }
 
   function seasonAt(wx, wy) {
     const x = typeof wx === "number" ? wx : START_POS.x;
     const y = typeof wy === "number" ? wy : START_POS.y;
-    const waveX = Math.sin(y / 350) * 68 + (smoothNoise(x / 128, y / 128) - 0.5) * 150 + (smoothNoise(x / 46, y / 46) - 0.5) * 36;
-    const waveY = Math.sin(x / 410) * 64 + (smoothNoise(x / 128 + 31, y / 128 + 17) - 0.5) * 150 + (smoothNoise(x / 46 + 13, y / 46 + 9) - 0.5) * 36;
-    const sx = x + clamp(waveX, -135, 135);
-    const sy = y + clamp(waveY, -125, 125);
-    return seasonAtRaw(sx, sy);
+    const a = seasonAxes(x, y);
+    return SEASON_NAMES[seasonId(a.east, a.south)];
+  }
+
+  // Полоска перехода рисуется из маленьких устойчивых по миру островков.
+  // Один алгоритм у земли и дороги: на границе чанка фаза не сбрасывается.
+  function terrainSeasonId(x, y) {
+    const a = seasonAxes(x, y);
+    if (Math.abs(a.east) >= 26 && Math.abs(a.south) >= 26) return seasonId(a.east, a.south);
+    const cx = Math.floor(x / 4);
+    const cy = Math.floor(y / 4);
+    const speck = (hash2(cx + 68, cy - 35) - 0.5) * 12;
+    const east = a.east + (smoothNoise(x / 24 + 70, y / 24 - 95) - 0.5) * 34 + speck;
+    const south = a.south + (smoothNoise(x / 25 - 91, y / 25 + 32) - 0.5) * 34 - speck;
+    return seasonId(east, south);
   }
 
   function districtAt(wx, wy) {
-    const x = typeof wx === "number" ? wx : START_POS.x;
-    const y = typeof wy === "number" ? wy : START_POS.y;
-    if (x < BORDER_X1) {
-      if (y >= BORDER_Y) {
-        return { id: "orlyonok_zvezdny", name: "ВДЦ «Орлёнок» · д/л «Звёздный»", season: "autumn" };
-      }
-      return { id: "distance_ny", name: "Йошкар-Ола — Иркутск · 30 декабря", season: "winter" };
+    if (Math.hypot(wx - HALF_X, wy - HALF_Y) < 210) {
+      return { id: "center", name: "Центральная площадь 2026", season: seasonAt(wx, wy) };
     }
-    if (x < BORDER_X2) {
-      if (y < BORDER_Y) {
-        return { id: "yoshkar_brugge", name: "Йошкар-Ола · Набережная Брюгге", season: "spring" };
-      }
-      return { id: "orlyonok_flag", name: "«Орлёнок» · Знаменная группа", season: "spring" };
-    }
-    if (y < 1160) {
-      return { id: "irkutsk_baikal", name: "Иркутск и Байкал · Скала Шаманка", season: "summer" };
-    }
-    if (y < 1810) {
-      return { id: "moscow_trip", name: "Москва · Красная площадь и Сити", season: "summer" };
-    }
-    return { id: "yoshkar_sunset", name: "Йошкар-Ола · Закатный бульвар", season: "summer" };
+    const s = seasonAt(wx, wy);
+    if (s === "winter") return { id: "winter", name: "Зимнее Медведево", season: "winter" };
+    if (s === "spring") return { id: "spring", name: "Весенний луг и ручей", season: "spring" };
+    if (s === "summer") return { id: "summer", name: "Бульвар «Ясная поляна»", season: "summer" };
+    return { id: "autumn", name: "Осенний квартал", season: "autumn" };
   }
 
-  /* -------------------- Морское побережье, канал Брюгге, озеро Байкал и дороги -------------------- */
+  /* -------------------- Органичная сеть изогнутых дорог, тропинок, ручья и мостиков -------------------- */
   function smin(a, b, k) {
     const h = Math.max(k - Math.abs(a - b), 0) / k;
     return Math.min(a, b) - h * h * k * 0.25;
   }
 
-  // 1. Чёрное море вдоль южного берега «Орлёнка» (Регионы 1 и 4: x <= 2380)
-  function blackSeaShoreY(wx) {
-    if (wx > 2405) return H + 140;
-    const endCurve = wx > 2170 ? Math.pow((wx - 2170) / 220, 2) * 440 : 0;
-    return 2180 + 20 * Math.sin(wx / 175) - 11 * Math.cos(wx / 92) + endCurve;
+  function blvdY(wx) {
+    const u = clamp((wx - BLVD_X0) / (BLVD_X1 - BLVD_X0), 0, 1);
+    return 1980 - Math.round(165 * Math.sin(u * Math.PI * 0.82));
   }
 
-  // 2. Канал Малой Кокшаги вдоль Набережной Брюгге (Регион 3: x in [1585..2365], y ~ 382)
-  const BRUGGE_CANAL = { x0: 1585, x1: 2365, halfH: 30 };
-  function bruggeCanalY(wx) {
-    return 382 + 5 * Math.sin((wx - 1600) / 185);
-  }
-  const BRUGGE_BRIDGE = {
-    x: 1855,
-    y: Math.round(bruggeCanalY(1855)),
-    halfW: 48,
-    halfH: 40,
-  };
-
-  // 3. Кристально-бирюзовое озеро Байкал у скалы Шаманка (Регион 5: СВ утёс)
-  function baikalShoreX(wy) {
-    if (wy > 980 || wy < 90) return W + 140;
-    const southBend = wy > 785 ? Math.pow((wy - 785) / 185, 2) * 490 : 0;
-    const northBend = wy < 210 ? Math.pow((210 - wy) / 110, 2) * 180 : 0;
-    return 3388 + 30 * Math.sin((wy - 220) / 132) - 14 * Math.cos(wy / 72) + southBend + northBend;
+  function northRoadY(wx) {
+    return 638 + 36 * Math.sin((wx - 1180) / 310) - 22 * Math.sin((wx - 2180) / 240);
   }
 
+  function midRoadY(wx) {
+    const dx = wx - HALF_X;
+    if (dx >= 0) {
+      const t = 1 - Math.exp(-((dx / 240) * (dx / 240)));
+      return HALF_Y - 62 * t + 16 * Math.sin(dx / 260) * t;
+    }
+    return HALF_Y + 26 * Math.sin(dx / 380) + 14 * Math.sin(dx / 220) * (1 - Math.exp(-((dx / 320) * (dx / 320))));
+  }
+
+  function southRoadY(wx) {
+    const t = clamp((BLVD_X0 - wx) / 1840, 0, 1);
+    return 1980 + 46 * Math.sin(t * Math.PI * 1.55) - 24 * Math.sin(t * Math.PI * 0.85);
+  }
+
+  function westRoadX(wy) {
+    return 962 + 52 * Math.sin((wy - 640) / 290) - 18 * Math.sin((wy - 1500) / 420);
+  }
+
+  function midRoadX(wy) {
+    return HALF_X - 44 * Math.sin((wy - HALF_Y) / 290);
+  }
+
+  function eastRoadX(wy) {
+    const southPull = 54 * clamp((wy - 860) / 720, 0, 1);
+    return 2955 + southPull + 24 * Math.sin((wy - HALF_Y) / 310) - 12 * Math.cos((wy - 640) / 340);
+  }
+
+  // Весенний ручеёк в NE и природная заводь с кувшинками (3095, 1075)
   function brookX(wy) {
-    return baikalShoreX(wy);
+    return 3108 + 52 * Math.sin((wy - 160) / 172) - 18 * Math.cos((wy - 520) / 285);
   }
+
+  const MAIN_BRIDGE = {
+    x: Math.round(brookX(644)),
+    y: Math.round(northRoadY(brookX(644))),
+    halfW: 50,
+    halfH: 38,
+  };
+  const FOOT_BRIDGE = {
+    x: Math.round(brookX(905)),
+    y: 905,
+    halfW: 40,
+    halfH: 22,
+  };
+  const SPRING_POOL = { x: Math.round(brookX(1068)), y: 1075, rx: 56, ry: 32 };
 
   function bridgeAt(wx, wy) {
-    if (Math.abs(wx - BRUGGE_BRIDGE.x) <= BRUGGE_BRIDGE.halfW && Math.abs(wy - BRUGGE_BRIDGE.y) <= BRUGGE_BRIDGE.halfH) {
-      return "brugge";
+    if (Math.abs(wx - MAIN_BRIDGE.x) <= MAIN_BRIDGE.halfW && Math.abs(wy - MAIN_BRIDGE.y) <= MAIN_BRIDGE.halfH) {
+      return "main";
     }
-    return null;
-  }
-
-  // Возвращает { kind: "sea" | "canal" | "baikal", depth: 0..1 } или null
-  function waterInfoAt(wx, wy) {
-    if (bridgeAt(wx, wy)) return null;
-
-    // Чёрное море (юг Регионов 1 и 4)
-    if (wx <= 2400 && wy >= 2110) {
-      const sy = blackSeaShoreY(wx);
-      if (wy > sy) {
-        return { kind: "sea", depth: clamp((wy - sy) / 96, 0.05, 1) };
-      }
+    if (Math.abs(wx - FOOT_BRIDGE.x) <= FOOT_BRIDGE.halfW && Math.abs(wy - FOOT_BRIDGE.y) <= FOOT_BRIDGE.halfH) {
+      return "foot";
     }
-
-    // Канал Набережной Брюгге (Регион 3)
-    if (wx >= BRUGGE_CANAL.x0 && wx <= BRUGGE_CANAL.x1 && wy >= 330 && wy <= 435) {
-      const cy = bruggeCanalY(wx);
-      const dy = Math.abs(wy - cy);
-      const endFade = Math.min(wx - BRUGGE_CANAL.x0, BRUGGE_CANAL.x1 - wx);
-      const effHalf = endFade < 18 ? BRUGGE_CANAL.halfH * Math.sqrt(Math.max(0, endFade / 18)) : BRUGGE_CANAL.halfH;
-      if (dy < effHalf) {
-        return { kind: "canal", depth: clamp(1 - dy / Math.max(1, effHalf), 0.12, 1) };
-      }
-    }
-
-    // Озеро Байкал (СВ, Регион 5)
-    if (wx >= 3320 && wy >= 100 && wy <= 975) {
-      const bx = baikalShoreX(wy);
-      if (wx > bx) {
-        return { kind: "baikal", depth: clamp((wx - bx) / 110, 0.06, 1) };
-      }
-    }
-
     return null;
   }
 
   function waterDepthAt(wx, wy) {
-    const info = waterInfoAt(wx, wy);
-    return info ? info.depth : 0;
+    // 0 = суша, (0..1] = глубина ручья/заводи
+    if (bridgeAt(wx, wy)) return 0;
+    if (wy >= 70 && wy <= 1072) {
+      const bx = brookX(wy);
+      const halfW = 19 + 5 * Math.sin(wy / 115) + (smoothNoise(wy / 65, 3.7) - 0.5) * 8;
+      const dist = Math.abs(wx - bx);
+      if (dist < halfW) {
+        return clamp(1 - dist / halfW, 0.05, 1);
+      }
+    }
+    // Тихая весенняя заводь в конце ручья
+    const pdx = (wx - SPRING_POOL.x) / SPRING_POOL.rx;
+    const pdy = (wy - SPRING_POOL.y) / SPRING_POOL.ry;
+    const wob = (smoothNoise(wx / 42, wy / 42) - 0.5) * 0.18;
+    const pd = Math.hypot(pdx, pdy) + wob;
+    if (pd < 1) {
+      return clamp(1 - pd, 0.05, 1);
+    }
+    return 0;
   }
 
   function isWaterAt(wx, wy, pad) {
@@ -222,43 +229,6 @@
       || waterDepthAt(wx, wy + p) > 0
       || waterDepthAt(wx, wy - p) > 0;
   }
-
-  // Геометрия дорожной сети по всем 7 регионам
-  function northRoadY(wx) {
-    return 660 + 16 * Math.sin((wx - 880) / 340) - 10 * Math.cos((wx - 1900) / 290);
-  }
-
-  function midRoadY(wx) {
-    return 1260 + 20 * Math.sin((wx - 1510) / 360);
-  }
-
-  function moscowRoadY(wx) {
-    return 1575 + 14 * Math.sin((wx - 2920) / 280);
-  }
-
-  function southRoadY(wx) {
-    return 2008 + 14 * Math.sin((wx - 760) / 320);
-  }
-
-  function westRoadX(wy) {
-    return 612 + 22 * Math.sin((wy - 1300) / 340);
-  }
-
-  function midRoadX(wy) {
-    return 1510 - 20 * Math.sin((wy - 1260) / 330);
-  }
-
-  function midEastRoadX(wy) {
-    return 2450 + 18 * Math.sin((wy - 1320) / 340);
-  }
-
-  function eastRoadX(wy) {
-    return 2910 + 16 * Math.sin((wy - 1320) / 320);
-  }
-
-  const ROUNDABOUT_CENTER = { x: 1510, y: 1260, r: 94 };
-  const FLAG_PLAZA = { x: 1960, y: 1996, r: 108 };
-  const FINALE_PLAZA = { x: 3460, y: 2014, r: 132 };
 
   function distToSegment(px, py, ax, ay, bx, by) {
     const dx = bx - ax;
@@ -277,149 +247,129 @@
     return best;
   }
 
+  // Живописные изогнутые парковые и дворовые тропинки (без прямых отрезков под линейку!)
   const PARK_FOOTPATHS = [
-    // Регион 1: подход к корпусу «Звёздный» и тропинка к орлятскому костру
-    { hw: 26, pts: [[860, 1900], [860, 1955], [864, southRoadY(864)]] },
-    { hw: 18, pts: [[445, 1924], [472, 1972], [516, southRoadY(516)]] },
-    { hw: 17, pts: [[1140, 1928], [1144, 1968], [1150, southRoadY(1150)]] },
-
-    // Регион 2: подход к домику 30 декабря 2025, телефонной будке и зимним сундукам
-    { hw: 24, pts: [[890, 548], [890, 602], [892, northRoadY(892)]] },
-    { hw: 17, pts: [[655, 582], [658, 618], [662, northRoadY(662)]] },
-    { hw: 17, pts: [[455, 955], [520, 952], [westRoadX(950), 950]] },
-    { hw: 17, pts: [[1170, 940], [1180, 820], [1186, northRoadY(1186)]] },
-
-    // Регион 3: Набережная Брюгге — подъезд через каменный мост, северная набережная и вход в кофейню
-    { hw: 22, pts: [[1855, northRoadY(1855)], [1855, 520], [BRUGGE_BRIDGE.x, BRUGGE_BRIDGE.y], [1855, 338]] },
-    { hw: 16, pts: [[1610, 338], [1855, 338], [2235, 338]] },
-    { hw: 24, pts: [[2155, 594], [2155, 632], [2158, northRoadY(2158)]] },
-    { hw: 17, pts: [[1710, 865], [1620, 862], [midRoadX(860), 860]] },
-
-    // Регион 4: парадная аллея к залу Знаменной группы «Орлёнка»
-    { hw: 30, pts: [[1960, 1838], [1960, 1915], [1960, 1995]] },
-    { hw: 17, pts: [[2235, 1922], [2238, 1966], [2242, southRoadY(2242)]] },
-
-    // Регион 5: подход к павильону Байкала, смотровой скале Шаманка и лавочке над утёсом
-    { hw: 24, pts: [[3155, 538], [3155, 600], [3162, northRoadY(3162)]] },
-    { hw: 19, pts: [[3230, northRoadY(3230)], [3275, 705], [3275, 742]] },
-    { hw: 18, pts: [[3235, northRoadY(3235)], [3305, 610], [3315, 515]] },
-    { hw: 17, pts: [[3060, 835], [2985, 835], [eastRoadX(835), 835]] },
-
-    // Регион 6: вход к Панораме Москвы, Москва-Сити и Кремлёвской башне
-    { hw: 26, pts: [[3175, 1460], [3175, 1518], [3175, moscowRoadY(3175)]] },
-    { hw: 20, pts: [[2695, 1465], [2695, 1520], [2695, moscowRoadY(2695)]] },
-    { hw: 20, pts: [[3495, 1472], [3495, 1524], [3495, moscowRoadY(3495)]] },
-
-    // Регион 7: вход в уютный дом Йошкар-Олы и прогулочная аллея закатного бульвара
-    { hw: 24, pts: [[2695, 1872], [2695, 1930], [2695, blvdY(2695)]] },
-    { hw: 18, pts: [[2610, blvdY(2610)], [2630, 2175], [2860, 2210], [3150, 2190], [3340, 2095], [3390, 2045]] },
+    // Аккуратный подход точно к главным дверям гимназии (x=577) и плавный выезд к двору западной пятиэтажки
+    { hw: 20, pts: [[577, 544], [577, 588], [584, northRoadY(584)]] },
+    { hw: 22, pts: [[480, northRoadY(480)], [406, 594], [334, 542], [306, 498]] },
+    { hw: 18, pts: [[760, 842], [824, 844], [892, 840], [westRoadX(840), 840]] },
+    // Подъезд к дому Таси (ул. Мира, 18) и кофейням
+    { hw: 24, pts: [[580, 1176], [576, 1222], [592, midRoadY(592)]] },
+    { hw: 18, pts: [[1098, 1178], [1106, 1224], [1124, midRoadY(1124)]] },
+    { hw: 18, pts: [[1053, 1618], [1006, 1614], [westRoadX(1605), 1605]] },
+    // Осенняя дорожка к дому Таси в сентябре и осенней беседке
+    { hw: 22, pts: [[620, 1796], [608, 1885], [632, southRoadY(632)]] },
+    { hw: 18, pts: [[825, 2260], [898, 2248], [918, 2145], [928, southRoadY(928)]] },
+    // Весенняя садовая тропинка через деревянный мостик перед входом в беседку и дальше к Боне
+    { hw: 17, pts: [[eastRoadX(905), 905], [3010, 908], [FOOT_BRIDGE.x, FOOT_BRIDGE.y], [3156, 926], [3154, 1026], [3225, 1038]] },
+    { hw: 17, pts: [[3225, 1038], [3310, 1026], [3348, 950], [3346, 882], [3322, 760], [3268, northRoadY(3268)]] },
+    { hw: 18, pts: [[2100, 548], [2138, 608], [2160, northRoadY(2160)]] },
+    // Летний парковый променад вокруг июньского пруда, пергол и сухого фонтана (строго севернее крыши таунхауса!)
+    { hw: 20, pts: [[2250, blvdY(2250)], [2224, 2095], [2254, 2175], [2340, 2225], [2445, 2245]] },
+    { hw: 19, pts: [[2445, 2245], [2540, 2175], [2670, 2125], [2830, 2075], [3010, 2088], [3180, 2100], [3325, 2035], [3365, blvdY(3365)]] },
+    // Изогнутые входные аллеи к К&Б и Астрону (ровно к стеклянным дверям входа!)
+    { hw: 28, pts: [[2510, 1742], [2512, 1810], [2516, blvdY(2516)]] },
+    { hw: 28, pts: [[3501, 1700], [3498, 1776], [3488, blvdY(3488)]] },
+    // Короткая дорожка к пекарне
+    { hw: 20, pts: [[2095, 1742], [2110, 1830], [2155, blvdY(2155)]] },
   ];
 
-  // Возвращает тип дорожного покрытия:
+  // Возвращает тип дорожного покрытия в мировых координатах:
   // "bridge" | "plaza" | "blvd" | "blvd_curb" | "avenue" | "side" | null
-  function roadTypeAt(wx, wy) {
-    if (isWaterAt(wx, wy, 0)) return null;
-
-    // 0. Каменный арочный мост на Набережной Брюгге
+  function roadTypeAt(wx, wy, skipCurbs = false) {
+    // 0. Деревянные мостики через весенний ручей (проезжие для Audi RS и пешеходов!)
     if (bridgeAt(wx, wy)) return "bridge";
 
-    // 1. Три знаковые площади (Закатный Финал, Площадь Знаменной группы, Центральное кольцо)
-    const dFin = Math.hypot(wx - FINALE_PLAZA.x, wy - FINALE_PLAZA.y);
-    if (dFin <= FINALE_PLAZA.r + 12) {
-      return dFin > FINALE_PLAZA.r ? "blvd_curb" : "plaza";
-    }
+    // 1. Центральная площадь 2026 (1920, 1280)
+    const dPlaza = Math.hypot(wx - HALF_X, wy - HALF_Y);
+    if (dPlaza <= 144) return "plaza";
+    if (dPlaza <= 158 && !skipCurbs) return "blvd_curb";
 
-    const dFlag = Math.hypot(wx - FLAG_PLAZA.x, wy - FLAG_PLAZA.y);
-    if (dFlag <= FLAG_PLAZA.r + 10) {
-      return dFlag > FLAG_PLAZA.r ? "blvd_curb" : "plaza";
-    }
+    // 1б. Каменный круглый сквер вокруг сухого фонтана (2830, 2075)
+    const dFount = Math.hypot(wx - 2830, wy - 2075);
+    if (dFount <= 78) return "plaza";
+    if (dFount <= 88 && !skipCurbs) return "blvd_curb";
 
-    const dHub = Math.hypot(wx - ROUNDABOUT_CENTER.x, wy - ROUNDABOUT_CENTER.y);
-    if (dHub <= ROUNDABOUT_CENTER.r + 10) {
-      return dHub > ROUNDABOUT_CENTER.r ? "blvd_curb" : "plaza";
-    }
-
-    // 2. Золотой закатный бульвар Йошкар-Олы (Регион 7)
-    if (wx >= BLVD_X0 - 36 && wx <= BLVD_X1 + 20) {
-      const cx = clamp(wx, BLVD_X0 - 32, BLVD_X1);
+    // 2. Изогнутый Бульвар 75-летия Победы (лето SE) с плавным переходом с Южного проспекта и скруглённой террасой у Астрона
+    let blvdDist = Infinity;
+    if (wx >= BLVD_X0 - 44 && wx <= BLVD_X1 + 66) {
+      const cx = clamp(wx, BLVD_X0 - 40, BLVD_X1);
       const by = blvdY(cx);
-      const tIn = clamp((cx - (BLVD_X0 - 32)) / 56, 0, 1);
-      const halfW = 36 + tIn * 14;
-      const d = Math.hypot(wx - cx, wy - by);
-      if (d <= halfW) return "blvd";
-      if (d <= halfW + 10) return "blvd_curb";
+      const tIn = clamp((cx - (BLVD_X0 - 40)) / 56, 0, 1);
+      const halfW = 36 + tIn * 18;
+      blvdDist = Math.hypot(wx - cx, wy - by) - halfW;
     }
+    // A compact paved pull-out joins the boulevard; one shared distance
+    // produces the whole verge instead of drawing a second curb across the turn.
+    if (wx >= 3440 && wx <= 3790 && wy >= 1768 && wy <= 1930) {
+      const sx = Math.abs(wx - 3638) - 110;
+      const sy = Math.abs(wy - 1852) - 34;
+      const padDist = Math.hypot(Math.max(0, sx), Math.max(0, sy)) + Math.min(Math.max(sx, sy), 0) - 12;
+      const accessDist = distToSegment(wx, wy, 3530, 1864, 3485, 1876) - 32;
+      blvdDist = Math.min(blvdDist, padDist, accessDist);
+    }
+    if (blvdDist <= 0) return "blvd";
+    if (blvdDist <= 10 && !skipCurbs) return "blvd_curb";
 
-    // 3. Связанная сеть главных проспектов со скруглёнными перекрёстками (smooth-min)
-    const wob = (smoothNoise(wx / 58, wy / 58) - 0.5) * 5;
+    // 3. Главные органично изогнутые улицы со скруглёнными перекрёстками (smooth-min!) и закруглёнными окончаниями
+    const wob = (smoothNoise(wx / 58, wy / 58) - 0.5) * 6;
     let dRoad = 1e6;
 
-    // Северный маршрут путешествия (Йошкар-Ола — Иркутск -> Набережная Брюгге -> Утёс Байкала)
+    // Северная извилистая улица (от двора школы через старт, цветочный и мост к Боне)
     {
-      const cx = clamp(wx, 420, 3235);
+      const cx = clamp(wx, 480, 3450);
       const d = Math.hypot(wx - cx, wy - northRoadY(cx)) - 35;
       dRoad = Math.min(dRoad, d);
     }
-    // Центральная поперечная авеню
+    // Центральная извилистая улица (от дома Таси через Центральную площадь на восток)
     {
-      const cx = clamp(wx, 612, 2912);
-      const d = Math.hypot(wx - cx, wy - midRoadY(cx)) - 34;
+      const cx = clamp(wx, 380, 3460);
+      const d = Math.hypot(wx - cx, wy - midRoadY(cx)) - 36;
       dRoad = smin(dRoad, d, 40);
     }
-    // Летний Московский проспект (Москва-Сити — Красная площадь)
+    // Южная осенняя аллея (плавно вливается в Бульвар у x = BLVD_X0)
     {
-      const cx = clamp(wx, 2450, 3525);
-      const d = Math.hypot(wx - cx, wy - moscowRoadY(cx)) - 35;
-      dRoad = smin(dRoad, d, 40);
-    }
-    // Черноморская приморская набережная (Орлёнок «Звёздный» -> Площадь Знаменной группы -> Закатный бульвар)
-    {
-      const cx = clamp(wx, 420, BLVD_X0 + 16);
+      const cx = clamp(wx, 380, BLVD_X0 + 18);
       const d = Math.hypot(wx - cx, wy - southRoadY(cx)) - 35;
       dRoad = smin(dRoad, d, 40);
     }
-    // Западный проспект (от берега «Орлёнка» на север в зиму расстояний)
+    // Западная улица (связывает северную, центральную и южную улицы мягкими поворотами)
     {
-      const cy = clamp(wy, 655, 2008);
+      const cy = clamp(wy, 625, 1985);
       const d = Math.hypot(wx - westRoadX(cy), wy - cy) - 33;
-      dRoad = smin(dRoad, d, 42);
+      dRoad = smin(dRoad, d, 44);
     }
-    // Центральный меридиан (между зимне-осенним западом и весенним центром)
+    // Центральный меридиан (северная и южная дуги от площади до видовых разворотов)
     {
-      const cy = clamp(wy, 658, 2008);
-      const d = Math.hypot(wx - midRoadX(cy), wy - cy) - 34;
-      dRoad = smin(dRoad, d, 42);
+      const cy = clamp(wy, 330, 2220);
+      const d = Math.hypot(wx - midRoadX(cy), wy - cy) - 35;
+      dRoad = smin(dRoad, d, 44);
     }
-    // Восточно-центральный меридиан (связывает Брюгге, Москву и Закатный бульвар)
+    // Восточная парковая аллея (от северной дороги между башнями Ясной поляны прямо к Бульвару — без тупикового отростка на север!)
     {
-      const cy = clamp(wy, 658, 2012);
-      const d = Math.hypot(wx - midEastRoadX(cy), wy - cy) - 33;
-      dRoad = smin(dRoad, d, 42);
+      const yTop = Math.round(northRoadY(2930));
+      const cy = clamp(wy, yTop, blvdY(2950));
+      const d = Math.hypot(wx - eastRoadX(cy), wy - cy) - 33;
+      dRoad = smin(dRoad, d, 44);
     }
-    // Восточный проспект (Иркутск/Байкал -> Москва -> Закатный бульвар Йошкар-Олы)
-    {
-      const cy = clamp(wy, 660, blvdY(2910));
-      const d = Math.hypot(wx - eastRoadX(cy), wy - cy) - 34;
-      dRoad = smin(dRoad, d, 42);
-    }
-
-    // Разворотные видовые площадки без резких обрывов дороги
+    // Уютные скруглённые разворотные пятачки в концах проспектов (чтобы нигде не было тупых «обрубков»!)
     const loops = [
-      [420, northRoadY(420), 42],
-      [3235, northRoadY(3235), 50],
-      [3525, moscowRoadY(3525), 46],
-      [420, southRoadY(420), 44],
+      [330, 502, 36],
+      [3450, northRoadY(3450), 46],
+      [midRoadX(330), 330, 44],
+      [midRoadX(2220), 2220, 44],
+      [380, southRoadY(380), 44],
     ];
     for (let i = 0; i < loops.length; i++) {
-      dRoad = smin(dRoad, Math.hypot(wx - loops[i][0], wy - loops[i][1]) - loops[i][2], 22);
+      dRoad = smin(dRoad, Math.hypot(wx - loops[i][0], wy - loops[i][1]) - loops[i][2], 24);
     }
 
     if (dRoad + wob <= 0) return "avenue";
 
-    // 4. Парковые и входные дорожки
+    // 4. Извилистые парковые и дворовые дорожки
     for (let i = 0; i < PARK_FOOTPATHS.length; i++) {
       const fp = PARK_FOOTPATHS[i];
-      if (distToPolyline(wx, wy, fp.pts) <= fp.hw + wob * 0.45) return "side";
+      if (distToPolyline(wx, wy, fp.pts) <= fp.hw + wob * 0.5) return "side";
     }
     return null;
   }
@@ -436,1003 +386,9 @@
     );
   }
 
-  /* -------------------- Единая NW->SE система теней и 3D-архитектуры -------------------- */
-  function makePx(ctx, ox, oy, s) {
-    const PK = window.PixelKit;
-    if (PK && PK.makePx) return PK.makePx(ctx, ox, oy, s);
-    const step = s || 1;
-    const bx = Math.round(ox);
-    const by = Math.round(oy);
-    return (dx, dy, w, h, col) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(
-        Math.round(bx + dx * step),
-        Math.round(by + dy * step),
-        Math.max(1, Math.round(w * step)),
-        Math.max(1, Math.round(h * step))
-      );
-    };
-  }
-
-  function drawUnifiedBuildingShadow(ctx, x, y, s, xLeft, xRight, sideDepth, height) {
-    const S = window.PixelSprites;
-    if (S && S.drawUnifiedShadowWorld) {
-      S.drawUnifiedShadowWorld(ctx, x, y, s, {
-        kind: "building",
-        xLeft,
-        xRight,
-        sideDepth,
-        height,
-      });
-      return;
-    }
-    const px = makePx(ctx, x, y, s);
-    const castY = Math.max(3, Math.min(12, Math.round((height || 36) * 0.12)));
-    for (let r = 0; r <= castY; r++) {
-      const dx = Math.round(r * SUN_SLANT_X);
-      px(xLeft + dx, r, xRight - xLeft + sideDepth, 1, "rgba(18, 24, 42, 0.26)");
-    }
-  }
-
-  function drawUnifiedPropShadow(ctx, x, y, s, spec) {
-    const S = window.PixelSprites;
-    if (S && S.drawUnifiedShadowWorld) {
-      S.drawUnifiedShadowWorld(ctx, x, y, s, spec);
-      return;
-    }
-    const px = makePx(ctx, x, y, s);
-    const xL = spec.xLeft != null ? spec.xLeft : -(spec.rx || 6);
-    const xR = spec.xRight != null ? spec.xRight : (spec.rx || 6);
-    const castY = Math.max(2, Math.round((spec.height || 12) * 0.22));
-    for (let r = 0; r < castY; r++) {
-      const dx = Math.round(r * SUN_SLANT_X);
-      px(xL + dx, r, Math.max(2, xR - xL), 1, "rgba(18, 24, 42, 0.26)");
-    }
-  }
-
-  // Правая объёмная 3D-стена, уходящая на северо-восток под углом 3/4 (sy = -floor(d * 0.5))
-  function draw3DSideWall(px, xRight, yTop, yBottom, depth, pal, opts) {
-    const o = opts || {};
-    const plinthH = o.plinthH != null ? o.plinthH : 5;
-    for (let d = 1; d <= depth; d++) {
-      const sy = -Math.floor(d * 0.5);
-      const top = yTop + sy;
-      const bot = yBottom + sy;
-      const h = bot - top;
-      const isEdge = d === depth;
-      px(xRight + d, top, 1, h, isEdge ? pal.out : (d % 3 === 0 ? pal.wallDark : pal.wall));
-      if (!isEdge && plinthH > 0) {
-        px(xRight + d, bot - plinthH, 1, plinthH - 1, pal.plinth || pal.wallDark);
-      }
-      if (!isEdge) {
-        px(xRight + d, top, 1, 1, pal.out);
-        px(xRight + d, bot - 1, 1, 1, pal.out);
-      }
-    }
-    if (o.floors && depth >= 8) {
-      for (let f = 0; f < o.floors; f++) {
-        const wy = yTop + 8 + f * 17;
-        if (wy + 9 < yBottom - plinthH) {
-          px(xRight + 4, wy - 2, 4, 8, pal.out);
-          px(xRight + 5, wy - 1, 2, 6, o.winCol || "#3f6587");
-        }
-      }
-    }
-  }
-
-  // Объёмная плоская 3D-крыша с парапетом, уходящая на северо-восток
-  function draw3DFlatRoof(px, xLeft, xRight, yTop, depth, pal, opts) {
-    const o = opts || {};
-    const paraH = o.paraH != null ? o.paraH : 3;
-    const w = xRight - xLeft;
-    for (let d = depth; d >= 1; d--) {
-      const sy = -Math.floor(d * 0.5);
-      const col = d === depth ? pal.out : (o.winter ? "#e6f0fc" : pal.deck);
-      px(xLeft + d, yTop - paraH + sy, w + 1, paraH + 1, col);
-      if (d < depth) {
-        px(xLeft + d, yTop - paraH + sy, 1, 1, pal.out);
-        px(xLeft + w + d, yTop - paraH + sy, 1, paraH, pal.out);
-      }
-    }
-    px(xLeft, yTop - paraH, w + 1, paraH, pal.out);
-    px(xLeft + 1, yTop - paraH + 1, w - 1, Math.max(1, paraH - 1), o.winter ? "#f4f9ff" : pal.parapet);
-  }
-
-  // Объёмная скатная 3D-крыша (конёк и правый скат уходят на северо-восток)
-  function draw3DPitchedRoof(px, xLeft, xRight, yEave, ridgeH, depth, pal, opts) {
-    const o = opts || {};
-    const w = xRight - xLeft;
-    const half = Math.floor(w / 2);
-    // Правый и задний 3D-скат крыши
-    for (let d = depth; d >= 1; d--) {
-      const sy = -Math.floor(d * 0.5);
-      for (let r = 0; r <= ridgeH; r++) {
-        const inset = Math.floor((r / Math.max(1, ridgeH)) * half);
-        const rx0 = xLeft + inset + d;
-        const rx1 = xRight - inset + d;
-        const spanW = Math.max(1, rx1 - rx0 + 1);
-        const col = (d === depth || r === ridgeH)
-          ? pal.out
-          : (o.winter ? (r > ridgeH - 3 ? "#ffffff" : "#dce9f8") : (d % 2 === 0 ? pal.dark : pal.mid));
-        px(rx0, yEave - r + sy, spanW, 1, col);
-      }
-    }
-    // Передний фронтон/скат
-    for (let r = 0; r <= ridgeH; r++) {
-      const inset = Math.floor((r / Math.max(1, ridgeH)) * half);
-      const sx = xLeft + inset;
-      const sw = Math.max(2, w - inset * 2 + 1);
-      px(sx, yEave - r, sw, 1, pal.out);
-      if (sw > 2 && r < ridgeH) {
-        const fill = o.winter
-          ? (r % 4 === 0 ? "#cfe0f5" : "#f2f8ff")
-          : (r % 3 === 0 ? pal.dark : (r > ridgeH * 0.6 ? pal.hi : pal.light));
-        px(sx + 1, yEave - r, sw - 2, 1, fill);
-      }
-    }
-  }
-
-  /* -------------------- 7 Авторских 3D Зданий Истории Серёжи и Таи -------------------- */
-  function drawStoryLandmark(ctx, type, x, y, s, t, seasonOverride) {
-    const step = s || 3;
-    const px = makePx(ctx, x, y, step);
-    const time = t || 0;
-
-    switch (type) {
-      case "zvezdny_camp": {
-        // 1. ВДЦ «Орлёнок» · корпус «Звёздный» (1 ноября 2024)
-        // Светлый черноморский модернизм с панорамным морским остеклением и звёздным фризом
-        const O = "#2b3547";
-        drawUnifiedBuildingShadow(ctx, x, y, step, -50, 50, 13, 62);
-        px(-52, -1, 104, 2, "#c8b99e");
-
-        draw3DSideWall(px, 50, -56, 0, 13, {
-          out: O, wall: "#cfc5b0", wallDark: "#b5aa93", plinth: "#505a6b",
-        }, { plinthH: 6, floors: 2, winCol: "#2b6e9e" });
-        draw3DFlatRoof(px, -50, 50, -56, 13, {
-          out: O, parapet: "#f5efe2", deck: "#5b718c",
-        }, { paraH: 4 });
-
-        // Главный фасад
-        px(-50, -56, 101, 56, O);
-        px(-49, -55, 99, 54, "#efe8d8");
-        px(-49, -55, 99, 2, "#ffffff");
-        px(-49, -6, 99, 5, "#596375");
-
-        // Космический сине-золотой фриз «Звёздного» наверху (чистый пиксель-арт без текста)
-        px(-46, -52, 93, 9, "#162d54");
-        px(-45, -51, 91, 7, "#1e3f73");
-        // Созвездия и центральная восьмилучевая золотая звезда «Звёздного»
-        px(-2, -50, 5, 5, "#ffe066");
-        px(0, -52, 1, 9, "#fff5b8");
-        px(-4, -48, 9, 1, "#fff5b8");
-        [[-34, -49], [-24, -47], [-14, -50], [14, -50], [24, -47], [34, -49]].forEach(([sx, sy], idx) => {
-          const tw = Math.sin(time * 3.5 + idx) > 0 ? "#fff6c2" : "#ffd25a";
-          px(sx, sy, 2, 2, tw);
-        });
-        // Орбитальная дуга на мозаике
-        px(-28, -46, 18, 1, "#57b8e0");
-        px(11, -46, 18, 1, "#57b8e0");
-
-        // Панорамные морские ленточные окна 2-го этажа с белыми солнцезащитными рёбрами
-        px(-45, -40, 91, 14, O);
-        px(-44, -39, 89, 12, "#286694");
-        for (let wx = -42; wx <= 38; wx += 10) {
-          const warm = ((wx / 10) & 1) === 0;
-          px(wx, -38, 7, 10, warm ? "#ffd97d" : "#4ea3cf");
-          px(wx, -38, 3, 4, warm ? "#fff4c4" : "#9be0ff");
-          px(wx + 8, -40, 2, 14, "#f7f3e8");
-        }
-        // Балконная терраса с видом на Чёрное море
-        px(-47, -25, 95, 3, "#d9cfba");
-        px(-47, -25, 95, 1, "#ffffff");
-
-        // Первый этаж: боковые витражные окна + центральный вход с парящим козырьком
-        [-42, -30, 18, 30].forEach((wx, idx) => {
-          px(wx, -19, 10, 12, O);
-          px(wx + 1, -18, 8, 10, idx % 2 === 0 ? "#ffe08a" : "#428cb8");
-          px(wx + 1, -18, 3, 4, "#fff6cf");
-          px(wx + 4, -18, 1, 10, "#efe8d8");
-        });
-
-        // Козырёк и стеклянные двустворчатые двери входа (dx=-9, dy=-18, dw=18, dh=17)
-        px(-16, -23, 33, 4, O);
-        px(-15, -22, 31, 2, "#3587b8");
-        px(-15, -23, 31, 1, "#9be0ff");
-        [-13, 12].forEach((cx) => px(cx, -19, 2, 18, "#d8cfbc"));
-        px(-9, -18, 18, 17, O);
-        px(-8, -17, 7, 15, "#ffe494");
-        px(1, -17, 7, 15, "#ffe494");
-        px(-7, -16, 3, 6, "#fff9d9");
-        px(2, -16, 3, 6, "#fff9d9");
-        px(-13, -1, 27, 2, "#b5ab96");
-        break;
-      }
-
-      case "distance_ny": {
-        // 2. Домик предновогодней ночи 30 декабря 2025 (Йошкар-Ола — Иркутск · Мы вместе!)
-        const O = "#2e1f1c";
-        drawUnifiedBuildingShadow(ctx, x, y, step, -46, 46, 12, 60);
-        px(-48, -1, 96, 2, "#dce8f8");
-
-        draw3DSideWall(px, 46, -38, 0, 12, {
-          out: O, wall: "#7a4630", wallDark: "#5e3422", plinth: "#3d424f",
-        }, { plinthH: 5, floors: 1, winCol: "#ffd470" });
-        draw3DPitchedRoof(px, -48, 48, -38, 18, 12, {
-          out: O, dark: "#5c2630", mid: "#7d3340", light: "#9e4252", hi: "#bd5b6c",
-        }, { winter: true });
-
-        // Печная труба с тёплым новогодним дымком
-        px(24, -58, 8, 12, O);
-        px(25, -57, 6, 10, "#9e4739");
-        px(24, -59, 8, 2, "#f4f9ff");
-        const puff = Math.round(Math.sin(time * 2.2) * 2);
-        px(27 + puff, -64, 4, 3, "rgba(240, 247, 255, 0.72)");
-        px(30 + puff, -69, 5, 3, "rgba(240, 247, 255, 0.48)");
-
-        // Две тёплые половинки фасада (левая — Йошкар-Ола, правая — Иркутск), соединённые аркой 30 декабря
-        px(-46, -38, 93, 38, O);
-        px(-45, -37, 44, 36, "#9e5a3c");
-        px(1, -37, 44, 36, "#874b36");
-        for (let ly = -33; ly <= -9; ly += 4) {
-          px(-45, ly, 44, 1, "#784129");
-          px(1, ly, 44, 1, "#693726");
-        }
-        px(-45, -5, 90, 4, "#464d5c");
-
-        // Центральный фронтон с новогодними часами и золотым сердцем связи городов
-        px(-15, -48, 31, 47, O);
-        px(-14, -47, 29, 45, "#dfd5c5");
-        px(-16, -49, 33, 3, "#f4f9ff");
-        // Часы почти в полночь 30 декабря + пиксельное сердце над дверью
-        px(-5, -44, 11, 11, O);
-        px(-4, -43, 9, 9, "#fff7d6");
-        px(0, -42, 1, 4, "#2e1f1c");
-        px(0, -39, 3, 1, "#c9344c");
-        px(-3, -29, 2, 2, "#ff4d6d");
-        px(1, -29, 2, 2, "#ff4d6d");
-        px(-4, -28, 9, 2, "#ff4d6d");
-        px(-2, -26, 5, 1, "#ff4d6d");
-        px(0, -25, 1, 1, "#ff4d6d");
-
-        // Сияющие уютные окна в обеих половинках дома со снегом на подоконниках
-        [-38, -26, 17, 29].forEach((wx, idx) => {
-          px(wx, -27, 10, 14, O);
-          px(wx + 1, -26, 8, 12, idx < 2 ? "#ffd875" : "#ffbe66");
-          px(wx + 1, -26, 3, 5, "#fff7cc");
-          px(wx + 4, -26, 1, 12, "#593425");
-          px(wx + 1, -20, 8, 1, "#593425");
-          px(wx - 1, -13, 12, 2, "#f4f9ff");
-        });
-
-        // Праздничная новогодняя гирлянда вдоль карниза
-        const gCols = ["#ffe066", "#ff4d6d", "#72efdd", "#ff9ebb"];
-        for (let gx = -42; gx <= 42; gx += 6) {
-          const on = Math.sin(time * 4.2 + gx * 0.3) > -0.3;
-          px(gx, -36, 2, 2, on ? gCols[Math.abs(gx) % gCols.length] : "#3a3542");
-        }
-
-        // Тёплая дубовая дверь (dx=-7, dy=-18, dw=14, dh=17) с еловым венком
-        px(-7, -18, 14, 17, O);
-        px(-6, -17, 12, 15, "#6e3f28");
-        px(-4, -15, 8, 6, "#ffe494");
-        px(-2, -14, 4, 3, "#256338");
-        px(-1, -15, 2, 1, "#e0314b");
-        px(-10, -1, 20, 2, "#eef5ff");
-        break;
-      }
-
-      case "yoshkar_visit": {
-        // 3. Встреча в Йошкар-Оле · Уютная кофейня на Набережной Брюгге
-        // Аутентичный фламандский кирпичный фасад со ступенчатым щипцом и тёплыми витринами
-        const O = "#2e1a18";
-        drawUnifiedBuildingShadow(ctx, x, y, step, -44, 44, 12, 64);
-        px(-46, -1, 92, 2, "#b5a698");
-
-        draw3DSideWall(px, 44, -42, 0, 12, {
-          out: O, wall: "#8f3428", wallDark: "#70261c", plinth: "#3e3a42",
-        }, { plinthH: 5, floors: 2, winCol: "#ffd884" });
-        draw3DPitchedRoof(px, -44, 44, -42, 18, 12, {
-          out: O, dark: "#5c211c", mid: "#7d2e27", light: "#a13d34", hi: "#bf5247",
-        }, {});
-
-        // Кирпичный корпус с белокаменными рустами Брюгге
-        px(-44, -42, 89, 42, O);
-        px(-43, -41, 87, 40, "#b54434");
-        px(-43, -5, 87, 4, "#453f47");
-        for (let wy = -39; wy <= -9; wy += 6) {
-          px(-43, wy, 3, 3, "#f2ead8");
-          px(41, wy, 3, 3, "#f2ead8");
-        }
-
-        // Высокий фламандский ступенчатый щипец (5 ступеней с белокаменными навершиями и шпилем)
-        const steps = [
-          [-34, 69, -46],
-          [-26, 53, -51],
-          [-18, 37, -56],
-          [-11, 23, -61],
-          [-5, 11, -65],
-        ];
-        steps.forEach(([sx, sw, sy]) => {
-          px(sx, sy, sw, 6, O);
-          px(sx + 1, sy + 1, sw - 2, 5, "#b54434");
-          px(sx - 1, sy, sw + 2, 2, "#f5efe0");
-        });
-        px(-1, -70, 3, 5, "#f5efe0");
-        px(0, -73, 1, 3, "#ffe066");
-
-        // Круглое слуховое окно и арочные окна 2-го этажа
-        px(-4, -57, 9, 9, "#f5efe0");
-        px(-3, -56, 7, 7, "#2c4f73");
-        px(-2, -55, 4, 4, "#ffd980");
-        [-33, -19, 10, 24].forEach((wx) => {
-          px(wx - 1, -37, 11, 13, "#f2ead8");
-          px(wx, -36, 9, 12, O);
-          px(wx + 1, -35, 7, 10, "#ffd87d");
-          px(wx + 4, -35, 1, 10, "#f2ead8");
-        });
-
-        // Полосатые маркизы кофейни и тёплые витрины 1-го этажа
-        [-37, 13].forEach((ax) => {
-          px(ax, -21, 24, 5, O);
-          for (let k = 0; k < 22; k += 4) {
-            px(ax + 1 + k, -20, 2, 3, "#c9384a");
-            px(ax + 3 + k, -20, 2, 3, "#fff5e4");
-          }
-          px(ax + 2, -16, 20, 11, O);
-          px(ax + 3, -15, 18, 9, "#ffe291");
-          px(ax + 5, -14, 5, 4, "#fff9db");
-        });
-
-        // Центральный вход в кофейню (dx=-7, dy=-18, dw=14, dh=17)
-        px(-9, -21, 19, 20, "#f2ead8");
-        px(-7, -18, 14, 17, O);
-        px(-6, -17, 12, 15, "#5c3422");
-        px(-4, -15, 8, 9, "#ffe699");
-        px(-10, -1, 20, 2, "#cfc5b4");
-        break;
-      }
-
-      case "orlyonok_flag": {
-        // 4. 20 апреля · ВДЦ «Орлёнок» · Площадь и зал Знаменной группы
-        // Торжественный белокаменный колонный павильон с ало-золотым фризом и знамёнами
-        const O = "#2c3242";
-        drawUnifiedBuildingShadow(ctx, x, y, step, -54, 54, 13, 60);
-        px(-56, -1, 112, 2, "#d8cfb8");
-
-        draw3DSideWall(px, 54, -52, 0, 13, {
-          out: O, wall: "#d4cbb6", wallDark: "#bab09a", plinth: "#555d6e",
-        }, { plinthH: 6, floors: 2, winCol: "#3d7ea6" });
-        draw3DFlatRoof(px, -54, 54, -52, 13, {
-          out: O, parapet: "#f7f2e6", deck: "#66768c",
-        }, { paraH: 4 });
-
-        // Главный корпус с торжественной колоннадой
-        px(-54, -52, 109, 52, O);
-        px(-53, -51, 107, 50, "#f2ece0");
-        px(-53, -6, 107, 5, "#687082");
-
-        // Парадный ало-золотой фриз и центральный фронтон Знаменной группы
-        px(-52, -49, 105, 7, "#a82434");
-        px(-52, -49, 105, 1, "#ffe066");
-        px(-52, -43, 105, 1, "#ffe066");
-        px(-22, -60, 45, 12, O);
-        px(-21, -59, 43, 10, "#f7f2e6");
-        px(-19, -57, 39, 6, "#b82838");
-        // Золотой герб-факел/звезда Знаменной группы в центре тимпана
-        px(-2, -57, 5, 5, "#ffe066");
-        px(0, -58, 1, 7, "#fff7c2");
-        px(-6, -55, 3, 2, "#f2c94c");
-        px(4, -55, 3, 2, "#f2c94c");
-
-        // Три развевающихся знамени на крыше
-        const wave = Math.round(Math.sin(time * 4.6));
-        [[-26, "#2874b8"], [0, "#d62839"], [26, "#f2a93b"]].forEach(([fx, col]) => {
-          px(fx, -72, 1, 13, "#e6ecf5");
-          px(fx + 1, -72, 9, 5, col);
-          px(fx + 5, -71 + wave, 5, 4, col);
-          px(fx + 2, -70, 2, 2, "#ffe066");
-        });
-
-        // Белоснежные колонны с золотыми капителями и высокие морские окна между ними
-        [-48, -32, -16, 14, 30, 46].forEach((cx) => {
-          px(cx, -41, 4, 36, "#ffffff");
-          px(cx + 3, -41, 1, 36, "#cfc7b4");
-          px(cx - 1, -41, 6, 2, "#ebd078");
-          px(cx - 1, -7, 6, 2, "#d8cfb8");
-        });
-        [-42, -26, 20, 36].forEach((wx, idx) => {
-          px(wx, -36, 8, 26, O);
-          px(wx + 1, -35, 6, 24, idx % 2 === 0 ? "#4d9bc4" : "#ffd97d");
-          px(wx + 1, -35, 2, 9, "#b8ecff");
-          px(wx + 1, -23, 6, 2, "#f2ece0");
-        });
-
-        // Парадная красная ковровая дорожка с золотой каймой и высокие двери (dx=-10, dy=-19, dw=20, dh=18)
-        px(-10, -19, 20, 18, O);
-        px(-9, -18, 8, 16, "#7a202c");
-        px(1, -18, 8, 16, "#7a202c");
-        px(-7, -16, 4, 10, "#ffe494");
-        px(3, -16, 4, 10, "#ffe494");
-        px(-12, -3, 24, 4, "#b82838");
-        px(-12, -3, 2, 4, "#ffe066");
-        px(10, -3, 2, 4, "#ffe066");
-        break;
-      }
-
-      case "irkutsk_baikal": {
-        // 5. 12 июня · Иркутск и скала Шаманка на Байкале
-        // Сибирский кедровый терем-смотровая с резными бирюзово-белыми наличниками на скальном цоколе
-        const O = "#2b1d14";
-        drawUnifiedBuildingShadow(ctx, x, y, step, -46, 46, 12, 58);
-        px(-48, -1, 96, 2, "#d4c098");
-
-        draw3DSideWall(px, 46, -38, 0, 12, {
-          out: O, wall: "#82502b", wallDark: "#663c1e", plinth: "#8c7f65",
-        }, { plinthH: 7, floors: 1, winCol: "#5ec4de" });
-        draw3DPitchedRoof(px, -48, 48, -38, 19, 12, {
-          out: O, dark: "#3d2719", mid: "#593924", light: "#754d32", hi: "#916242",
-        }, {});
-
-        // Байкальский известняковый цоколь и бревенчатый сруб из сибирской лиственницы
-        px(-46, -38, 93, 38, O);
-        px(-45, -37, 91, 30, "#a66a3c");
-        for (let ly = -34; ly <= -10; ly += 4) {
-          px(-45, ly, 91, 1, "#7d4c27");
-          px(-45, ly + 1, 91, 1, "#bf8150");
-        }
-        // Выступающие торцы брёвен сруба по краям
-        for (let ly = -36; ly <= -10; ly += 4) {
-          px(-47, ly, 3, 3, "#cfa06e");
-          px(45, ly, 3, 3, "#cfa06e");
-        }
-        px(-45, -7, 91, 6, "#aca084");
-        px(-45, -7, 91, 1, "#dfd3b6");
-
-        // Резной сибирский конёк и бирюзово-белый кружевной подзор крыши
-        px(-2, -61, 5, 5, "#f5f0e2");
-        px(-44, -38, 89, 2, "#f5f0e2");
-        for (let kx = -42; kx <= 40; kx += 4) {
-          px(kx, -36, 2, 2, "#35a7c4");
-        }
-
-        // Иркутские резные окна с бирюзовыми ставнями и белыми кружевными наличниками
-        [-36, -21, 13, 28].forEach((wx, idx) => {
-          px(wx - 2, -28, 3, 13, "#2b8ca8");
-          px(wx + 9, -28, 3, 13, "#2b8ca8");
-          px(wx, -30, 10, 2, "#f7f4ea");
-          px(wx, -28, 10, 14, O);
-          px(wx + 1, -27, 8, 12, idx % 2 === 0 ? "#ffe085" : "#5cc8e6");
-          px(wx + 4, -27, 2, 12, "#f7f4ea");
-          px(wx + 1, -21, 8, 1, "#f7f4ea");
-        });
-
-        // Резное крыльцо-арка выхода на утёс Байкала (dx=-8, dy=-18, dw=16, dh=17) с лентами сэргэ
-        px(-12, -24, 25, 4, "#f7f4ea");
-        px(-11, -23, 23, 2, "#2b8ca8");
-        px(-8, -18, 16, 17, O);
-        px(-7, -17, 14, 15, "#6e4223");
-        px(-5, -15, 10, 8, "#82e3fa");
-        // Цветные байкальские ленточки на столбиках крыльца
-        const ribShift = Math.round(Math.sin(time * 4.0));
-        px(-11 + ribShift, -17, 2, 5, "#38b6ff");
-        px(10 + ribShift, -17, 2, 5, "#ffe066");
-        px(10, -12, 2, 4, "#ff5c77");
-        break;
-      }
-
-      case "moscow_trip": {
-        // 6. Лето в Москве · Павильон Красной площади и огней ГУМа / Исторического музея
-        const O = "#2b1416";
-        drawUnifiedBuildingShadow(ctx, x, y, step, -52, 52, 13, 64);
-        px(-54, -1, 108, 2, "#9e968e");
-
-        draw3DSideWall(px, 52, -48, 0, 13, {
-          out: O, wall: "#822024", wallDark: "#63161a", plinth: "#3d383b",
-        }, { plinthH: 6, floors: 2, winCol: "#ffe08a" });
-        draw3DFlatRoof(px, -52, 52, -48, 13, {
-          out: O, parapet: "#f5eee0", deck: "#365e4d",
-        }, { paraH: 3 });
-
-        // Краснокирпичный московский фасад с белокаменными узорами и вечерней иллюминацией
-        px(-52, -48, 105, 48, O);
-        px(-51, -47, 103, 46, "#a6292e");
-        px(-51, -6, 103, 5, "#474044");
-
-        // Два изумрудных шатра-башенки по краям и центральный кокошник
-        [-42, 32].forEach((tx) => {
-          for (let r = 0; r < 14; r++) {
-            const inX = Math.floor(r * 0.35);
-            px(tx + inX, -48 - r, Math.max(2, 11 - inX * 2), 1, r % 2 === 0 ? "#246b52" : "#358f6e");
-          }
-          px(tx + 5, -65, 1, 4, "#ffe066");
-        });
-        for (let r = 0; r < 10; r++) {
-          px(-16 + r, -48 - r, 33 - r * 2, 1, r < 2 ? "#f5eee0" : "#a6292e");
-        }
-        px(-1, -61, 3, 4, "#ffe066");
-
-        // Белокаменные арочные галереи 2-го и 1-го этажей (в стиле ГУМа в огнях)
-        [-44, -30, -16, 6, 20, 34].forEach((wx, idx) => {
-          px(wx - 1, -41, 12, 14, "#f5eee0");
-          px(wx, -40, 10, 12, O);
-          px(wx + 1, -39, 8, 10, "#ffe085");
-          px(wx + 4, -39, 2, 10, "#a6292e");
-          if (idx < 2 || idx > 3) {
-            px(wx - 1, -22, 12, 15, "#f5eee0");
-            px(wx, -21, 10, 13, O);
-            px(wx + 1, -20, 8, 11, "#ffe89e");
-          }
-        });
-
-        // Вечерняя золотая иллюминация ГУМа вдоль карниза и арок
-        for (let lx = -48; lx <= 48; lx += 4) {
-          const glow = Math.sin(time * 3.6 + lx * 0.2) > -0.4;
-          px(lx, -45, 2, 1, glow ? "#fff3ad" : "#8f6b32");
-          px(lx, -25, 2, 1, glow ? "#ffe078" : "#8f6b32");
-        }
-
-        // Высокая парадная белокаменная арка входа (dx=-9, dy=-19, dw=18, dh=18)
-        px(-12, -23, 25, 22, "#f5eee0");
-        px(-9, -19, 18, 18, O);
-        px(-8, -18, 7, 16, "#ffe494");
-        px(1, -18, 7, 16, "#ffe494");
-        px(-6, -16, 3, 7, "#ffffff");
-        px(3, -16, 3, 7, "#ffffff");
-        break;
-      }
-
-      case "yoshkar_home":
-      default: {
-        // 7. Снова в Йошкар-Оле · Тёплый закатный дом-терраса перед поездкой в закат
-        const O = "#2e1d1a";
-        drawUnifiedBuildingShadow(ctx, x, y, step, -46, 46, 12, 58);
-        px(-48, -1, 96, 2, "#c99675");
-
-        draw3DSideWall(px, 46, -42, 0, 12, {
-          out: O, wall: "#b87a58", wallDark: "#965f42", plinth: "#4f3f3d",
-        }, { plinthH: 5, floors: 2, winCol: "#ffe08a" });
-        draw3DPitchedRoof(px, -48, 48, -42, 15, 12, {
-          out: O, dark: "#5e1e2b", mid: "#822a3b", light: "#a63a4e", hi: "#c7566a",
-        }, {});
-
-        // Тёплый абрикосово-терракотовый фасад в лучах заката
-        px(-46, -42, 93, 42, O);
-        px(-45, -41, 91, 40, "#edd5b4");
-        px(-45, -22, 91, 16, "#d99b78");
-        px(-45, -6, 91, 5, "#594846");
-        px(-45, -23, 91, 2, "#fff3de");
-
-        // Кованый балкончик 2-го этажа с цветами и закатными гирляндами
-        [-36, -18, 8, 26].forEach((wx) => {
-          px(wx, -38, 11, 12, O);
-          px(wx + 1, -37, 9, 10, "#ffd97d");
-          px(wx + 2, -36, 3, 4, "#fff8d6");
-          px(wx + 5, -37, 1, 10, "#fff3de");
-        });
-        px(-22, -27, 45, 4, "#36282b");
-        for (let bx = -20; bx <= 20; bx += 4) {
-          px(bx, -26, 2, 2, bx % 8 === 0 ? "#ff6b8b" : "#5ec269");
-        }
-
-        // Панорамные окна уютной гостиной на 1-м этаже
-        [-38, 16].forEach((wx) => {
-          px(wx, -19, 22, 12, O);
-          px(wx + 1, -18, 20, 10, "#ffe18c");
-          px(wx + 3, -17, 6, 5, "#fff8d6");
-          px(wx + 10, -18, 2, 10, "#6e4333");
-        });
-
-        // Уютный вход-портик (dx=-7, dy=-18, dw=14, dh=17)
-        px(-10, -22, 21, 3, "#822a3b");
-        px(-7, -18, 14, 17, O);
-        px(-6, -17, 12, 15, "#6b3d2b");
-        px(-4, -15, 8, 8, "#ffe79e");
-        px(-10, -1, 20, 2, "#e0c3a2");
-        break;
-      }
-    }
-  }
-
-  function drawStoryOpenDoor(ctx, landmark, x, y, s, openProgress) {
-    const k = clamp(openProgress || 0, 0, 1);
-    if (k <= 0.02) return;
-    const S = window.PixelSprites;
-    if (landmark === "coffee_shop" || landmark === "bakery_shop" || landmark === "flower_shop") {
-      if (S && S.drawBuildingOpenDoor) S.drawBuildingOpenDoor(ctx, landmark, x, y, s, k);
-      return;
-    }
-    const step = Math.max(1, Math.round(s || 3));
-    const px = makePx(ctx, x, y, step);
-    let dx = -7;
-    let dy = -18;
-    let dw = 14;
-    let dh = 17;
-    let doubleDoor = true;
-    if (landmark === "zvezdny_camp") { dx = -9; dy = -18; dw = 18; dh = 17; }
-    else if (landmark === "orlyonok_flag") { dx = -10; dy = -19; dw = 20; dh = 18; }
-    else if (landmark === "irkutsk_baikal") { dx = -8; dy = -18; dw = 16; dh = 17; }
-    else if (landmark === "moscow_trip") { dx = -9; dy = -19; dw = 18; dh = 18; }
-    else { doubleDoor = false; }
-
-    px(dx, dy, dw, dh, "#3b2314");
-    px(dx + 1, dy + 1, dw - 2, dh - 1, "#ffdf85");
-    px(dx + 2, dy + 2, Math.max(2, dw - 4), Math.max(3, dh - 4), "#fff5cc");
-    px(dx - 1, 0, dw + 2, 2, "rgba(255, 228, 138, 0.44)");
-
-    if (doubleDoor) {
-      const leafW = Math.max(1, Math.round((dw * 0.5) * (1 - k * 0.85)));
-      px(dx, dy, leafW, dh, "#2c3442");
-      px(dx + dw - leafW, dy, leafW, dh, "#2c3442");
-    } else {
-      const swingW = Math.max(2, Math.round(3 + k * 4));
-      px(dx - swingW + 1, dy + 1, swingW, dh, "#261c18");
-      px(dx - swingW + 2, dy + 2, Math.max(1, swingW - 2), dh - 2, "#6e432b");
-    }
-  }
-
-  /* -------------------- Региональная архитектура и сюжетные пропы -------------------- */
-  // Logs and flame from the dacha hearth in misha-dasha/farm-interior.js.
-  const hearthCell = document.createElement("canvas");
-  hearthCell.width = hearthCell.height = 32;
-  function drawOrlyonokCampfire(ctx,x,y,s,t,calm) {
-    const c=hearthCell.getContext("2d");
-    c.clearRect(0,0,32,32);
-    if (calm) t=0;
-    const px=(ctx,u,v,w,h,color)=>{
-      ctx.fillStyle=color;
-      ctx.fillRect(u,v-32,w,h);
-    };
-    window.PixelSprites.drawUnifiedShadowWorld(ctx,x,y,2,{kind:"oval",rx:13,ry:3,castY:2,yBase:0});
-    for(const x of [9,15]){px(c,x,55,9,3,"#8c5a37");px(c,x+1,55,7,1,"#c18351");}
-    const v=Math.floor(t*5);
-    for(const [x,base,k] of [[10,6,2],[14,10,0],[18,8,3],[21,6,5]]){
-      const h=base+Math.round(Math.sin(v*.8+k));
-      for(let j=0;j<h;j++){const w=1+Math.min(2,Math.floor(j/3)),a=x+Math.round((1-j/h)*Math.sin(v*.8+k+j*.4));
-        px(c,a-w,55-h+j,w+1,1,j<h*.4?"#da7644":"#f2a04b");if(j>h*.55)px(c,a-1,55-h+j,2,1,"#ffcf70");}
-    }
-    px(c,15,53,3,2,"#ffe7a4");
-    ctx.drawImage(hearthCell,x-48,y-72,96,96);
-  }
-
-  // Зимний дорожный указатель города с тёплым фонарём (Регион 2: Йошкар-Ола / Иркутск · 4 000 км)
-  function drawCityDistanceSign(ctx, x, y, s, t) {
-    const step = s || 2.3;
-    const px = makePx(ctx, x, y, step);
-    drawUnifiedPropShadow(ctx, x, y, step, { kind: "box", xLeft: -8, xRight: 8, height: 22 });
-    px(-5, -2, 10, 2, "#dce8f8");
-    px(-2, -24, 4, 24, "#362318");
-    px(-1, -23, 2, 22, "#754c32");
-    // Широкая табличка со снежной шапкой
-    px(-17, -23, 34, 9, "#2b1c14");
-    px(-16, -22, 32, 7, "#593824");
-    px(-15, -21, 30, 5, "#825438");
-    px(-17, -25, 34, 2, "#f2f8ff");
-    // Тёплый фонарик сверху столба
-    const glow = 0.75 + 0.25 * Math.sin((t || 0) * 4.2 + x);
-    px(-3, -29, 6, 4, "#242834");
-    px(-2, -28, 4, 3, glow > 0.8 ? "#fff4b8" : "#ffd466");
-  }
-
-  // Уютная светящаяся зимняя телефонная будка и почтовый ящик (Регион 2)
-  function drawWinterPhoneBooth(ctx, x, y, s, t) {
-    const step = s || 2.4;
-    const px = makePx(ctx, x, y, step);
-    drawUnifiedPropShadow(ctx, x, y, step, { kind: "building", xLeft: -10, xRight: 14, sideDepth: 4, height: 28 });
-    // Тёплый свет на снегу перед будкой
-    px(-11, 0, 18, 3, "rgba(255, 214, 112, 0.36)");
-    // 3D боковая стенка будки
-    draw3DSideWall(px, 6, -26, 0, 4, {
-      out: "#2e161a", wall: "#8f2430", wallDark: "#6e1a24", plinth: "#363b47",
-    }, { plinthH: 3 });
-    // Корпус будки со снежной шапкой
-    px(-10, -26, 17, 26, "#2e161a");
-    px(-9, -25, 15, 24, "#bf303f");
-    px(-11, -29, 19, 3, "#f2f8ff");
-    // Светящиеся окошки будки (внутри горит тёплый свет ночного разговора)
-    const warm = Math.sin((t || 0) * 3.5) > -0.6 ? "#ffe285" : "#ffd066";
-    px(-7, -22, 5, 15, warm);
-    px(-1, -22, 5, 15, warm);
-    px(-6, -21, 2, 6, "#fff9d6");
-    // Синий зимний почтовый ящик рядом с будкой
-    px(10, -14, 7, 14, "#1e2738");
-    px(11, -13, 5, 12, "#2f5da8");
-    px(12, -11, 3, 1, "#ffe066");
-    px(10, -15, 7, 2, "#f2f8ff");
-  }
-
-  // Телеграфный столб зимней трассы расстояний (Регион 2)
-  function drawTelegraphPole(ctx, x, y, s) {
-    const step = s || 2.3;
-    const px = makePx(ctx, x, y, step);
-    drawUnifiedPropShadow(ctx, x, y, step, { kind: "box", xLeft: -2, xRight: 2, height: 30 });
-    px(-2, -32, 3, 32, "#382519");
-    px(-1, -31, 1, 30, "#754f36");
-    px(-9, -29, 17, 2, "#382519");
-    px(-9, -24, 17, 2, "#382519");
-    [-8, -4, 3, 7].forEach((ix) => {
-      px(ix, -31, 2, 2, "#dff2ff");
-      px(ix, -26, 2, 2, "#dff2ff");
-    });
-  }
-
-  // Светящееся письмо-конверт на снежной дороге расстояний (3 письма Региона 2)
-  function drawGlowingLetter(ctx, x, y, s, t, colorIdx) {
-    const step = s || 2.3;
-    const bob = Math.round(Math.sin((t || 0) * 4.6 + (colorIdx || 0) * 1.7) * 2);
-    const px = makePx(ctx, x, y + bob, step);
-    // Мягкий золотой ореол на снегу
-    const basePx = makePx(ctx, x, y, step);
-    basePx(-7, -2, 14, 4, "rgba(255, 220, 115, 0.38)");
-    // Конвертик с сургучной печатью-сердечком
-    px(-7, -10, 14, 9, "#362228");
-    px(-6, -9, 12, 7, "#fff7e6");
-    px(-6, -9, 12, 2, "#f0dfc2");
-    px(-4, -7, 8, 2, "#e3cfa8");
-    const sealCols = ["#ff4d6d", "#ff758f", "#f2a93b"];
-    px(-2, -6, 4, 3, sealCols[(colorIdx || 0) % sealCols.length]);
-    px(-1, -9, 2, 1, "#ffe066");
-  }
-
-  // Фламандский пряничный дом Набережной Брюгге с 3D ступенчатой крышей (Регион 3)
-  function drawBruggeGableHouse(ctx, x, y, s, variant) {
-    const step = s || 2.8;
-    const px = makePx(ctx, x, y, step);
-    const palettes = [
-      { wall: "#c24b3a", dark: "#8f3224", trim: "#f5efe2", roof: "#6e251e" },
-      { wall: "#d69e49", dark: "#a3732c", trim: "#fff7e8", roof: "#8c3b2b" },
-      { wall: "#4d7ea8", dark: "#375c7d", trim: "#f5f7fa", roof: "#473547" },
-      { wall: "#d9c5a0", dark: "#ab9774", trim: "#ffffff", roof: "#9c3d32" },
-      { wall: "#9e3b4b", dark: "#732734", trim: "#f7efe4", roof: "#52242e" },
-    ];
-    const pal = palettes[(variant || 0) % palettes.length];
-    const O = "#291c1c";
-    drawUnifiedBuildingShadow(ctx, x, y, step, -18, 18, 8, 48);
-
-    draw3DSideWall(px, 18, -32, 0, 8, {
-      out: O, wall: pal.dark, wallDark: O, plinth: "#45424a",
-    }, { plinthH: 4 });
-    draw3DPitchedRoof(px, -18, 18, -32, 14, 8, {
-      out: O, dark: pal.roof, mid: pal.dark, light: pal.wall, hi: pal.trim,
-    }, {});
-
-    px(-18, -32, 37, 32, O);
-    px(-17, -31, 35, 30, pal.wall);
-    px(-17, -4, 35, 3, "#4a464f");
-
-    // Ступенчатый щипец Брюгге
-    [[-14, 29, -36], [-10, 21, -40], [-6, 13, -44], [-3, 7, -48]].forEach(([sx, sw, sy]) => {
-      px(sx, sy, sw, 5, O);
-      px(sx + 1, sy + 1, sw - 2, 4, pal.wall);
-      px(sx - 1, sy, sw + 2, 1, pal.trim);
-    });
-    px(0, -51, 1, 3, "#ffe066");
-
-    // Высокие арочные окна Брюгге
-    [-12, -2, 8].forEach((wx) => {
-      [-26, -14].forEach((wy, row) => {
-        if (row === 1 && wx === -2) return;
-        px(wx - 1, wy - 1, 6, 9, pal.trim);
-        px(wx, wy, 4, 7, "#ffd97d");
-      });
-    });
-    px(-3, -12, 7, 11, O);
-    px(-2, -11, 5, 10, "#5e3624");
-  }
-
-  // Высокий парадный флагшток площади «Орлёнка» (Регион 4)
-  function drawCeremonialFlagpole(ctx, x, y, s, t, variant) {
-    const step = s || 2.5;
-    const px = makePx(ctx, x, y, step);
-    const wave = Math.round(Math.sin((t || 0) * 4.5 + (variant || 0) * 1.4));
-    drawUnifiedPropShadow(ctx, x, y, step, { kind: "box", xLeft: -3, xRight: 3, height: 34 });
-    px(-4, -3, 8, 3, "#8f887d");
-    px(-3, -4, 6, 2, "#dfd8ca");
-    px(-1, -40, 2, 37, "#eef3fa");
-    px(0, -42, 2, 2, "#ffe066");
-
-    const colors = [
-      ["#1f78b8", "#3da5e0", "#ffe066"],
-      ["#c92839", "#e64556", "#ffe066"],
-      ["#ffffff", "#2457b8", "#d92b2b"],
-    ][Math.abs(variant || 0) % 3];
-
-    if ((variant || 0) % 3 === 2) {
-      px(1, -39, 13, 2, colors[0]);
-      px(1, -37 + Math.min(0, wave), 13, 2, colors[1]);
-      px(1, -35 + Math.max(0, wave), 13, 2, colors[2]);
-    } else {
-      px(1, -39, 8, 6, colors[0]);
-      px(9, -38 + wave, 6, 5, colors[1]);
-      px(3, -37, 3, 2, colors[2]);
-    }
-  }
-
-  // Иркутский деревянный дом с резными ставнями (Регион 5)
-  function drawSiberianWoodenHouse(ctx, x, y, s, variant) {
-    const step = s || 2.8;
-    const px = makePx(ctx, x, y, step);
-    const O = "#261911";
-    const shutterCol = (variant || 0) % 2 === 0 ? "#2e96b5" : "#3a8c5e";
-    drawUnifiedBuildingShadow(ctx, x, y, step, -24, 24, 9, 40);
-
-    draw3DSideWall(px, 24, -25, 0, 9, {
-      out: O, wall: "#6e4324", wallDark: "#523018", plinth: "#666158",
-    }, { plinthH: 4 });
-    draw3DPitchedRoof(px, -25, 25, -25, 13, 9, {
-      out: O, dark: "#3b2618", mid: "#573824", light: "#734b31", hi: "#8f6143",
-    }, {});
-
-    px(-24, -25, 49, 25, O);
-    px(-23, -24, 47, 23, "#965e36");
-    for (let ly = -21; ly <= -6; ly += 4) {
-      px(-23, ly, 47, 1, "#6e4222");
-    }
-    px(-23, -4, 47, 3, "#736c62");
-    [-16, -2, 11].forEach((wx, idx) => {
-      if (idx === 1) {
-        px(-3, -15, 7, 14, O);
-        px(-2, -14, 5, 13, "#5c361e");
-        return;
-      }
-      px(wx - 2, -18, 2, 10, shutterCol);
-      px(wx + 6, -18, 2, 10, shutterCol);
-      px(wx - 1, -20, 8, 2, "#f7f3e8");
-      px(wx, -18, 6, 10, "#ffd97d");
-    });
-  }
-
-  // Скала Шаманка (мыс Бурхан) в бирюзовых водах Байкала (Регион 5, по реальному фото 12 июня!)
-  function drawShamankaRock(ctx, x, y, s, t) {
-    const step = s || 3;
-    const px = makePx(ctx, x, y, step);
-    const surf = Math.round(Math.sin((t || 0) * 2.5) * 1.5);
-
-    // Бирюзово-белый прибой вокруг подножия скалы Шаманка
-    px(-40 - surf, 2, 82 + surf * 2, 4, "rgba(186, 248, 255, 0.72)");
-    px(-36, 0, 74, 4, "#67d5eb");
-
-    // Двуглавая мраморно-известняковая скала Шаманка (левый меньший пик + правый высокий гребень)
-    const O = "#3a352f";
-    // Правый главный пик
-    for (let r = 0; r < 34; r++) {
-      const halfW = Math.max(3, Math.round(24 - r * 0.62 + (r % 4 === 0 ? 1 : 0)));
-      const cx = 6 - Math.floor(r * 0.12);
-      px(cx - halfW, -r, halfW * 2, 1, O);
-      if (halfW > 2) {
-        px(cx - halfW + 1, -r, halfW * 2 - 2, 1, r > 22 ? "#dfd3ba" : "#b8aa90");
-        px(cx - halfW + 2, -r, Math.max(2, halfW - 2), 1, "#f2e7cf");
-        px(cx + 2, -r, Math.max(2, halfW - 4), 1, "#7d7362");
-      }
-    }
-    // Левый скальный зубец и перешеек с россыпью валунов
-    for (let r = 0; r < 21; r++) {
-      const halfW = Math.max(2, Math.round(15 - r * 0.6));
-      const cx = -21 + Math.floor(r * 0.1);
-      px(cx - halfW, -r + 2, halfW * 2, 1, O);
-      if (halfW > 2) {
-        px(cx - halfW + 1, -r + 2, halfW * 2 - 2, 1, "#c7b99e");
-        px(cx - halfW + 1, -r + 2, Math.max(1, halfW - 2), 1, "#efe4cc");
-      }
-    }
-    // Тёмный вход в шаманскую пещеру и редкая зелень на уступе
-    px(1, -9, 5, 7, "#2e2924");
-    px(-10, -5, 6, 2, "#4c853e");
-  }
-
-  // Байкальский столб сэргэ с цветными лентами на утёсе (Регион 5)
-  function drawBaikalSergePost(ctx, x, y, s, t) {
-    const step = s || 2.4;
-    const px = makePx(ctx, x, y, step);
-    const w = Math.round(Math.sin((t || 0) * 3.8));
-    drawUnifiedPropShadow(ctx, x, y, step, { kind: "box", xLeft: -3, xRight: 3, height: 24 });
-    px(-2, -25, 4, 25, "#3b2516");
-    px(-1, -24, 2, 23, "#8f5c38");
-    px(-3, -22, 6, 1, "#cfa06e");
-    px(-3, -18, 6, 1, "#cfa06e");
-    px(2, -22, 6 + w, 2, "#38b6ff");
-    px(2, -19, 5 - w, 2, "#ffffff");
-    px(-7 + w, -20, 5, 2, "#ffe066");
-    px(2, -15, 5 + w, 2, "#ff5c77");
-  }
-
-  // Сияющие синие стеклянные небоскрёбы «Москва-Сити» (Регион 6)
-  function drawMoscowCityTowers(ctx, x, y, s, t) {
-    const step = s || 3;
-    const px = makePx(ctx, x, y, step);
-    const O = "#18283d";
-    drawUnifiedBuildingShadow(ctx, x, y, step, -32, 30, 12, 82);
-    px(-34, -1, 70, 2, "#8c96a6");
-
-    // Правая высокая ступенчатая стеклянная башня («Меркурий / Федерация» в голубом стекле)
-    draw3DSideWall(px, 30, -76, 0, 11, {
-      out: O, wall: "#1e5682", wallDark: "#163f61", plinth: "#2b3647",
-    }, { plinthH: 5 });
-    draw3DFlatRoof(px, 2, 30, -76, 11, {
-      out: O, parapet: "#9be8ff", deck: "#27699c",
-    }, { paraH: 3 });
-
-    px(2, -76, 29, 76, O);
-    px(3, -75, 27, 74, "#2b82b8");
-    for (let fy = -72; fy <= -8; fy += 5) {
-      px(3, fy, 27, 1, "#1c5882");
-      px(5, fy + 1, 9, 3, "#6fd6ff");
-    }
-    // Диагональные солнечные блики на стеклянном фасаде
-    for (let k = 0; k < 5; k++) {
-      px(6 + k * 4, -68 + k * 11, 4, 8, "#b8f3ff");
-    }
-
-    // Левая изумрудно-голубая башня Сити со спиральным акцентом
-    draw3DFlatRoof(px, -30, 2, -62, 8, {
-      out: O, parapet: "#85e3ff", deck: "#21618f",
-    }, { paraH: 3 });
-    px(-30, -62, 33, 62, O);
-    px(-29, -61, 31, 60, "#236fa3");
-    for (let fy = -58; fy <= -8; fy += 5) {
-      px(-29, fy, 31, 1, "#174b70");
-      const shift = ((Math.abs(fy) / 5) % 4) * 5;
-      px(-26 + shift, fy + 1, 8, 3, "#7ce2ff");
-    }
-    // Маячки на шпилях небоскрёбов
-    const blink = Math.sin((t || 0) * 4.2) > 0 ? "#ff5c77" : "#ffd166";
-    px(16, -83, 2, 7, "#bfefff");
-    px(16, -84, 2, 2, blink);
-    px(-14, -68, 2, 6, "#bfefff");
-  }
-
-  // Спасская башня Московского Кремля с рубиновой звездой и зубцами стены (Регион 6)
-  function drawKremlinTower(ctx, x, y, s, t) {
-    const step = s || 3;
-    const px = makePx(ctx, x, y, step);
-    const O = "#2b1214";
-    drawUnifiedBuildingShadow(ctx, x, y, step, -32, 32, 10, 80);
-
-    // Кремлёвская стена с зубцами «ласточкин хвост» по бокам башни
-    px(-34, -24, 69, 24, O);
-    px(-33, -23, 67, 22, "#9e2629");
-    for (let mx = -33; mx <= 27; mx += 8) {
-      px(mx, -29, 3, 6, "#9e2629");
-      px(mx + 4, -29, 3, 6, "#9e2629");
-      px(mx + 1, -27, 5, 4, "#9e2629");
-    }
-
-    // Главный четверик Спасской башни с 3D боковой стеной
-    draw3DSideWall(px, 16, -46, 0, 10, {
-      out: O, wall: "#7a1b1e", wallDark: "#5c1316", plinth: "#3d282a",
-    }, { plinthH: 5 });
-    px(-16, -46, 33, 46, O);
-    px(-15, -45, 31, 44, "#ab292d");
-    // Белокаменный готический декор и проездные ворота
-    px(-15, -45, 31, 3, "#f5efe2");
-    [-13, -5, 3, 11].forEach((tx) => px(tx, -49, 3, 4, "#f5efe2"));
-    px(-6, -17, 13, 17, O);
-    px(-5, -16, 11, 15, "#4f2c22");
-
-    // Ярус Кремлёвских курантов (чёрный циферблат с золотым ободом и стрелками)
-    px(-12, -60, 25, 14, O);
-    px(-11, -59, 23, 12, "#9e2629");
-    px(-6, -57, 13, 10, "#ffe066");
-    px(-5, -56, 11, 8, "#171a24");
-    px(0, -55, 1, 4, "#ffe066");
-    px(0, -52, 3, 1, "#ffe066");
-
-    // Изумрудный шатёр и сияющая рубиновая звезда Кремля
-    for (let r = 0; r < 16; r++) {
-      const hw = Math.max(1, Math.round(9 - r * 0.52));
-      px(-hw, -60 - r, hw * 2 + 1, 1, r % 2 === 0 ? "#1f6b4e" : "#2f8f6a");
-    }
-    const starGlow = Math.sin((t || 0) * 5.0) > -0.2 ? "#ff3b5c" : "#ff758f";
-    px(-3, -79, 7, 3, starGlow);
-    px(-1, -81, 3, 7, starGlow);
-    px(0, -78, 1, 1, "#fff5b8");
-  }
-
-  /* -------------------- Ленивая выпечка 2D чанков 640x640 (0 fillText!) -------------------- */
+  /* -------------------- Ленивая выпечка 2D чанков 640×640 -------------------- */
   const chunkCache = new Array(CHUNKS_X * CHUNKS_Y).fill(null);
   let minimapBaseCanvas = null;
-
-  const SEASON_NAMES = ["winter", "spring", "autumn", "summer"];
   let terrainAtlas = null;
   const TILE = 16;
   const VARIANTS = 16;
@@ -1484,9 +440,33 @@
     return terrainAtlas;
   }
 
+  // Bake blue hour into geography, not the camera. HUD, keepsakes and
+  // characters retain their true colors; there is no per-frame screen filter.
+  function bakeWinterDusk(ctx, x0, y0, aw, ah) {
+    // Includes both the noisy seasonal border and the snowy house porch.
+    if (x0 >= HALF_X + 160 || y0 >= HALF_Y + 285) return;
+    ctx.save();
+    ctx.fillStyle = "#2b3154";
+    if (x0 + 2 * aw < HALF_X - 245 && y0 + 2 * ah < HALF_Y - 245) {
+      ctx.globalAlpha = 0.30;
+      ctx.fillRect(0, 0, aw, ah);
+    } else {
+      const tile = 6;
+      for (let y = 0; y < ah; y += tile) {
+        for (let x = 0; x < aw; x += tile) {
+          const a = seasonAxes(x0 + 2*x + tile, y0 + 2*y + tile);
+          const edge = clamp(-Math.max(a.east, a.south)/90, 0, 1);
+          if (!edge) continue;
+          ctx.globalAlpha = 0.30 * edge*edge*(3-2*edge);
+          ctx.fillRect(x, y, tile, tile);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   function bakeChunk(cx, cy) {
     const PK = window.PixelKit;
-    const S = window.PixelSprites;
     const x0 = cx * CHUNK_SIZE;
     const y0 = cy * CHUNK_SIZE;
     const cw = Math.min(CHUNK_SIZE, W - x0);
@@ -1500,240 +480,293 @@
     const ctx = c.getContext("2d");
     ctx.imageSmoothingEnabled = false;
 
-    const T = 16;
-    const SUB = 4;
-
-    const makeSeasonBuf = (sName, fn, seed) => {
-      const b = document.createElement("canvas");
-      b.width = T;
-      b.height = T;
-      const bctx = b.getContext("2d");
-      bctx.imageSmoothingEnabled = false;
-      if (PK) PK[fn](bctx, 0, 0, sName, seed, 1);
-      return b;
-    };
+    const T = TILE;
+    const SUB = 2;
     const atlas = getTerrainAtlas();
+    const stoneLayers = {};
     const tileVariant = (gx, gy) => Math.floor(hash2(gx + 271, gy - 113) * VARIANTS);
-    const stoneTileMap = {
-      winter: makeSeasonBuf("winter", "stonePathTile", 19),
-      spring: makeSeasonBuf("spring", "stonePathTile", 23),
-      summer: makeSeasonBuf("summer", "stonePathTile", 23),
-      autumn: makeSeasonBuf("autumn", "stonePathTile", 23),
+    const originX = x0 / 2;
+    const originY = y0 / 2;
+    // Камни рисуются в мировых арт-координатах. Две половины одного
+    // камня используют общий seed даже там, где их разделяют чанки.
+    const stoneLayer = (name) => {
+      if (stoneLayers[name]) return stoneLayers[name];
+      const layer = document.createElement("canvas");
+      layer.width = aw;
+      layer.height = ah;
+      const stone = layer.getContext("2d");
+      stone.translate(-originX, -originY);
+      for (let ay = 0; ay < ah; ay += T) {
+        for (let ax = 0; ax < aw; ax += T) {
+          PK.stonePathTile(stone, originX + ax, originY + ay, name, 23, 1);
+        }
+      }
+      stoneLayers[name] = layer;
+      return layer;
     };
-    const nearBorderX1 = x0 + cw > BORDER_X1 - TRANSITION_BAND && x0 < BORDER_X1 + TRANSITION_BAND;
-    const nearBorderX2 = x0 + cw > BORDER_X2 - TRANSITION_BAND && x0 < BORDER_X2 + TRANSITION_BAND;
-    const nearBorderY = y0 + ch > BORDER_Y - TRANSITION_BAND && y0 < BORDER_Y + TRANSITION_BAND;
-    const hasSeasonTransition = nearBorderX1 || nearBorderX2 || nearBorderY;
 
-    // 1. Базовая трава / снег 4 сезонов с плавными переходами 4x4
-    for (let ty = 0; ty * T < ah; ty++) {
-      for (let tx = 0; tx * T < aw; tx++) {
-        const ax = tx * T;
-        const ay = ty * T;
-        const wxMid = x0 + (ax + T / 2) * 2;
-        const wyMid = y0 + (ay + T / 2) * 2;
-        const tileX = tileVariant(x0 / (2*T) + tx, y0 / (2*T) + ty) * T;
-        const baseSeason = hasSeasonTransition ? seasonAt(wxMid,wyMid) : seasonAtRaw(wxMid,wyMid);
-        ctx.drawImage(atlas.grass,tileX,SEASON_NAMES.indexOf(baseSeason)*T,T,T,ax,ay,T,T);
-        if (hasSeasonTransition) {
-          for (let sy = 0; sy < T; sy += SUB) {
-            for (let sx = 0; sx < T; sx += SUB) {
-              const swx = x0 + (ax + sx + SUB / 2) * 2;
-              const swy = y0 + (ay + sy + SUB / 2) * 2;
-              const sSub = seasonAt(swx, swy);
-              if (sSub !== baseSeason) {
-                ctx.drawImage(atlas.grass, tileX + sx, SEASON_NAMES.indexOf(sSub)*T + sy, SUB, SUB, ax + sx, ay + sy, SUB, SUB);
-              }
-              if (sSub === "winter") {
-                if (seasonAt(swx + SUB * 2, swy) !== "winter") {
-                  ctx.fillStyle = "#eff5fc";
-                  ctx.fillRect(ax + sx + SUB - 1, ay + sy, 1, SUB);
-                }
-                if (seasonAt(swx, swy + SUB * 2) !== "winter") {
-                  ctx.fillStyle = "#eff5fc";
-                  ctx.fillRect(ax + sx, ay + sy + SUB - 1, SUB, 1);
-                }
-              }
-            }
+    for (let ay = 0; ay < ah; ay += T) {
+      for (let ax = 0; ax < aw; ax += T) {
+        const wx = x0 + ax * 2 + T;
+        const wy = y0 + ay * 2 + T;
+        const a = seasonAxes(wx, wy);
+        const base = seasonId(a.east, a.south);
+        const sx0 = tileVariant((originX + ax) / T, (originY + ay) / T) * T;
+        ctx.drawImage(atlas.grass, sx0, base * T, T, T, ax, ay, T, T);
+        if (Math.abs(a.east) > 54 && Math.abs(a.south) > 54) continue;
+        for (let sy = 0; sy < T; sy += SUB) {
+          for (let sx = 0; sx < T; sx += SUB) {
+            const id = terrainSeasonId(x0 + (ax + sx) * 2 + SUB, y0 + (ay + sy) * 2 + SUB);
+            if (id !== base) ctx.drawImage(atlas.grass, sx0 + sx, id * T + sy, SUB, SUB, ax + sx, ay + sy, SUB, SUB);
           }
         }
       }
     }
 
-    // 1б. Природные цветочные полянки, осенние листья, сугробы и скальный известняковый утёс Байкала!
-    for (let ay = 0; ay < ah; ay += 2) {
-      const wy = y0 + ay * 2 + 2;
-      for (let ax = 0; ax < aw; ax += 2) {
-        const wx = x0 + ax * 2 + 2;
-
-        // Песчано-галечный пляж Чёрного моря в «Орлёнке» (Регионы 1 и 4)
-        if (wx <= 2400 && wy >= 2090) {
-          const sy = blackSeaShoreY(wx);
-          const distShore = sy - wy;
-          if (distShore > 0 && distShore <= 62) {
-            const peb = smoothNoise(wx / 18, wy / 18);
-            if (distShore > 54) {
-              // Каменный парапет приморской набережной
-              ctx.fillStyle = ((wx >> 3) & 1) ? "#dfd8c8" : "#c7beab";
-            } else if (distShore < 10) {
-              // Влажный песок у самой кромки черноморского прибоя
-              ctx.fillStyle = peb > 0.55 ? "#b89662" : "#ab8854";
-            } else {
-              ctx.fillStyle = peb > 0.66 ? "#ebd2a4" : (peb < 0.3 ? "#cfa974" : "#dfc18d");
-            }
-            ctx.fillRect(ax, ay, 2, 2);
-            continue;
-          }
-        }
-
-        // Солнечный золотисто-известняковый скальный утёс Байкала (Регион 5, по фото 12 июня!)
-        if (wx >= 3120 && wy >= 230 && wy <= 880) {
-          const bx = baikalShoreX(wy);
-          const cliffDist = bx - wx;
-          const cliffWidth = 96 + 26 * Math.sin(wy / 64);
-          if (cliffDist > 0 && cliffDist <= cliffWidth) {
-            const rk = smoothNoise(wx / 22, wy / 22);
-            if (cliffDist < 10) {
-              ctx.fillStyle = rk > 0.5 ? "#8c7f68" : "#706552";
-            } else {
-              ctx.fillStyle = rk > 0.64 ? "#e6d6b5" : (rk < 0.34 ? "#bda986" : "#d4c29e");
-            }
-            ctx.fillRect(ax, ay, 2, 2);
-            continue;
-          }
-        }
-
-        if ((ax & 2) === 0 && (ay & 2) === 0) {
-          const patch = smoothNoise(wx / 145 + 7.1, wy / 145 - 4.3);
-          const fine = smoothNoise(wx / 42 - 3.2, wy / 42 + 8.5);
-          const sName = seasonAt(wx, wy);
-          if (patch > 0.65 && fine > 0.44) {
-            if (sName === "spring") {
-              ctx.fillStyle = fine > 0.68 ? "rgba(218, 248, 134, 0.34)" : "rgba(182, 232, 108, 0.28)";
-              ctx.fillRect(ax, ay, 4, 4);
-            } else if (sName === "summer") {
-              // Тёплое закатное золочение травы в Регионе 7 (юго-восток)
-              const isSunset = wx > 2450 && wy > 1820;
-              ctx.fillStyle = isSunset
-                ? "rgba(245, 194, 92, 0.22)"
-                : (fine > 0.68 ? "rgba(116, 194, 78, 0.30)" : "rgba(50, 128, 38, 0.22)");
-              ctx.fillRect(ax, ay, 4, 4);
-            } else if (sName === "autumn") {
-              ctx.fillStyle = fine > 0.66 ? "rgba(232, 132, 42, 0.28)" : "rgba(186, 86, 30, 0.20)";
-              ctx.fillRect(ax, ay, 4, 4);
-            } else {
-              ctx.fillStyle = fine > 0.66 ? "rgba(248, 252, 255, 0.44)" : "rgba(186, 208, 236, 0.24)";
-              ctx.fillRect(ax, ay, 4, 4);
-            }
-          }
-        }
+    function drawRoadSurface(ax, ay, id, stoneSeason) {
+      if (stoneSeason) {
+        ctx.drawImage(stoneLayer(stoneSeason), ax, ay, 2, 2, ax, ay, 2, 2);
+        return;
       }
+      const gx = originX + ax;
+      const gy = originY + ay;
+      const srcX = tileVariant(Math.floor(gx / T), Math.floor(gy / T)) * T + gx % T;
+      const srcY = id * T + gy % T;
+      ctx.drawImage(atlas.dirt, srcX, srcY, 2, 2, ax, ay, 2, 2);
     }
 
-    // 1в. Водоёмы: Чёрное море, канал Набережной Брюгге и кристальный Байкал
-    for (let ay = 0; ay < ah; ay += 2) {
-      const wy = y0 + ay * 2 + 2;
-      for (let ax = 0; ax < aw; ax += 2) {
-        const wx = x0 + ax * 2 + 2;
-        if (bridgeAt(wx, wy)) continue;
-        const wi = waterInfoAt(wx, wy);
-        if (wi) {
-          const d = wi.depth;
-          if (wi.kind === "sea") {
-            if (d < 0.10) ctx.fillStyle = "#d9f7ff";
-            else if (d < 0.26) ctx.fillStyle = "#48bdd4";
-            else if (d < 0.52) ctx.fillStyle = "#258eb0";
-            else if (d < 0.78) ctx.fillStyle = "#19698f";
-            else ctx.fillStyle = "#124c6e";
-          } else if (wi.kind === "baikal") {
-            if (d < 0.10) ctx.fillStyle = "#c7f8ff";
-            else if (d < 0.28) ctx.fillStyle = "#52cce0";
-            else if (d < 0.58) ctx.fillStyle = "#2b9ec2";
-            else ctx.fillStyle = "#1b749c";
+    // 1б. Органичные природные полянки, клеверные лужайки, россыпи осенних листьев и мягкие снежные перемёты (Stardew Valley)
+    for (let ay = 0; ay < ah; ay += 4) {
+      const wy = y0 + ay * 2 + 4;
+      for (let ax = 0; ax < aw; ax += 4) {
+        const wx = x0 + ax * 2 + 4;
+        const patch = smoothNoise(wx / 145 + 7.1, wy / 145 - 4.3);
+        const fine = smoothNoise(wx / 42 - 3.2, wy / 42 + 8.5);
+        const sName = seasonAt(wx, wy);
+        if (patch > 0.65 && fine > 0.44) {
+          if (sName === "spring") {
+            ctx.fillStyle = fine > 0.68 ? "rgba(218, 248, 134, 0.34)" : "rgba(182, 232, 108, 0.28)";
+            ctx.fillRect(ax, ay, 4, 4);
+            if (fine > 0.77 && ((ax + ay) & 4) === 0) {
+              ctx.fillStyle = ((ax ^ ay) & 8) ? "#ffb3d1" : "#fff08a";
+              ctx.fillRect(ax + 1, ay + 1, 2, 1);
+            }
+          } else if (sName === "summer") {
+            ctx.fillStyle = fine > 0.68 ? "rgba(116, 194, 78, 0.30)" : "rgba(50, 128, 38, 0.22)";
+            ctx.fillRect(ax, ay, 4, 4);
+            if (fine > 0.78 && ((ax + ay) & 4) === 0) {
+              ctx.fillStyle = "#ffe675";
+              ctx.fillRect(ax + 1, ay + 1, 1, 1);
+            }
+          } else if (sName === "autumn") {
+            ctx.fillStyle = fine > 0.66 ? "rgba(232, 132, 42, 0.28)" : "rgba(186, 86, 30, 0.20)";
+            ctx.fillRect(ax, ay, 4, 4);
+            if (fine > 0.75 && ((ax + ay) & 4) === 0) {
+              ctx.fillStyle = ((ax ^ ay) & 8) ? "#e85d2a" : "#fad45c";
+              ctx.fillRect(ax + 1, ay + 1, 2, 1);
+            }
           } else {
-            // Канал Набережной Брюгге с отражениями кирпичных фасадов
-            if (d < 0.18) ctx.fillStyle = "#4e8ca6";
-            else if (d < 0.55) ctx.fillStyle = "#377391";
-            else ctx.fillStyle = "#285b78";
-          }
-          ctx.fillRect(ax, ay, 2, 2);
-          if (d > 0.32 && ((wx + wy) % 38) < 3 && smoothNoise(wx / 24, wy / 24) > 0.54) {
-            ctx.fillStyle = "#a8f0ff";
-            ctx.fillRect(ax, ay, 2, 1);
-          }
-        } else if (wx >= BRUGGE_CANAL.x0 - 6 && wx <= BRUGGE_CANAL.x1 + 6 && wy >= 338 && wy <= 426) {
-          // Каменная гранитная набережная вдоль канала Брюгге
-          const cy = bruggeCanalY(wx);
-          const dy = Math.abs(wy - cy);
-          if (dy >= BRUGGE_CANAL.halfH && dy <= BRUGGE_CANAL.halfH + 7) {
-            ctx.fillStyle = ((wx >> 3) & 1) ? "#d8d0c5" : "#b8afa2";
-            ctx.fillRect(ax, ay, 2, 2);
+            ctx.fillStyle = fine > 0.66 ? "rgba(248, 252, 255, 0.44)" : "rgba(186, 208, 236, 0.24)";
+            ctx.fillRect(ax, ay, 4, 4);
           }
         }
       }
     }
 
-    // 2. Уличная сеть, площади, Золотой закатный бульвар и каменный мост Брюгге
-    const curbTones = ["#c47458", "#d18264", "#b5674c", "#c97a5c"];
+    // 1в. Весенний ручеёк и природная заводь с кувшинками (если чанк пересекает ручей)
+    const hasBrook = x0 + cw > 2960 && x0 < 3260 && y0 < 1220;
+    if (hasBrook) {
+      for (let ay = 0; ay < ah; ay += 2) {
+        const wy = y0 + ay * 2 + 2;
+        for (let ax = 0; ax < aw; ax += 2) {
+          const wx = x0 + ax * 2 + 2;
+          if (bridgeAt(wx, wy)) continue;
+          const depth = waterDepthAt(wx, wy);
+          if (depth > 0) {
+            if (depth < 0.19) ctx.fillStyle = "#8f7a58";
+            else if (depth < 0.34) ctx.fillStyle = "#4fa4bf";
+            else if (depth < 0.64) ctx.fillStyle = "#3a88a8";
+            else ctx.fillStyle = "#2b6e8c";
+            ctx.fillRect(ax, ay, 2, 2);
+            if (depth > 0.4 && ((wx + wy) % 34) < 3 && smoothNoise(wx / 26, wy / 26) > 0.52) {
+              ctx.fillStyle = "#8ee0f7";
+              ctx.fillRect(ax, ay, 2, 1);
+            }
+          } else if (isWaterAt(wx, wy, 7)) {
+            // Влажный бережок с галькой и тёмной травой
+            ctx.fillStyle = ((ax + ay) & 4) ? "#6d9940" : "#80a84c";
+            ctx.fillRect(ax, ay, 2, 2);
+          }
+        }
+      }
+      // Тень под деревянными мостиками прямо на воде
+      [MAIN_BRIDGE, FOOT_BRIDGE].forEach((br) => {
+        const bx = Math.round((br.x - x0) / 2);
+        const by = Math.round((br.y + br.halfH - y0) / 2);
+        if (bx + 40 < 0 || bx - 40 > aw || by + 16 < 0 || by - 16 > ah) return;
+        ctx.fillStyle = "rgba(18, 24, 42, 0.26)";
+        ctx.fillRect(bx - Math.round(br.halfW / 2) + 4, by, Math.round(br.halfW), 5);
+      });
+    }
+
+    // 2. Органичная уличная сеть, Центральная площадь, Бульвар 75-летия Победы, парковые тропинки и мостики
+    const curbTones = ["#bd7055", "#c97b5f", "#b0654b", "#c27559"];
     for (let ay = 0; ay < ah; ay += 2) {
       const wy = y0 + ay * 2 + 2;
       for (let ax = 0; ax < aw; ax += 2) {
         const wx = x0 + ax * 2 + 2;
         const rt = roadTypeAt(wx, wy);
         if (!rt) continue;
-        const sName = seasonAt(wx, wy);
-        const sx = ax % T;
-        const sy = ay % T;
-
+        const id = terrainSeasonId(wx, wy);
+        const sName = SEASON_NAMES[id];
         if (rt === "bridge") {
-          const relX = wx - BRUGGE_BRIDGE.x;
-          const relY = wy - BRUGGE_BRIDGE.y;
-          const dxEdge = BRUGGE_BRIDGE.halfW - Math.abs(relX);
-          if (dxEdge <= 7) {
-            // Кирпично-белокаменные парапеты моста Брюгге
-            const post = Math.abs(relY) >= BRUGGE_BRIDGE.halfH - 8 || Math.abs(relY) < 5;
-            ctx.fillStyle = post ? "#f2ead8" : (dxEdge <= 2 ? "#4a231d" : "#b54838");
+          const br = bridgeAt(wx, wy) === "main" ? MAIN_BRIDGE : FOOT_BRIDGE;
+          const isMain = br === MAIN_BRIDGE;
+          const relX = wx - br.x;
+          const relY = wy - br.y;
+          const dyFromEdge = br.halfH - Math.abs(relY);
+          const dxFromEdge = br.halfW - Math.abs(relX);
+          if (dxFromEdge <= 5) {
+            // Каменные устои моста, плавно соединяющие настил с берегом
+            const st = ((wx + wy) & 8) ? "#9c9487" : "#877f73";
+            ctx.fillStyle = dxFromEdge <= 2 ? "#595249" : st;
             ctx.fillRect(ax, ay, 2, 2);
+          } else if (dyFromEdge <= 7) {
+            // Деревянные перила и столбики мостика (тёплый дуб Stardew с 3D-бликом)
+            const post = Math.abs(relX) >= br.halfW - 10 || Math.abs((relX + br.halfW) % 24) < 5;
+            if (post) {
+              ctx.fillStyle = dyFromEdge <= 3 ? "#8c5732" : "#4a2c18";
+              ctx.fillRect(ax, ay, 2, 2);
+            } else if (dyFromEdge <= 2) {
+              ctx.fillStyle = "#52321b";
+              ctx.fillRect(ax, ay, 2, 2);
+            } else if (dyFromEdge <= 5) {
+              ctx.fillStyle = "#c98f5b";
+              ctx.fillRect(ax, ay, 2, 2);
+            } else {
+              ctx.fillStyle = "#6e4324";
+              ctx.fillRect(ax, ay, 2, 2);
+            }
           } else {
-            // Брусчатая мостовая моста
-            const cob = ((Math.floor(wx / 8) + Math.floor(wy / 8)) & 1) === 0;
-            ctx.fillStyle = cob ? "#bfb6a8" : "#a89f91";
-            ctx.fillRect(ax, ay, 2, 2);
+            // Продольный дощатый настил с перевязкой досок и поперечными балками (без эффекта «штрих-кода»!)
+            const rowIdx = Math.floor((relY + br.halfH) / 8);
+            const rowSeam = ((relY + br.halfH) % 8) < 2;
+            const stagger = (rowIdx % 2) * 16;
+            const boardLen = 32;
+            const joint = ((Math.abs(relX + br.halfW + stagger)) % boardLen) < 2;
+            const isRunner = isMain && (Math.abs(Math.abs(relY) - 13) <= 5);
+            const tones = isRunner
+              ? ["#966139", "#a36b40", "#8c5832", "#ab7346"]
+              : ["#b57d4d", "#c28857", "#a87043", "#cc9362"];
+            const centerGlow = Math.abs(relX) < br.halfW * 0.42;
+            if (rowSeam || joint) {
+              ctx.fillStyle = "#59351c";
+              ctx.fillRect(ax, ay, 2, 2);
+            } else {
+              const bIdx = Math.abs(rowIdx * 3 + Math.floor((relX + br.halfW + stagger) / boardLen));
+              ctx.fillStyle = tones[bIdx % tones.length];
+              ctx.fillRect(ax, ay, 2, 2);
+              if (centerGlow && ((relY + br.halfH) % 8) === 2) {
+                ctx.fillStyle = "rgba(255, 232, 194, 0.16)";
+                ctx.fillRect(ax, ay, 2, 1);
+              }
+              if (Math.abs(relX) % 24 < 2 && Math.abs(relY) > br.halfH - 11) {
+                ctx.fillStyle = "#472916";
+                ctx.fillRect(ax, ay, 1, 1);
+              }
+            }
           }
         } else if (rt === "plaza" || rt === "blvd") {
-          ctx.drawImage(stoneTileMap[rt === "plaza" ? "summer" : sName], sx, sy, 2, 2, ax, ay, 2, 2);
+          drawRoadSurface(ax, ay, id, rt === "plaza" || sName !== "winter" ? "summer" : "winter");
+          // Узорчатый медальон в центре площади 2026
           if (rt === "plaza") {
-            const dFin = Math.hypot(wx - FINALE_PLAZA.x, wy - FINALE_PLAZA.y);
-            const dFlag = Math.hypot(wx - FLAG_PLAZA.x, wy - FLAG_PLAZA.y);
-            const dHub = Math.hypot(wx - ROUNDABOUT_CENTER.x, wy - ROUNDABOUT_CENTER.y);
-            if (Math.abs(dFin - 86) < 5 || Math.abs(dFin - 38) < 4
-              || Math.abs(dFlag - 72) < 5 || Math.abs(dFlag - 30) < 4
-              || Math.abs(dHub - 58) < 4) {
-              ctx.fillStyle = "#d47d5c";
+            const dP = Math.hypot(wx - HALF_X, wy - HALF_Y);
+            if (Math.abs(dP - 94) < 5 || Math.abs(dP - 42) < 4) {
+              ctx.fillStyle = "#c97b5f";
               ctx.fillRect(ax, ay, 2, 2);
             }
           }
         } else if (rt === "blvd_curb") {
+          const approach = roadTypeAt(wx, wy, true);
+          if (approach === "avenue" || approach === "side") {
+            // На входах не кладём высокий бордюр поперёк пути:
+            // просто продолжаем брусчатку сквера/бульвара как съезд.
+            const withinPlaza = Math.hypot(wx - HALF_X, wy - HALF_Y) <= 158
+              || Math.hypot(wx - 2830, wy - 2075) <= 88;
+            drawRoadSurface(ax, ay, id, withinPlaza || sName !== "winter" ? "summer" : "winter");
+            continue;
+          }
           const blk = Math.floor((wx + wy) / 16);
           const seam = ((wx + wy) % 16) < 3;
           ctx.fillStyle = seam ? "#663729" : curbTones[Math.abs(blk) % curbTones.length];
           ctx.fillRect(ax, ay, 2, 2);
-        } else {
-          const useStone = sName === "winter" || (wx >= 2450 && wy >= 1200 && wy <= 1760) || (wx >= 1520 && wx <= 2420 && wy <= 740);
-          if (useStone) ctx.drawImage(stoneTileMap[sName === "winter" ? "winter" : "summer"],sx,sy,2,2,ax,ay,2,2);
-          else {
-            const tileX=tileVariant(Math.floor(wx/(2*T)),Math.floor(wy/(2*T)))*T;
-            ctx.drawImage(atlas.dirt,tileX+sx,SEASON_NAMES.indexOf(sName)*T+sy,2,2,ax,ay,2,2);
+          if (!seam && (((originY + ay) >> 1) & 1) === 0) {
+            ctx.fillStyle = "#e8a88e";
+            ctx.fillRect(ax, ay, 2, 1);
           }
+        } else if (rt === "side") {
+          // Уютные парковые тропинки: светлая садовая дорожка с мелкой галькой и травинками по краям
+          drawRoadSurface(ax, ay, id, sName === "winter" ? "winter" : null);
           const edge = !roadTypeAt(wx - 4, wy) || !roadTypeAt(wx + 4, wy) || !roadTypeAt(wx, wy - 4) || !roadTypeAt(wx, wy + 4);
-          if (edge && smoothNoise(wx / 16, wy / 16) > 0.36) {
-            ctx.fillStyle = sName === "winter" ? "#8ea5c4" : (sName === "autumn" ? "#7d522d" : "#786244");
+          if (edge && smoothNoise(wx / 14, wy / 14) > 0.55) {
+            ctx.fillStyle = sName === "winter" ? "#9cb2cf" : (sName === "autumn" ? "#8c5c32" : "#7c6848");
             ctx.fillRect(ax, ay, 2, 2);
+          }
+        } else {
+          // Органичные улицы: зимой каменная брусчатка, в тёплые сезоны тёплый грунт Stardew с мягкой обочиной!
+          drawRoadSurface(ax, ay, id, sName === "winter" ? "winter" : null);
+          const edge = !roadTypeAt(wx - 4, wy) || !roadTypeAt(wx + 4, wy) || !roadTypeAt(wx, wy - 4) || !roadTypeAt(wx, wy + 4);
+          if (edge) {
+            const softTuft = smoothNoise(wx / 18, wy / 18);
+            if (softTuft > 0.72) {
+              ctx.fillStyle = sName === "winter" ? "#dbe6f5" : (sName === "autumn" ? "#b87f2e" : (sName === "spring" ? "#8ec94c" : "#3a7d28"));
+              ctx.fillRect(ax, ay, 2, 2);
+            } else if (softTuft > 0.42) {
+              ctx.fillStyle = sName === "winter" ? "#a3b6d2" : (sName === "autumn" ? "#9a6f42" : "#9c8365");
+              ctx.fillRect(ax, ay, 2, 1);
+            }
           }
         }
       }
     }
 
+    // 3. Аккуратные пешеходные переходы на главных перекрёстках (каждая полоска строго внутри полотна дороги!)
+    const intersections = [
+      { ix: Math.round(westRoadX(640)), iy: Math.round(northRoadY(westRoadX(640))), hFn: northRoadY, vFn: westRoadX, hasN: false, hasS: true },
+      { ix: Math.round(midRoadX(640)), iy: Math.round(northRoadY(midRoadX(640))), hFn: northRoadY, vFn: midRoadX, hasN: true, hasS: true },
+      { ix: Math.round(westRoadX(1280)), iy: Math.round(midRoadY(westRoadX(1280))), hFn: midRoadY, vFn: westRoadX, hasN: true, hasS: true },
+      { ix: Math.round(eastRoadX(1240)), iy: Math.round(midRoadY(eastRoadX(1240))), hFn: midRoadY, vFn: eastRoadX, hasN: true, hasS: true },
+      { ix: Math.round(westRoadX(1980)), iy: Math.round(southRoadY(westRoadX(1980))), hFn: southRoadY, vFn: westRoadX, hasN: true, hasS: false },
+      { ix: Math.round(midRoadX(1980)), iy: Math.round(southRoadY(midRoadX(1980))), hFn: southRoadY, vFn: midRoadX, hasN: true, hasS: true },
+    ];
+    intersections.forEach((it) => {
+      const { ix, iy, hFn, vFn, hasN, hasS } = it;
+      if (ix + 84 < x0 || ix - 84 > x0 + cw || iy + 84 < y0 || iy - 84 > y0 + ch) return;
+      const drawZebra = (zx, zy, horiz) => {
+        if (roadTypeAt(zx, zy) !== "avenue") return;
+        const ax = Math.round((zx - x0) / 2);
+        const ay = Math.round((zy - y0) / 2);
+        ctx.fillStyle = "rgba(244, 246, 250, 0.52)";
+        for (let k = -10; k <= 8; k += 5) {
+          if (horiz) {
+            const sxW = zx + k * 2;
+            if (roadTypeAt(sxW, zy - 6) !== "avenue" || roadTypeAt(sxW + 6, zy + 6) !== "avenue") continue;
+            ctx.fillRect(ax + k, ay - 3, 3, 6);
+          } else {
+            const syW = zy + k * 2;
+            if (roadTypeAt(zx - 6, syW) !== "avenue" || roadTypeAt(zx + 6, syW + 6) !== "avenue") continue;
+            ctx.fillRect(ax - 3, ay + k, 6, 3);
+          }
+        }
+      };
+      drawZebra(ix - 56, Math.round(hFn(ix - 56)), false);
+      drawZebra(ix + 56, Math.round(hFn(ix + 56)), false);
+      if (hasN) drawZebra(Math.round(vFn(iy - 56)), iy - 56, true);
+      if (hasS) drawZebra(Math.round(vFn(iy + 56)), iy + 56, true);
+    });
+
+
+    bakeWinterDusk(ctx, x0, y0, aw, ah);
     return c;
   }
 
@@ -1744,12 +777,80 @@
     return chunkCache[idx];
   }
 
-  /* -------------------- Живая лесная опушка, плавный ветер WorldWind и окклюзия (0 getImageData!) -------------------- */
-  const quietWeather = (typeof window !== "undefined" && window.matchMedia)
-    ? window.matchMedia("(prefers-reduced-motion: reduce)")
-    : null;
 
   const forestSprites = new Map();
+  const buildingSilhouettes = new WeakMap();
+  const solidDecorKinds = new Set(["bus_stop", "gazebo", "house", "kiosk", "midrise5", "townhouse2", "yasnaya_tower"]);
+
+  // Та же детерминированная опушка, но её кроны не запекаются в фон и
+  // не обрезаются границами чанков: проходим сортировку мира вместе с героями.
+  function buildForestEdge() {
+    const trees = [];
+    for (let cy = 0; cy < CHUNKS_Y; cy++) {
+      for (let cx = 0; cx < CHUNKS_X; cx++) {
+        if (cx !== 0 && cy !== 0 && cx !== CHUNKS_X - 1 && cy !== CHUNKS_Y - 1) continue;
+        const x0 = cx * CHUNK_SIZE;
+        const y0 = cy * CHUNK_SIZE;
+        const aw = Math.ceil(Math.min(CHUNK_SIZE, W - x0) / 2);
+        const ah = Math.ceil(Math.min(CHUNK_SIZE, H - y0) / 2);
+        const rng = mulberry32((cx * 733 + cy * 9917 + 42) >>> 0);
+        const addTree = (ax, ay) => {
+          const wx = x0 + ax * 2;
+          const wy = y0 + ay * 2;
+          if (isRoadAt(wx, wy, 48) || isWaterAt(wx, wy, 28)) return;
+          const season = seasonAt(wx, wy);
+          const pick = rng();
+          const kind = season === "winter"
+            ? (pick < 0.62 ? "pine" : pick < 0.84 ? "birch" : "round_tree")
+            : (pick < 0.44 ? "round_tree" : pick < 0.72 ? "pine" : "birch");
+          trees.push({ x: Math.round(wx / 4) * 4, y: Math.round(wy / 4) * 4, s: 4, season, kind });
+        };
+          if (cy === 0) {
+            for (let ax = 8; ax < aw; ax += 20) {
+              const wx = x0 + ax * 2;
+              const depth = 24 + Math.round(smoothNoise(wx / 220, 1.3) * 34);
+              addTree(ax + Math.round((rng() - 0.5) * 12), 18 + Math.round(rng() * 16));
+              addTree(ax + Math.round((rng() - 0.5) * 14), depth + Math.round(rng() * 20));
+              if (smoothNoise(wx / 170, 5.7) > 0.62) {
+                addTree(ax + Math.round((rng() - 0.5) * 14), depth + 24 + Math.round(rng() * 18));
+              }
+            }
+          }
+          if (cy === CHUNKS_Y - 1) {
+            for (let ax = 8; ax < aw; ax += 20) {
+              const wx = x0 + ax * 2;
+              const depth = 24 + Math.round(smoothNoise(wx / 220, 9.1) * 32);
+              addTree(ax + Math.round((rng() - 0.5) * 12), ah - 12 - Math.round(rng() * 14));
+              addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - Math.round(rng() * 18));
+              if (smoothNoise(wx / 170, 11.4) > 0.64) {
+                addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - 22 - Math.round(rng() * 14));
+              }
+            }
+          }
+          if (cx === 0) {
+            for (let ay = 20; ay < ah; ay += 22) {
+              const wy = y0 + ay * 2;
+              const depth = 22 + Math.round(smoothNoise(2.4, wy / 210) * 34);
+              addTree(18 + Math.round(rng() * 16), ay + Math.round((rng() - 0.5) * 12));
+              addTree(depth + Math.round(rng() * 20), ay + Math.round((rng() - 0.5) * 12));
+            }
+          }
+          if (cx === CHUNKS_X - 1) {
+            for (let ay = 20; ay < ah; ay += 22) {
+              const wy = y0 + ay * 2;
+              const depth = 22 + Math.round(smoothNoise(8.6, wy / 210) * 34);
+              addTree(aw - 18 - Math.round(rng() * 16), ay + Math.round((rng() - 0.5) * 12));
+              addTree(aw - depth - Math.round(rng() * 20), ay + Math.round((rng() - 0.5) * 12));
+            }
+          }
+      }
+    }
+    return trees;
+  }
+
+  // Coordinates are small, hand-plotted branch junctions (x, height), not a
+  // random fractal. Each scaffold has a different habit and carries its own
+  // summer crown: crooked oak, split vase, windswept, spire, orchard, coppice.
   const BOUGHS = [
     [[0,0,-2,7,-1,13,3,18,4,26,2,31,4,36],[-1,12,-5,18,-11,20,-14,25,-14,29],[3,18,8,21,12,22,15,28],[4,25,-1,28,-6,32,-5,36],[2,31,7,33,10,37]],
     [[0,0,2,6,1,13,-2,18,-6,23,-7,30,-5,38],[1,11,6,16,8,23,12,27,12,33],[-5,22,-11,25,-15,25,-17,30],[-7,29,-11,32,-12,37],[8,23,5,28,5,33]],
@@ -1785,70 +886,6 @@
   ];
   const treeItems = new WeakMap();
   const isTree = it => it.kind === "pine" || it.kind === "birch" || it.kind === "round_tree";
-  function buildForestEdge() {
-    const trees = [];
-    for (let cy = 0; cy < CHUNKS_Y; cy++) {
-      for (let cx = 0; cx < CHUNKS_X; cx++) {
-        if (cx !== 0 && cy !== 0 && cx !== CHUNKS_X - 1 && cy !== CHUNKS_Y - 1) continue;
-        const x0 = cx * CHUNK_SIZE;
-        const y0 = cy * CHUNK_SIZE;
-        const cw = Math.min(CHUNK_SIZE, W - x0);
-        const ch = Math.min(CHUNK_SIZE, H - y0);
-        const aw = Math.ceil(cw / 2);
-        const ah = Math.ceil(ch / 2);
-        const rng = mulberry32((cx * 733 + cy * 9917 + 42) >>> 0);
-        const addTree = (ax, ay) => {
-          const wx = x0 + ax * 2;
-          const wy = y0 + ay * 2;
-          if (isRoadAt(wx, wy, 50) || isWaterAt(wx, wy, 36)) return;
-          if (wx <= 2400 && wy > blackSeaShoreY(wx) - 68) return;
-          if (wx > baikalShoreX(wy) - 108 && wy >= 140 && wy <= 920) return;
-          const season = seasonAt(wx, wy);
-          const pick = rng();
-          const kind = season === "winter"
-            ? (pick < 0.62 ? "pine" : pick < 0.85 ? "birch" : "round_tree")
-            : (pick < 0.44 ? "round_tree" : pick < 0.76 ? "pine" : "birch");
-          trees.push({ x: Math.round(wx / 4) * 4, y: Math.round(wy / 4) * 4, s: 3, season, kind });
-        };
-        if (cy === 0) {
-          for (let ax = 10; ax < aw; ax += 22) {
-            const wx = x0 + ax * 2;
-            const depth = 22 + Math.round(smoothNoise(wx / 220, 1.3) * 28);
-            addTree(ax + Math.round((rng() - 0.5) * 12), 18 + Math.round(rng() * 14));
-            addTree(ax + Math.round((rng() - 0.5) * 14), depth + Math.round(rng() * 16));
-          }
-        }
-        if (cy === CHUNKS_Y - 1) {
-          for (let ax = 10; ax < aw; ax += 22) {
-            const wx = x0 + ax * 2;
-            if (wx < 2420) continue; // Юг запада и центра открыт к Чёрному морю!
-            const depth = 22 + Math.round(smoothNoise(wx / 220, 9.1) * 28);
-            addTree(ax + Math.round((rng() - 0.5) * 12), ah - 12 - Math.round(rng() * 14));
-            addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - Math.round(rng() * 16));
-          }
-        }
-        if (cx === 0) {
-          for (let ay = 20; ay < ah; ay += 22) {
-            const wy = y0 + ay * 2;
-            const depth = 22 + Math.round(smoothNoise(2.4, wy / 210) * 30);
-            addTree(18 + Math.round(rng() * 14), ay + Math.round((rng() - 0.5) * 12));
-            addTree(depth + Math.round(rng() * 18), ay + Math.round((rng() - 0.5) * 12));
-          }
-        }
-        if (cx === CHUNKS_X - 1) {
-          for (let ay = 20; ay < ah; ay += 22) {
-            const wy = y0 + ay * 2;
-            if (wy >= 110 && wy <= 960) continue; // Восток СВ открыт к озеру Байкал и Шаманке!
-            const depth = 22 + Math.round(smoothNoise(8.6, wy / 210) * 28);
-            addTree(aw - 18 - Math.round(rng() * 14), ay + Math.round((rng() - 0.5) * 12));
-            addTree(aw - depth - Math.round(rng() * 18), ay + Math.round((rng() - 0.5) * 12));
-          }
-        }
-      }
-    }
-    return trees;
-  }
-
   function bakeTree(kind, season, v, flip) {
     const canvas = document.createElement("canvas");
     const ox=25, oy=46;
@@ -2007,7 +1044,7 @@
     if(!window.PixelSprites) return null;
     let art=treeItems.get(item);
     if(art) return art;
-    const season=item.season||seasonAt(item.x,item.y), v=Math.floor(hash2(item.x,item.y)*6);
+    const season=item.season||"winter", v=Math.floor(hash2(item.x,item.y)*6);
     const flip=hash2(item.y+53,item.x-19)<.5?-1:1;
     const key=item.kind+":"+season+":"+v+":"+flip;
     art=forestSprites.get(key);
@@ -2078,411 +1115,224 @@
       && art.rgba[(y * art.canvas.width + x) * 4 + 3] >= 215;
   }
 
-
-
-  /* -------------------- Единый слой 16-bit nano/ пропов (0 getImageData!) -------------------- */
-  const NANO_FILE_MAP = {
-    bench_unified: "media/sprites/nano/bench_unified.png",
-    bench: "media/sprites/nano/bench_unified.png",
-    flower_bed_unified: "media/sprites/nano/flower_bed_unified.png",
-    bed: "media/sprites/nano/flower_bed_unified.png",
-    lamp_unified: "media/sprites/nano/lamp_unified.png",
-    lamp: "media/sprites/nano/lamp_unified.png",
-    photo_stand_unified: "media/sprites/nano/photo_stand_unified.png",
-    easel: "media/sprites/nano/photo_stand_unified.png",
-    chest_normal_closed: "media/sprites/nano/chest_normal_closed.png",
-    normal_closed: "media/sprites/nano/chest_normal_closed.png",
-    chest_normal_open: "media/sprites/nano/chest_normal_open.png",
-    normal_open: "media/sprites/nano/chest_normal_open.png",
-  };
-  const localNanoImgs = new Map();
-  const localNanoShadows = new Map();
-
-  function getLocalNanoImage(key) {
-    const path = NANO_FILE_MAP[key];
-    if (!path) return null;
-    let rec = localNanoImgs.get(path);
-    if (!rec) {
-      const img = new Image();
-      rec = { img, ready: false, failed: false };
-      img.decoding = "async";
-      img.onload = () => { rec.ready = img.naturalWidth > 0; };
-      img.onerror = () => { rec.failed = true; };
-      img.src = path;
-      localNanoImgs.set(path, rec);
+  function structureArt(item, landmark) {
+    const tall = landmark === "kb_shop";
+    // A shelter can first be sampled while its PNG is still decoding.
+    const source=item.kind==="bus_stop" ? window.PixelSprites.nanoWorld.image("stop") : null;
+    let art = buildingSilhouettes.get(item);
+    if (!art || art.source !== source) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 516;
+      canvas.height = tall ? 696 : 456;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      // 12 is divisible by the structure sprite steps and preserves snapping.
+      const ox = 252 + item.x % 12;
+      const oy = (tall ? 672 : 432) + item.y % 12;
+      if (landmark) window.PixelSprites.drawLandmark(ctx, landmark, ox, oy, 3, 0, seasonAt(item.x, item.y));
+      else drawDecorItem(ctx, { ...item, x: ox, y: oy }, 0, null);
+      const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const alpha = new Uint8Array(canvas.width * canvas.height);
+      for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
+      art = { ox, oy, w: canvas.width, h: canvas.height, alpha, source };
+      buildingSilhouettes.set(item, art);
     }
-    return (rec.ready || (rec.img.complete && rec.img.naturalWidth > 0)) ? rec.img : null;
+    return art;
   }
 
-  function getLocalNanoShadow(kind, w, h) {
-    const id = `${kind}:${w}x${h}`;
-    if (localNanoShadows.has(id)) return localNanoShadows.get(id);
-    const stamp = document.createElement("canvas");
-    stamp.width = w + 16;
-    stamp.height = h + 12;
-    const g = stamp.getContext("2d");
-    g.imageSmoothingEnabled = false;
-    const box = (xLeft, xRight, yBase, height, scale) => ({ kind: "box", xLeft, xRight, yBase, height, scale });
-    let spec = box(4, w - 5, h - 1, 20, 0.24);
-    if (kind === "bench") spec = box(3, 32, 19, 19, 0.23);
-    else if (kind === "easel") spec = box(2, 25, 35, 28, 0.25);
-    else if (kind === "lamp") spec = { kind: "oval", xOff: 8, yBase: 35, rx: 3, ry: 1, castY: 7, topRx: 5, topRy: 2 };
-    else if (kind === "bed") spec = box(3, 28, 20, 12, 0.45);
-    else if (kind === "chest") spec = box(4, 27, 27, 18, 0.30);
-
-    const S = window.PixelSprites;
-    if (S && typeof S.drawUnifiedShadow === "function") {
-      S.drawUnifiedShadow((rx, ry, rw, rh, col) => {
-        g.fillStyle = col;
-        g.fillRect(rx, ry, rw, rh);
-      }, spec);
-    } else {
-      g.fillStyle = "rgba(18, 24, 42, 0.26)";
-      g.fillRect(4, h - 2, Math.max(4, w - 4), 5);
-    }
-    localNanoShadows.set(id, stamp);
-    return stamp;
+  function structureCovers(item, art, worldX, worldY) {
+    const x = Math.round(worldX - item.x + art.ox);
+    const y = Math.round(worldY - item.y + art.oy);
+    return x >= 0 && y >= 0 && x < art.w && y < art.h && art.alpha[y * art.w + x] >= 215;
   }
-
-  function drawLocalNanoCanvas(ctx, kind, img, x, y, under, over) {
-    if (!img || !img.naturalWidth) return false;
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
-    const ox = w / 2;
-    const oy = kind === "bed" ? 17 : h;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(2 * Math.round(x / 2), 2 * Math.round(y / 2));
-    ctx.scale(2, 2);
-    ctx.drawImage(getLocalNanoShadow(kind, w, h), -ox, -oy);
-    ctx.translate(-ox, -oy);
-    if (under) under(ctx, img);
-    ctx.drawImage(img, 0, 0);
-    if (over) over(ctx, img);
-    ctx.restore();
-    return true;
-  }
-
-  function tryPixelSpritesNanoSprite(ctx, unifiedKey, shortKey, kind, x, y, under, over) {
-    const S = window.PixelSprites;
-    if (S && S.nanoWorld && typeof S.nanoWorld.draw === "function") {
-      if (S.nanoWorld.draw(ctx, shortKey, x, y, under || null, over || null)) return true;
-    }
-    if (S && typeof S.nanoSprite === "function") {
-      if (S.nanoSprite.length >= 4) {
-        if (S.nanoSprite(ctx, unifiedKey, x, y, under || null, over || null)) return true;
-        if (S.nanoSprite(ctx, shortKey, x, y, under || null, over || null)) return true;
-      } else {
-        const img = S.nanoSprite(unifiedKey) || S.nanoSprite(shortKey);
-        if (img && img.complete && img.naturalWidth > 0) {
-          return drawLocalNanoCanvas(ctx, kind, img, x, y, under, over);
-        }
-      }
-    }
-    const localImg = getLocalNanoImage(unifiedKey);
-    if (localImg) {
-      return drawLocalNanoCanvas(ctx, kind, localImg, x, y, under, over);
-    }
-    return false;
-  }
-
-  function carvedBenchHeart(c) {
-    c.fillStyle = "#c17d65";
-    c.fillRect(25, 3, 1, 1);
-    c.fillRect(27, 3, 1, 1);
-    c.fillRect(25, 4, 3, 1);
-    c.fillRect(26, 5, 1, 1);
-  }
-
-  const PHOTO_WINDOW = { x: 6, y: 17, w: 16, h: 10 };
-  function insetPhoto(c, img) {
-    const { x, y, w, h } = PHOTO_WINDOW;
-    c.fillStyle = "#46382e";
-    c.fillRect(x, y, w, h);
-    if (img && img.complete && img.naturalWidth > 0) {
-      const k = Math.min(w / img.naturalWidth, h / img.naturalHeight);
-      const dw = Math.max(1, Math.round(img.naturalWidth * k));
-      const dh = Math.max(1, Math.round(img.naturalHeight * k));
-      c.drawImage(img, x + Math.floor((w - dw) / 2), y + Math.floor((h - dh) / 2), dw, dh);
-    } else {
-      c.fillStyle = "#81989a";
-      c.fillRect(x, y, w, h);
-      c.fillStyle = "#596d60";
-      c.fillRect(x, y + 6, w, 4);
-      c.fillStyle = "#edc98e";
-      c.fillRect(x + 3, y + 2, 2, 2);
-    }
-  }
-
-  function drawStreetLightPool(ctx, it) {
-    if (it.variant === "l_lamp") return;
-    const short = it.variant === "bollard";
-    const wide = it.variant === "double";
-    const step = Math.max(1, Math.round(it.s || 2));
-    const x = Math.round(it.x / step) * step;
-    const y = Math.round(it.y / step) * step;
-    const rx = short ? 6 : (wide ? 15 : 10);
-    const ry = short ? 2 : 4;
-    ctx.fillStyle = "rgba(255, 209, 127, 0.12)";
-    for (let j = -ry; j <= ry; j++) {
-      const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (j * j) / ((ry + 0.3) * (ry + 0.3)))));
-      ctx.fillRect(x - w * step, y + (j + 1) * step, w * 2 * step, step);
-    }
-  }
-
-  function drawStreetLightAir(ctx, it, t, calm) {
-    const S = window.PixelSprites;
-    const hasNative = Boolean(
-      (S && S.nanoWorld && S.nanoWorld.image && S.nanoWorld.image("lamp"))
-      || getLocalNanoImage("lamp_unified")
-    );
-    if (!hasNative && it.variant === "l_lamp") return;
-    const step = hasNative ? 2 : Math.max(1, Math.round(it.s || 2));
-    const x = Math.round(it.x / step) * step;
-    const y = Math.round(it.y / step) * step;
-    const short = !hasNative && it.variant === "bollard";
-    const h = hasNative ? 28 : (short ? 7 : 22);
-    const count = short ? 3 : 6;
-    const row = short ? 2 : 4;
-    ctx.save();
-    const baseAlpha = ctx.globalAlpha;
-    ctx.fillStyle = "#ffcf74";
-    for (let j = 0; j < count; j++) {
-      const half = (!hasNative && it.variant === "double" ? 7 : short ? 2 : 3) + j;
-      ctx.globalAlpha = baseAlpha * (0.095 - j * 0.011);
-      ctx.fillRect(x - half * step, y + (row * j - h) * step, 2 * half * step, row * step);
-    }
-    if (!calm && !short) {
-      ctx.fillStyle = "#fff2ae";
-      for (let j = 0; j < 3; j++) {
-        const a = t * (0.38 + j * 0.04) + j * 2.4 + it.x;
-        ctx.globalAlpha = baseAlpha * (0.30 + Math.sin(a * 2) * 0.24);
-        ctx.fillRect(
-          x + Math.round(5 * Math.sin(a)) * step,
-          y - Math.round(12 + 6 * Math.cos(a)) * step,
-          step,
-          step
-        );
-      }
-    }
-    ctx.restore();
-  }
-
-  function drawNanoChest(ctx, sp, isOpen, ready, t, calm) {
-    const S = window.PixelSprites;
-    if (S && typeof S.nanoChest === "function") {
-      if (S.nanoChest(ctx, sp.x, sp.y, null, isOpen, ready, t, calm)) return;
-    }
-    if (S && S.nanoWorld && typeof S.nanoWorld.chest === "function") {
-      if (S.nanoWorld.chest(ctx, sp.x, sp.y, null, isOpen, ready, t, calm)) return;
-    }
-    const key = isOpen ? "chest_normal_open" : "chest_normal_closed";
-    const localImg = getLocalNanoImage(key);
-    if (localImg) {
-      const phase = calm ? 0.5 : (0.5 + 0.5 * Math.sin((t || 0) * 2.7 + sp.x * 0.012));
-      drawLocalNanoCanvas(ctx, "chest", localImg, sp.x, sp.y, null, (c) => {
-        if (!ready || phase <= 0.58) return;
-        const yy = isOpen ? 3 : 7;
-        c.fillStyle = "#fff0b5";
-        c.fillRect(8, yy, 1, 1);
-        if (phase > 0.9) {
-          c.fillStyle = "#e6c678";
-          c.fillRect(7, yy, 1, 1);
-          c.fillRect(8, yy - 1, 1, 1);
-        }
-      });
-      return;
-    }
-    if (S && S.drawChest) {
-      S.drawChest(ctx, sp.x, sp.y, 3, { open: isOpen, glow: ready, locked: false, t });
-    }
-  }
-
-  function drawNanoBench(ctx, it, t) {
-    const heartOver = it.withHeart ? carvedBenchHeart : null;
-    if (tryPixelSpritesNanoSprite(ctx, "bench_unified", "bench", "bench", it.x, it.y, null, heartOver)) return;
-    const S = window.PixelSprites;
-    if (!S) return;
-    if (S.drawBenchVariant) S.drawBenchVariant(ctx, it.x, it.y, it.s, it.variant || "classic", it.withHeart, t);
-    else if (S.drawBench) S.drawBench(ctx, it.x, it.y, it.s, it.withHeart, t);
-  }
-
-  function drawNanoLamp(ctx, it, lit, t, calm) {
-    if (lit) drawStreetLightAir(ctx, it, t, calm);
-    const S = window.PixelSprites;
-    if (S && typeof S.nanoLamp === "function") {
-      if (S.nanoLamp(ctx, it.x, it.y, lit)) return;
-    }
-    if (S && S.nanoWorld && typeof S.nanoWorld.lamp === "function") {
-      if (S.nanoWorld.lamp(ctx, it.x, it.y, lit)) return;
-    }
-    const dimOver = lit ? null : (c) => {
-      c.fillStyle = "#615c59"; c.fillRect(5, 6, 1, 1); c.fillRect(7, 6, 2, 1);
-      c.fillStyle = "#74767a"; c.fillRect(6, 7, 3, 2);
-      c.fillStyle = "#888d8b"; c.fillRect(7, 7, 2, 1);
-      c.fillStyle = "#514f52"; c.fillRect(9, 8, 1, 1);
-    };
-    if (tryPixelSpritesNanoSprite(ctx, "lamp_unified", "lamp", "lamp", it.x, it.y, null, dimOver)) return;
-    if (!S) return;
-    const fl = lit ? (calm ? 0.65 : (Math.sin(t * 2.2 + it.x * 0.05) * 0.25 + 0.65)) : false;
-    if (S.drawLampVariant) S.drawLampVariant(ctx, it.x, it.y, it.s, it.variant || "vintage", fl);
-    else if (S.drawStreetlamp) S.drawStreetlamp(ctx, it.x, it.y, it.s, fl);
-  }
-
-  function drawNanoFlowerBed(ctx, it) {
-    if (tryPixelSpritesNanoSprite(ctx, "flower_bed_unified", "bed", "bed", it.x, it.y, null, null)) return;
-    const S = window.PixelSprites;
-    if (S && S.drawFlowerBed) S.drawFlowerBed(ctx, it.x, it.y, it.s, it.season);
-  }
-
-  function drawNanoPhotoEasel(ctx, sp, img) {
-    const under = (c) => insetPhoto(c, img);
-    if (tryPixelSpritesNanoSprite(ctx, "photo_stand_unified", "easel", "easel", sp.x, sp.y, under, null)) return;
-    const S = window.PixelSprites;
-    if (S && S.drawPhotoSign) S.drawPhotoSign(ctx, sp.x, sp.y, 2, img);
-  }
-
-  /* -------------------- Точная проверка окклюзии подписей и имён (0 getImageData!) -------------------- */
-  const STORY_STRUCTURE_ENVELOPES = {
-    zvezdny_camp: { l: -150, r: 189, t: -190, b: 0 },
-    distance_ny: { l: -144, r: 174, t: -186, b: 0 },
-    yoshkar_visit: { l: -132, r: 168, t: -206, b: 0 },
-    orlyonok_flag: { l: -162, r: 201, t: -188, b: 0 },
-    irkutsk_baikal: { l: -144, r: 174, t: -180, b: 0 },
-    moscow_trip: { l: -156, r: 195, t: -192, b: 0 },
-    yoshkar_home: { l: -144, r: 174, t: -182, b: 0 },
-  };
-  const SOLID_DECOR_ENVELOPES = {
-    brugge_house: [-18, 26, -48],
-    siberian_house: [-24, 33, -40],
-    moscow_city_tower: [-30, 41, -78],
-    kremlin_tower: [-34, 35, -78],
-    phone_booth: [-10, 16, -28],
-    kiosk: [-22, 32, -38],
-    townhouse2: [-25, 36, -66],
-    house: [-22, 32, -46],
-    gazebo: [-21, 21, -42],
-    pergola: [-24, 24, -30],
-  };
 
   function opaqueStructureAt(item, worldX, labelY, actorDepthY, landmark) {
-    if (!item || item.y <= actorDepthY) return false;
-    const key = landmark || item.landmark || item.kind;
-    let l;
-    let r;
-    let t;
-    let b = 0;
-    if (STORY_STRUCTURE_ENVELOPES[key]) {
-      const env = STORY_STRUCTURE_ENVELOPES[key];
-      l = env.l;
-      r = env.r;
-      t = env.t;
-      b = env.b;
-    } else if (SOLID_DECOR_ENVELOPES[key]) {
-      const s = item.s || 3;
-      const env = SOLID_DECOR_ENVELOPES[key];
-      l = env[0] * s;
-      r = env[1] * s;
-      t = env[2] * s;
-    } else {
-      return false;
-    }
-    const dx = worldX - item.x;
-    if (dx < l || dx > r) return false;
-    const dyTop = labelY - item.y;
-    const dyBot = (labelY + 14) - item.y;
-    return (dyTop >= t && dyTop <= b) || (dyBot >= t && dyBot <= b);
+    if (item.y <= actorDepthY || Math.abs(item.x - worldX) > 246
+        || labelY > item.y + 2 || labelY < item.y - (landmark === "kb_shop" ? 670 : 450)) return false;
+    const art = structureArt(item, landmark);
+    return structureCovers(item, art, worldX, labelY) || structureCovers(item, art, worldX, labelY + 17);
   }
 
-  function treeCoversPoint(it,x,y) {
-    const art=getTreeArt(it);
-    return art && treeCovers(it,art,x,y,sceneWindTime,sceneWindCalm);
-  }
-
-  // Проверяет, перекрыта ли точка надписи (worldX, labelY) непрозрачным зданием, стендом или кроной впереди героя
+  // CrispText живёт в отдельном буфере, поэтому учитываем непрозрачный силуэт
+  // объекта, только когда этот объект нарисован после героя.
   function isNameOccluded(worldX, labelY, actorDepthY) {
-    if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
-    const depthY = Number.isFinite(actorDepthY) ? actorDepthY : (labelY + 56);
-    for (let i = 0; i < spots.length; i++) {
-      const sp = spots[i];
-      if (sp.kind === "building" && !sp.isPavilion) {
-        if (opaqueStructureAt(sp, worldX, labelY, depthY, sp.landmark)) return true;
-      } else if (sp.kind === "memory") {
-        if (sp.y > depthY && Math.abs(worldX - sp.x) <= 26
-            && ((labelY >= sp.y - 72 && labelY <= sp.y) || (labelY + 14 >= sp.y - 72 && labelY + 14 <= sp.y))) {
-          return true;
-        }
+    if (!window.PixelSprites || !Number.isFinite(actorDepthY)) return false;
+    for (const b of spots) {
+      if (b.kind === "building" && !b.isPavilion && opaqueStructureAt(b, worldX, labelY, actorDepthY, b.landmark)) return true;
+      if (b.kind === "memory" && actorDepthY < b.postFootY && Math.abs(worldX-b.x)<40
+          && labelY > b.postFootY-96 && labelY < b.postFootY) {
+        const a=easelArt(b);
+        if(easelCovers(b,a,worldX,labelY)||easelCovers(b,a,worldX,labelY+17))return true;
       }
     }
-    for (let i = 0; i < decorItems.length; i++) {
-      const it = decorItems[i];
-      if (SOLID_DECOR_ENVELOPES[it.kind] && opaqueStructureAt(it, worldX, labelY, depthY)) return true;
-      if (isTree(it) && it.y + 1 > depthY
-          && Math.abs(it.x - worldX) < 92 && labelY > it.y - 160 && labelY < it.y + 2) {
-        if (treeCoversPoint(it, worldX, labelY)
-            || treeCoversPoint(it, worldX, labelY + 14)) {
-          return true;
-        }
-      }
+    for (const it of decorItems) {
+      if (solidDecorKinds.has(it.kind) && opaqueStructureAt(it, worldX, labelY, actorDepthY)) return true;
     }
-    for (let i = 0; i < forestEdge.length; i++) {
-      const tr = forestEdge[i];
-      if (tr.y + 1 <= depthY || Math.abs(tr.x - worldX) >= 92 || labelY <= tr.y - 160 || labelY >= tr.y + 2) continue;
-      if (treeCoversPoint(tr, worldX, labelY)
-          || treeCoversPoint(tr, worldX, labelY + 14)) {
-        return true;
+    for (const list of [forestEdge, decorItems]) {
+      for (const it of list) {
+        if (!isTree(it) || it.y + 1 <= actorDepthY || Math.abs(it.x-worldX)>100
+            || labelY<it.y-186 || labelY>it.y+2) continue;
+        const art=getTreeArt(it);
+        if(treeCovers(it,art,worldX,labelY,sceneWindTime,sceneWindCalm) ||
+           treeCovers(it,art,worldX,labelY+17,sceneWindTime,sceneWindCalm)) return true;
       }
     }
     return false;
   }
 
-  /* -------------------- Споты, 7 зданий истории, сундуки глав, декор и коллайдеры -------------------- */
+
+  const occluderFades = new WeakMap();
+  const BODY_PROBES = [[0, -40], [-5, -34], [4, -34], [0, -26], [-6, -21], [6, -21], [0, -14]];
+  let occlusionScratch = null;
+  let lastRevealT = null;
+
+  function configureReveals(entries, reveal, t) {
+    if (!reveal) {
+      lastRevealT = null;
+      return null;
+    }
+    const dt = lastRevealT === null ? 1 / 60 : clamp(t - lastRevealT, 0, 0.05);
+    lastRevealT = t;
+    const ease = 1 - Math.exp(-dt * 16);
+    const counts = [0, 0];
+    const anchors = reveal.anchors;
+    let active = false;
+    for (const entry of entries) {
+      const item = entry.cover;
+      if (!item || entry.y <= reveal.y) continue;
+      const tree=entry.coverTree, easel=item.kind==="memory";
+      const step=tree ? Math.max(1,Math.round(item.s)) : easel ? 2 : 3;
+      const cutoff=item.y-(tree ? step*9 : easel ? 12 : 18);
+      const spriteWidth=tree ? step*25 : easel ? 38 : 258;
+      const spriteHeight=tree ? step*46 : easel ? 82 : entry.landmark==="kb_shop" ? 675 : 455;
+      if (!anchors.some((p) => Math.abs(p.x - item.x) < spriteWidth + 18
+          && p.y - 56 < cutoff && p.y >= item.y - spriteHeight)) continue;
+
+      // Bounding boxes are only a cheap rejection. Require opaque art right at
+      // the body, not the rectangular bounds, shadow, label or clear windows.
+      const art = tree ? getTreeArt(item) : easel ? easelArt(item) : structureArt(item, entry.landmark);
+      if (!art) continue;
+      let fade = occluderFades.get(item);
+      if (!fade || t < fade.t || t - fade.t > 0.25) fade = { values: [0, 0], t };
+      fade.t = t;
+      const mixed = [0, 0];
+      for (let i = 0; i < anchors.length; i++) {
+        const p = anchors[i];
+        if(easel && p.y>=item.postFootY){fade.values[i]=0;continue;}
+        let covers = 0;
+        for (const [ox, oy] of BODY_PROBES) {
+          const x = p.x + ox;
+          const y = p.y + oy;
+          if (y >= cutoff) continue;
+          if (tree ? treeCovers(item,art,x,y,t,sceneWindCalm) :
+            easel ? easelCovers(item,art,x,y) : structureCovers(item,art,x,y)) covers++;
+        }
+        // A single stray pixel near a head does not fade the object.
+        const want = covers >= 2 ? Math.min(1, (covers + 1) / 5) : 0;
+        fade.values[i] += (want - fade.values[i]) * ease;
+        if (fade.values[i] > 0.026) {
+          mixed[i] = fade.values[i];
+          if (want > 0 || covers > 0) counts[i]++;
+          active = true;
+        }
+      }
+      occluderFades.set(item, fade);
+      if (mixed[0] || mixed[1]) entry.depthMix = { cutoff, mixed };
+    }
+    return active ? { anchors, counts } : null;
+  }
+
+  function drawWithDepthReveal(ctx, entry, reveal, sx, sy, camX, camY) {
+    const { cutoff, mixed } = entry.depthMix;
+    const { anchors, counts } = reveal;
+    const tx = -camX * sx;
+    const ty = -camY * sy;
+    const left = Math.max(0, Math.floor((Math.min(anchors[0].x, anchors[1].x) - 24) * sx + tx));
+    const top = Math.max(0, Math.floor((Math.min(anchors[0].y, anchors[1].y) - 61) * sy + ty));
+    const right = Math.min(ctx.canvas.width, Math.ceil((Math.max(anchors[0].x, anchors[1].x) + 24) * sx + tx));
+    // Keep the entire footprint, trunk contact, and bottom facade opaque.
+    const bottom = Math.min(ctx.canvas.height, Math.floor(Math.min(cutoff, Math.max(anchors[0].y, anchors[1].y) + 5) * sy + ty));
+    const w = right - left;
+    const h = bottom - top;
+    if (w <= 1 || h <= 1) { entry.draw(ctx); return; }
+
+    if (!occlusionScratch) occlusionScratch = document.createElement("canvas");
+    if (occlusionScratch.width < w || occlusionScratch.height < h) {
+      occlusionScratch.width = Math.max(occlusionScratch.width, Math.ceil(w / 32) * 32);
+      occlusionScratch.height = Math.max(occlusionScratch.height, Math.ceil(h / 32) * 32);
+    }
+    const patch = occlusionScratch.getContext("2d");
+    patch.save();
+    patch.setTransform(1, 0, 0, 1, 0, 0);
+    patch.clearRect(0, 0, w, h);
+    patch.beginPath();
+    patch.rect(0, 0, w, h);
+    patch.clip();
+    patch.imageSmoothingEnabled = false;
+    patch.setTransform(sx, 0, 0, sy, tx - left, ty - top);
+    patch.save();
+    entry.draw(patch);
+    patch.restore();
+    // Reduce opacity only in a local feathered patch around each body. If
+    // several front crowns overlap, distribute the reveal across their layers
+    // so the actors remain legible instead of disappearing into the stack.
+    patch.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < anchors.length; i++) {
+      if (!mixed[i]) continue;
+      const p = anchors[i];
+      patch.save();
+      patch.translate(p.x, p.y - 27);
+      patch.scale(1, 1.48);
+      patch.globalAlpha = mixed[i] * Math.pow(entry.cover.kind==="memory" ? .79 : .58, 1 / Math.max(1, counts[i]));
+      const feather = patch.createRadialGradient(0, 0, 2, 0, 0, 22);
+      feather.addColorStop(0, "#000");
+      feather.addColorStop(0.57, "#000");
+      feather.addColorStop(1, "transparent");
+      patch.fillStyle = feather;
+      patch.fillRect(-22, -22, 44, 44);
+      patch.restore();
+    }
+    patch.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.rect(left, top, w, h);
+    ctx.clip("evenodd");
+    ctx.setTransform(sx, 0, 0, sy, tx, ty);
+    entry.draw(ctx);
+    ctx.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(occlusionScratch, 0, 0, w, h, left, top, w, h);
+    ctx.restore();
+  }
+
+  /* -------------------- Споты, здания, сундуки, квесты, декор и коллайдеры -------------------- */
   const thumbImages = new Map();
   let spots = [];
   let decorItems = [];
   let forestEdge = [];
   let obstacles = [];
-  let storyPoints = {
-    diary: null,
-    letters: [],
-    flowers: [],
-    baikalBench: null,
-    campfire: null,
-    octLamps: [],
-    julyBench: null,
-  };
+  let storyPoints = { flowers: [], octLamps: [], julyBench: null, bonya: null, sepHome: null };
   let initialized = false;
 
-  // 8 основных сундуков глав (0..7 по DATA.months) + 4 резервных слота при 12 месяцах
+  // Координаты 12 сундуков-месяцев по 4 открытым сезонным районам
   const CHEST_COORDS = [
-    { x: 1140, y: 1920 }, // 0: 1 ноября 2024 · ВДЦ «Орлёнок» «Звёздный»
-    { x: 455,  y: 950  }, // 1: 2024–2025 · Год на расстоянии (Йошкар-Ола — Иркутск)
-    { x: 1170, y: 935  }, // 2: 30 декабря 2025 · Предновогодняя ночь · Мы вместе
-    { x: 1710, y: 865  }, // 3: Зима–Весна 2026 · Тая приехала в Йошкар-Олу
-    { x: 2235, y: 1918 }, // 4: 20 апреля 2026 · Орлёнок · Знаменная группа
-    { x: 3060, y: 830  }, // 5: 12 июня 2026 · Иркутск и озеро Байкал
-    { x: 3340, y: 1680 }, // 6: Лето 2026 · Поездка в Москву
-    { x: 3155, y: 2185 }, // 7: Финал · Возвращение в Йошкар-Олу · В закат
-    { x: 1280, y: 1580 }, // 8 (резерв)
-    { x: 1740, y: 1560 }, // 9 (резерв)
-    { x: 2680, y: 920  }, // 10 (резерв)
-    { x: 2660, y: 2200 }, // 11 (резерв)
+    { x: 1320, y: 520 },  // 0 Январь (Зима NW)
+    { x: 1100, y: 980 },  // 1 Февраль (Зима NW)
+    { x: 2420, y: 500 },  // 2 Март (Весна NE)
+    { x: 2740, y: 940 },  // 3 Апрель (Весна NE)
+    { x: 3340, y: 880 },  // 4 Май (Весна NE)
+    { x: 2480, y: 2240 }, // 5 Июнь (Лето SE — на лугу)
+    { x: 2980, y: 1995 }, // 6 Июль (Лето SE — на бульваре)
+    { x: 3420, y: 2010 }, // 7 Август (Лето SE — у Астрона)
+    { x: 430, y: 1850 },  // 8 Сентябрь (Осень SW)
+    { x: 1260, y: 1840 }, // 9 Октябрь (Осень SW)
+    { x: 1640, y: 1610 }, // 10 Ноябрь (Осень SW)
+    { x: 1540, y: 1110 }, // 11 Декабрь (Зима NW у Центральной площади)
   ];
-
-  function sanitizeText(str) {
-    return String(str || "")
-      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\uFE0F]/gu, "—")
-      .replace(/\s*—\s*—\s*/g, " — ")
-      .trim();
-  }
-
-  function formatChapterTitle(raw, idx) {
-    const clean = sanitizeText(raw);
-    if (!clean) return `Глава ${idx + 1}`;
-    const lower = clean.toLowerCase();
-    if (/^\d/.test(lower)) return lower;
-    return lower.replace(/[а-яёa-z]/, (ch) => ch.toUpperCase());
-  }
 
   function getThumbImage(src) {
     if (!src) return null;
@@ -2503,43 +1353,233 @@
     return mem.src || "";
   }
 
+  // Opaque sprite envelopes in local art pixels, including roof peaks and the
+  // extruded right wall. Shadows are ground lighting, not solid structures.
+  // The foot collider stays shallow so actors can still pass BEHIND a house.
+  const STRUCTURE_ART = {
+    school:[-54,-71,62,1], dasha_house:[-60,-89,71,1], gym:[-58,-69,76,1], kb_shop:[-45,-217,59,1],
+    house:[-24,-47,33,1], townhouse2:[-27,-67,37,1], midrise5:[-35,-99,49,1], kiosk:[-23,-38,33,1],
+    gazebo:[-23,-42,24,1], yasnaya_tower:[-33,-132,47,3], bus_stop:[-26,-35,31,1], pergola:[-26,-30,26,1],
+  };
+  const PROP_ART = {
+    bench:[-18,-26,20,2], boulevard_bench:[-18,-12,18,2], lamp:[-9,-32,12,2], l_lamp:[-5,-30,12,2],
+    year_sign:[-23,-38,23,1], notice_board:[-19,-34,19,1], memory:[-16,-38,16,0], chest:[-14,-26,15,2],
+    mailbox:[-7,-22,9,1], trash_bin:[-8,-16,8,1], flower_bed:[-14,-13,15,3], planter:[-7,-11,7,2],
+    pine:[-20,-43,20,3], round_tree:[-24,-44,24,3], birch:[-21,-44,21,3], bush:[-11,-11,12,2],
+    snowman:[-10,-27,10,2], flowers:[-8,-6,9,4], rock:[-8,-7,9,3], snow_mound:[-10,-9,11,2],
+    stump:[-7,-9,7,2], log:[-12,-6,12,2], park_fountain:[-34,-27,36,16],
+    playground:[-25,-28,33,7], bus30:[-39,-29,39,4],
+  };
+  const STRUCTURE_CLEARANCE = 16, EXHIBIT_GAP = 136;
+  const structureKey = it => it.landmark || it.kind;
+  function artBounds(it,x=it.x,y=it.y) {
+    const k=structureKey(it), a=STRUCTURE_ART[k] || PROP_ART[k] || [-12,-18,12,3];
+    const s=it.kind==="building" || it.kind==="chest" ? 3 : it.kind==="memory" ? 2 : Math.max(1,Math.round(it.s||2));
+    const bx=Math.round(x/s)*s, by=Math.round(y/s)*s;
+    const top=k==="yasnaya_tower" && it.variant!==1 ? -112 : a[1];
+    return {l:bx+a[0]*s,t:by+top*s,r:bx+a[2]*s,b:by+a[3]*s};
+  }
+  const intersects = (a,b,p=0) => a.l<b.r+p && a.r>b.l-p && a.t<b.b+p && a.b>b.t-p;
+  const approach = (x,y) => ({l:x-18,t:y-4,r:x+18,b:y+22});
+  const exhibits = sp => sp.kind==="chest" || sp.kind==="memory";
+  const snapEven = v => Math.round(v/2)*2;
+
+  // Deterministic near-first search. Never substitute an unchecked fallback
+  // if two original suggestions hit the same roof, road or exhibit.
+  function findPlot(ox,oy,start,limit,phase,valid) {
+    for(let r=start;r<=limit;r+=18) {
+      const n=Math.max(16,Math.ceil(2*Math.PI*r/24));
+      for(let j=0;j<n;j++) {
+        const a=phase+(j%2 ? 1 : -1)*Math.ceil(j/2)*2*Math.PI/n;
+        const x=snapEven(ox+r*Math.cos(a)),y=snapEven(oy+r*Math.sin(a));
+        if(x<112 || x>W-112 || y<124 || y>H-110) continue;
+        if(valid(x,y)) return {x,y};
+      }
+    }
+    return null;
+  }
+
+  function placePhotoBoard(base,pi,structures,walkways) {
+    const m={kind:"memory"}, district=seasonAt(base.x,base.y);
+    const valid=(x,y)=>{
+      if(seasonAt(x,y)!==district || isWaterAt(x,y,20) || isRoadAt(x,y,14)) return false;
+      const frame=artBounds(m,x,y),door=approach(x,y+18);
+      if(structures.some(b=>intersects(frame,b,STRUCTURE_CLEARANCE) || intersects(door,b,12))) return false;
+      if(walkways.some(p=>Math.hypot(x-p.x,y-p.y)<p.r)) return false;
+      if(decorItems.some(it=>!STRUCTURE_ART[structureKey(it)] &&
+          (intersects(frame,artBounds(it),10) || intersects(door,artBounds(it),8)))) return false;
+      return !spots.some(sp=>exhibits(sp) && (Math.hypot(x-sp.x,y-sp.y)<EXHIBIT_GAP
+        || Math.hypot(x-sp.doorX,y+18-sp.doorY)<EXHIBIT_GAP-6));
+    };
+    return findPlot(base.x,base.y,142,590,pi ? -.21 : Math.PI-.14,valid)
+      || findPlot(base.x,base.y,592,1700,pi ? 0 : Math.PI,valid);
+  }
+
+  function clearStructureClips(structures,walkways) {
+    const movable=decorItems.filter(it=>!isTree(it) && !STRUCTURE_ART[structureKey(it)]);
+    const protectedSpots=spots.filter(exhibits);
+    const clear=(box)=>!structures.some(b=>intersects(box,b,STRUCTURE_CLEARANCE));
+    // Keep both the frame and the space at a visitor's feet out of foliage.
+    const exhibitsClear=(box)=>!protectedSpots.some(p=>intersects(box,artBounds(p),6)
+      || intersects(box,approach(p.doorX,p.doorY),8));
+    const fixed=[], relocate=[];
+    for(const it of movable) {
+      const b=artBounds(it);
+      const binInWay=it.kind==="trash_bin" && (isRoadAt(it.x,it.y,12) || isWaterAt(it.x,it.y,16)
+        || walkways.some(p=>intersects(b,{l:p.x-p.r,t:p.y-p.r,r:p.x+p.r,b:p.y+p.r})));
+      if(clear(b)&&exhibitsClear(b)&&!binInWay) fixed.push(b); else relocate.push(it);
+    }
+    for(const it of relocate) {
+      const ox=it.x,oy=it.y, season=seasonAt(ox,oy);
+      const nearPath=it.kind==="bench" || it.kind==="lamp" || it.kind==="trash_bin";
+      const valid=(x,y)=>{
+        if(seasonAt(x,y)!==season || isRoadAt(x,y,10) || isWaterAt(x,y,16)) return false;
+        const b=artBounds(it,x,y);
+        return clear(b) && exhibitsClear(b) && !fixed.some(o=>intersects(b,o,4))
+          && !walkways.some(p=>intersects(b,{l:p.x-p.r,t:p.y-p.r,r:p.x+p.r,b:p.y+p.r},0));
+      };
+      const phase=nearPath ? 0 : ((ox+oy)%24)*Math.PI/12;
+      const p=(nearPath && findPlot(ox,oy,18,342,phase,(x,y)=>isRoadAt(x,y,66)&&valid(x,y)))
+        || findPlot(ox,oy,18,1188,phase,valid);
+      if(!p) throw new Error("No clear map plot for "+it.kind);
+      it.x=p.x; it.y=p.y; fixed.push(artBounds(it));
+      if(Number.isInteger(it.octLampIdx)) Object.assign(storyPoints.octLamps[it.octLampIdx],p);
+      if(it.kind==="bench" && storyPoints.julyBench?.x===ox && storyPoints.julyBench?.y===oy) {
+        Object.assign(storyPoints.julyBench,p);
+        const sp=spots.find(s=>s.storyId==="july_bench");
+        Object.assign(sp,{x:p.x,y:p.y,doorX:p.x,doorY:p.y-20});
+      }
+    }
+    // All trees, including the perimeter, are settled together below.
+  }
+
+  // Protect interactables as *pictures*, not just root/foot colliders. Keep
+  // soft undergrowth and overlapping forest crowns; never prune the forest
+  // to fix a flowerbed. Runs once, before colliders and interaction IDs.
+  function clearMapAccents(structures,walkways) {
+    const light=new Set(["lamp","flower_bed","snowman","log"]);
+    const natural=new Set(["bush","rock","stump","flowers","snow_mound"]);
+    const fixed=structures.slice(), small=[];
+    const box=(x,y,l,t,r,b)=>({l:x-l,t:y-t,r:x+r,b:y+b});
+    // Includes the wobbly shoreline as well as the smaller physical pond.
+    fixed.push(box(SPRING_POOL.x,SPRING_POOL.y,62,37,62,37));
+    for(const sp of spots.filter(exhibits)) fixed.push(artBounds(sp),approach(sp.doorX,sp.doorY));
+    for(const f of storyPoints.flowers) fixed.push(box(f.x,f.y,16,30,16,3));
+    for(const q of sideQuestItems) fixed.push(box(q.x,q.y,16,30,16,4));
+    for(const it of decorItems){
+      if(isTree(it)||light.has(it.kind)||STRUCTURE_ART[structureKey(it)]) continue;
+      (natural.has(it.kind)?small:fixed).push(artBounds(it));
+    }
+    // Most candidates are in the same tiny part of the border. A sparse
+    // spatial index avoids scanning hundreds of unrelated trees at boot.
+    function index(boxes) {
+      const cells=new Map(),cell=128;
+      const key=(x,y)=>y*64+x;
+      const add=b=>{
+        for(let y=Math.floor(b.t/cell);y<=Math.floor(b.b/cell);y++)
+          for(let x=Math.floor(b.l/cell);x<=Math.floor(b.r/cell);x++){
+            const k=key(x,y);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(b);
+          }
+      };
+      for(const b of boxes)add(b);
+      return {add,clear(b,p=2){
+        for(let y=Math.floor((b.t-p)/cell);y<=Math.floor((b.b+p)/cell);y++)
+          for(let x=Math.floor((b.l-p)/cell);x<=Math.floor((b.r+p)/cell);x++){
+            const a=cells.get(key(x,y));if(a && a.some(v=>intersects(v,b,p)))return false;
+          }
+        return true;
+      }};
+    }
+    const hard=index(fixed),soft=index(small),leaves=index([]),roots=index([]);
+    function root(it,x,y,edge){
+      const half=(it.kind==="birch"?10:12)+(edge?1:0);
+      if(!edge) return box(x,y,half,it.kind==="birch"?10:11,half,1);
+      const b={l:Math.max(100,x-half),t:Math.max(110,y-11),r:Math.min(W-100,x+half),b:Math.min(H-100,y+2)};
+      return b.r-b.l>=6 && b.b-b.t>=5 ? b : null;
+    }
+    function placeTree(it,edge){
+      const {x:ox,y:oy}=it,season=seasonAt(ox,oy);
+      const valid=(x,y)=>{
+        const b=artBounds(it,x,y),r=root(it,x,y,edge);
+        return hard.clear(b) && (!r || roots.clear(r,1));
+      };
+      if(!valid(ox,oy)){
+        const land=(x,y)=>valid(x,y) && !isRoadAt(x,y,12) && !isWaterAt(x,y,12) && seasonAt(x,y)===season;
+        let p;
+        if(edge){
+          // Keep the perimeter rhythm and grid. Search along and across the
+          // forest belt rather than moving a border tree into the town.
+          for(let d=4;d<=188&&!p;d+=4){
+            for(let u=-d;u<=d&&!p;u+=4){
+              for(const [dx,dy] of [[u,-d],[u,d],[-d,u],[d,u]]){
+                const x=ox+dx,y=oy+dy;
+                if(x<0||x>W||y<0||y>H || Math.min(x,W-x,y,H-y)>198)continue;
+                if(land(x,y)){p={x,y};break;}
+              }
+            }
+          }
+        } else {
+          const phase=hash2(ox,oy)*2*Math.PI;
+          p=findPlot(ox,oy,8,1052,phase,(x,y)=>land(x,y)&&!walkways.some(w=>Math.hypot(w.x-x,w.y-y)<w.r));
+        }
+        if(!p)throw new Error("No clear tree plot "+ox+","+oy);
+        it.x=p.x;it.y=p.y;
+      }
+      leaves.add(artBounds(it));
+      const r=root(it,it.x,it.y,edge);if(r)roots.add(r);
+    }
+    for(const it of decorItems)if(isTree(it))placeTree(it,false);
+    for(const it of forestEdge)placeTree(it,true);
+    for(const it of decorItems){
+      if(!light.has(it.kind))continue;
+      const ox=it.x,oy=it.y, season=seasonAt(ox,oy);
+      const valid=(x,y)=>{
+        const b=artBounds(it,x,y);
+        const nearCar=it.kind!=="lamp" && DRIVE_CLEARINGS.some(p=>Math.hypot(x-p.x,y+18-p.y)<p.r+56);
+        return !nearCar && hard.clear(b)&&leaves.clear(b)&&soft.clear(b);
+      };
+      if(!valid(ox,oy)){
+        const land=(x,y)=>seasonAt(x,y)===season && !isWaterAt(x,y,16) && !isRoadAt(x,y,10)
+          && valid(x,y) && !walkways.some(w=>Math.hypot(w.x-x,w.y-y)<w.r);
+        const phase=hash2(ox,oy)*2*Math.PI;
+        const p=(it.kind==="lamp" && findPlot(ox,oy,8,240,phase,(x,y)=>isRoadAt(x,y,80)&&land(x,y)))
+          || findPlot(ox,oy,8,1088,phase,land);
+        if(!p)throw new Error("No clear accent plot "+it.kind+" "+ox+","+oy);
+        Object.assign(it,p);
+        if(Number.isInteger(it.octLampIdx))Object.assign(storyPoints.octLamps[it.octLampIdx],p);
+      }
+      hard.add(artBounds(it));
+    }
+  }
+
   function buildSpotsAndDecor(data) {
     spots = [];
     decorItems = [];
     forestEdge = buildForestEdge();
     obstacles = [];
-    const distanceLetters = [];
-    storyPoints = {
-      diary: { x: DIARY_POS.x, y: DIARY_POS.y },
-      letters: distanceLetters,
-      flowers: distanceLetters,
-      baikalBench: null,
-      campfire: null,
-      octLamps: [],
-      julyBench: null,
-    };
-
-    const months = (data && Array.isArray(data.months) && data.months.length > 0) ? data.months : [];
-    const chestCount = months.length > 0 ? Math.min(months.length, CHEST_COORDS.length) : 8;
-
+    storyPoints = { flowers: [], octLamps: [], julyBench: null, bonya: null, sepHome: null };
+    const months = (data && data.months) || [];
     const reservedZones = [
-      { x: START_POS.x, y: START_POS.y, r: 96 },
-      { x: DIARY_POS.x, y: DIARY_POS.y, r: 64 },
-      { x: CAR_START.x, y: CAR_START.y, r: 105 },
-      { x: ROUNDABOUT_CENTER.x, y: ROUNDABOUT_CENTER.y, r: 135 },
-      { x: FLAG_PLAZA.x, y: FLAG_PLAZA.y, r: 145 },
-      { x: FINALE_PLAZA.x, y: FINALE_PLAZA.y, r: 165 },
-      { x: BRUGGE_BRIDGE.x, y: BRUGGE_BRIDGE.y, r: 85 },
+      { x: START_POS.x, y: START_POS.y, r: 95 },
+      { x: CAR_START.x, y: CAR_START.y, r: 95 },
+      { x: DIARY_POS.x, y: DIARY_POS.y, r: 58 },
+      { x: HALF_X, y: HALF_Y, r: 175 },
+      // Открытые полянки для свободного проезда и дрифта Audi RS (включая тестовые зоны!)
+      ...DRIVE_CLEARINGS,
+      { x: MAIN_BRIDGE.x, y: MAIN_BRIDGE.y, r: 85 },
+      { x: FOOT_BRIDGE.x, y: FOOT_BRIDGE.y, r: 70 },
+      { x: SPRING_POOL.x, y: SPRING_POOL.y, r: 88 },
     ];
 
-    // 0. Сияющий «Дневник нашей истории» прямо у старта на черноморской тропе «Орлёнка»
+    // 0. Сияющий «Дневник нашего 2026» прямо у старта на зимней тропинке!
+    storyPoints.diary = { x: DIARY_POS.x, y: DIARY_POS.y };
     spots.push({
       id: "story-diary",
       kind: "story",
       storyId: "diary",
       monthIdx: 0,
-      label: "Дневник нашей истории",
-      place: "1 ноября 2024 — всё началось в «Звёздном»",
+      label: "Дневник нашего 2026",
+      place: "Серёжа оставил его прямо на тропинке для тебя",
       x: DIARY_POS.x,
       y: DIARY_POS.y,
       doorX: DIARY_POS.x,
@@ -2549,16 +1589,16 @@
       radius: 56,
     });
 
-    // 1. Сундуки глав истории (динамически по DATA.months.length = 8!)
-    for (let i = 0; i < chestCount; i++) {
-      const m = months[i] || { name: `Глава ${i + 1}`, memories: [] };
+    // 1. 12 сундуков-месяцев (открываются в ЛЮБОМ порядке!)
+    for (let i = 0; i < 12; i++) {
+      const m = months[i] || { name: `МЕСЯЦ ${i + 1}`, memories: [] };
       const cc = CHEST_COORDS[i];
       spots.push({
         id: `chest-${i}`,
         kind: "chest",
         monthIdx: i,
-        label: formatChapterTitle(m.name, i),
-        place: sanitizeText(m.subtitle || m.place || "Воспоминания нашей главы"),
+        label: m.name ? (m.name.charAt(0).toUpperCase() + m.name.slice(1).toLowerCase()) : `Месяц ${i + 1}`,
+        place: (m.subtitle || m.place || "").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "").trim(),
         x: cc.x,
         y: cc.y,
         doorX: cc.x,
@@ -2567,94 +1607,59 @@
         actionText: "Открыть",
         radius: 56,
       });
-      reservedZones.push({ x: cc.x, y: cc.y, r: 74 });
+      reservedZones.push({ x: cc.x, y: cc.y, r: 72 });
     }
 
-    // 2. Семь главных сюжетных зданий-локаций Серёжи и Таи
+    // 2. Главные знаковые здания-интерьеры (Школа, Дом Таси, 9-этажка К&Б под углом 3/4, Астрон)
     const buildings = [
       {
-        id: "b-zvezdny",
-        landmark: "zvezdny_camp",
-        monthIdx: 0,
-        label: "1 ноября 2024",
-        place: "ВДЦ «Орлёнок» · д/л «Звёздный»",
+        id: "b-school",
+        landmark: "school",
+        monthIdx: 1,
+        label: "Наша школа",
+        place: "Медведевская гимназия",
         actionText: "Войти",
-        x: 860,
-        y: 1894,
-        doorX: 860,
-        doorY: 1946,
+        x: 640,
+        y: 525,
+        doorX: 577,
+        doorY: 568,
       },
       {
-        id: "b-distance",
-        landmark: "distance_ny",
-        monthIdx: Math.min(2, chestCount - 1),
-        label: "30 декабря 2025",
-        place: "Предновогодняя ночь · Мы вместе!",
+        id: "b-dasha",
+        landmark: "dasha_house",
+        monthIdx: 10,
+        label: "Дом Таси",
+        place: "ул. Мира, 18, подъезд 2",
+        actionText: "Во двор",
+        x: 580,
+        y: 1130,
+        doorX: 580,
+        doorY: 1188,
+      },
+      {
+        // Стоит СТРОГО В СТОРОНЕ от изогнутого бульвара и лавочек — высокая 9-этажка под углом 3/4!
+        id: "b-kb",
+        landmark: "kb_shop",
+        monthIdx: 6,
+        label: "Красное и Белое",
+        place: "9-этажка, Бульвар 75-летия Победы",
+        actionText: "Зайти",
+        x: 2520,
+        y: 1705,
+        doorX: 2510,
+        doorY: 1758,
+      },
+      {
+        id: "b-gym",
+        landmark: "gym",
+        monthIdx: 7,
+        label: "Наш зал",
+        place: "Фитнес-клуб «Астрон»",
         actionText: "Войти",
-        x: 890,
-        y: 544,
-        doorX: 890,
-        doorY: 596,
-      },
-      {
-        id: "b-yoshkar1",
-        landmark: "yoshkar_visit",
-        monthIdx: Math.min(3, chestCount - 1),
-        label: "Встреча в Йошкар-Оле",
-        place: "Набережная Брюгге · Тая приехала!",
-        actionText: "Зайти",
-        x: 2155,
-        y: 592,
-        doorX: 2155,
-        doorY: 642,
-      },
-      {
-        id: "b-flag",
-        landmark: "orlyonok_flag",
-        monthIdx: Math.min(4, chestCount - 1),
-        label: "20 апреля",
-        place: "Орлёнок · Знаменная группа",
-        actionText: "К знамени",
-        x: 1960,
-        y: 1834,
-        doorX: 1960,
-        doorY: 1888,
-      },
-      {
-        id: "b-baikal",
-        landmark: "irkutsk_baikal",
-        monthIdx: Math.min(5, chestCount - 1),
-        label: "12 июня",
-        place: "Иркутск и скала Шаманка · Байкал",
-        actionText: "На утёс",
-        x: 3155,
-        y: 534,
-        doorX: 3155,
-        doorY: 586,
-      },
-      {
-        id: "b-moscow",
-        landmark: "moscow_trip",
-        monthIdx: Math.min(6, chestCount - 1),
-        label: "Лето в Москве",
-        place: "Москва · Красная площадь и Сити",
-        actionText: "Гулять",
-        x: 3175,
-        y: 1456,
-        doorX: 3175,
-        doorY: 1510,
-      },
-      {
-        id: "b-yoshkar2",
-        landmark: "yoshkar_home",
-        monthIdx: Math.min(7, chestCount - 1),
-        label: "Снова в Йошкар-Оле",
-        place: "Наш уютный вечер в Йошкар-Оле",
-        actionText: "Зайти",
-        x: 2695,
-        y: 1868,
-        doorX: 2695,
-        doorY: 1920,
+        x: 3390,
+        y: 1685,
+        doorX: 3501,
+        doorY: 1732,
       },
     ];
 
@@ -2672,244 +1677,293 @@
         doorY: b.doorY,
         s: b.monthIdx * 1000,
         actionText: b.actionText,
-        radius: 78,
+        radius: 76,
       });
-      reservedZones.push({ x: b.x, y: b.y - 36, r: 198 });
-      reservedZones.push({ x: b.doorX, y: b.doorY + 18, r: 92 });
+      reservedZones.push({ x: b.x, y: b.y - 40, r: 195 });
     });
 
-    // 3. Сюжетные точки регионов:
-    // 3а. Регион 1: Орлятский костёр и сосны вдоль набережной Чёрного моря
-    const campX = 445;
-    const campY = 1912;
-    decorItems.push({ kind: "campfire", x: campX, y: campY, s: 2.5 });
-    storyPoints.campfire = { x: campX, y: campY };
-    reservedZones.push({ x: campX, y: campY, r: 88 });
+    // Автобусная остановка и Маршрутка №30 на обочине в стороне от входной аллеи «Астрона»
+    decorItems.push({ kind: "bus_stop", x: 3692, y: 1744, s: 2.3 });
+    decorItems.push({ kind: "bus30", x: 3640, y: 1844, s: 3 });
+    reservedZones.push({ x: 3501, y: 1755, r: 80 });
+    reservedZones.push({ x: 3692, y: 1744, r: 78 });
+    reservedZones.push({ x: 3640, y: 1844, r: 132 });
 
-    [370, 520, 725, 1020, 1245, 1380].forEach((cx, idx) => {
-      const cy = idx % 2 === 0 ? 2088 : 1875;
-      if (!isRoadAt(cx, cy, 24)) {
-        decorItems.push({ kind: "pine", x: cx, y: cy, s: 2.6 });
-        reservedZones.push({ x: cx, y: cy, r: 44 });
-      }
+    // 3. Сюжетные точки и живые события (проходятся в ЛЮБОМ порядке!)
+    // 3a. Март (весна NE): 3 цветочка вдоль весеннего проспекта
+    [[2290, 560], [2484, 710], [2730, 565]].forEach(([fx, fy], idx) => {
+      storyPoints.flowers.push({ id: `fl-${idx + 1}`, x: fx, y: fy, colorIdx: idx });
+      reservedZones.push({ x: fx, y: fy, r: 36 });
     });
 
-    // 3б. Регион 2: Год на расстоянии (Йошкар-Ола — Иркутск · 4 000 км), телефонная будка и 3 тёплых письма
-    decorItems.push({ kind: "city_sign", x: 465, y: 584, s: 2.3, text: "Йошкар-Ола" });
-    decorItems.push({ kind: "city_sign", x: 1235, y: 584, s: 2.3, text: "Иркутск · 4 000 км" });
-    decorItems.push({ kind: "phone_booth", x: 655, y: 576, s: 2.4 });
-    reservedZones.push({ x: 465, y: 584, r: 62 });
-    reservedZones.push({ x: 1235, y: 584, r: 68 });
-    reservedZones.push({ x: 655, y: 576, r: 68 });
-
-    [555, 755, 1060, 1335].forEach((px0) => {
-      const py0 = Math.round(northRoadY(px0) - 66);
-      decorItems.push({ kind: "telegraph_pole", x: px0, y: py0, s: 2.3 });
-      reservedZones.push({ x: px0, y: py0, r: 36 });
+    // 3b. Май (весна NE): малышка Боня на цветущем весеннем лугу за ручьём
+    const bonyaX = 3270;
+    const bonyaY = 535;
+    storyPoints.bonya = { x: bonyaX, y: bonyaY, doorX: bonyaX, doorY: bonyaY + 24 };
+    spots.push({
+      id: "story-bonya",
+      kind: "story",
+      storyId: "bonya",
+      monthIdx: 4,
+      label: "Малышка Боня",
+      place: "Вязаная фиолетовая шапочка",
+      x: bonyaX,
+      y: bonyaY,
+      doorX: bonyaX,
+      doorY: bonyaY + 26,
+      s: 4000,
+      actionText: "Погладить",
+      radius: 66,
     });
+    reservedZones.push({ x: bonyaX, y: bonyaY, r: 85 });
 
+    // 3d. Июль (лето SE): Бульвар 75-летия Победы и ЖК «Ясная поляна» (полностью южнее центральной дороги, 0 перекрытий!)
     [
-      { id: "fl-1", letterId: "letter-1", x: 545,  y: 722, label: "Письмо сквозь километры" },
-      { id: "fl-2", letterId: "letter-2", x: 890,  y: 730, label: "Ночной звонок (+5 часов)" },
-      { id: "fl-3", letterId: "letter-3", x: 1195, y: 718, label: "30 декабря · Мы вместе!" },
-    ].forEach((lt, idx) => {
-      distanceLetters.push({
-        id: lt.id,
-        letterId: lt.letterId,
-        x: lt.x,
-        y: lt.y,
-        colorIdx: idx,
-        label: lt.label,
-      });
-      reservedZones.push({ x: lt.x, y: lt.y, r: 42 });
+      { x: 2185, y: 1550, variant: 0 },
+      { x: 2815, y: 1570, variant: 1 },
+      { x: 3185, y: 1450, variant: 2 },
+    ].forEach((tw) => {
+      decorItems.push({ kind: "yasnaya_tower", x: tw.x, y: tw.y, s: 3, variant: tw.variant });
+      reservedZones.push({ x: tw.x, y: tw.y - 45, r: 165 });
+      reservedZones.push({ x: tw.x + 12, y: tw.y + 32, r: 95 });
     });
 
-    // 3в. Регион 3: Набережная Брюгге (5 цветных фламандских домов вдоль канала)
-    [1625, 1735, 1980, 2095, 2210].forEach((bx, idx) => {
-      decorItems.push({ kind: "brugge_house", x: bx, y: 326, s: 2.8, variant: idx });
-      reservedZones.push({ x: bx, y: 310, r: 95 });
+    // Сухой пешеходный фонтан южнее бульвара
+    const fountX = 2830;
+    const fountY = 2075;
+    decorItems.push({ kind: "park_fountain", x: fountX, y: fountY, s: 2.1 });
+    reservedZones.push({ x: fountX, y: fountY, r: 115 });
+
+    // 2 деревянные перголы и детская площадка в зелёной зоне бульвара
+    decorItems.push({ kind: "pergola", x: 2560, y: 2115, s: 3 });
+    reservedZones.push({ x: 2560, y: 2115, r: 95 });
+    decorItems.push({ kind: "pergola", x: 3180, y: 2120, s: 3 });
+    reservedZones.push({ x: 3180, y: 2120, r: 95 });
+    decorItems.push({ kind: "playground", x: 3480, y: 2220, s: 3 });
+    reservedZones.push({ x: 3480, y: 2220, r: 115 });
+
+    // Наша сюжетная закатная лавочка на южной кромке бульвара (для квеста «Газява и хрумки»!)
+    const jBenchX = 2690;
+    const jBenchY = blvdY(jBenchX) + 92;
+    decorItems.push({ kind: "bench", variant: "boulevard", x: jBenchX, y: jBenchY, s: 2.2 });
+    storyPoints.julyBench = { x: jBenchX, y: jBenchY };
+    spots.push({
+      id: "story-july-bench",
+      kind: "story",
+      storyId: "july_bench",
+      monthIdx: 6,
+      label: "Наша лавочка",
+      place: "Газява и хрумки на закате",
+      x: jBenchX,
+      y: jBenchY,
+      doorX: jBenchX,
+      doorY: jBenchY - 20,
+      s: 6000,
+      actionText: "Поесть",
+      radius: 70,
     });
-    [1650, 1775, 1955].forEach((bx, idx) => {
-      const by = Math.round(northRoadY(bx) - 66);
-      decorItems.push({ kind: "bench", variant: idx % 2 === 0 ? "iron" : "classic", x: bx, y: by, s: 2.0, withHeart: true });
-      reservedZones.push({ x: bx, y: by, r: 44 });
+    reservedZones.push({ x: jBenchX, y: jBenchY, r: 124 });
+    reservedZones.push({ x: jBenchX, y: jBenchY + 58, r: 78 });
+
+    // Бульварные лавочки и Г-образные фонари (аккуратно вне дороги и вдали от К&Б!)
+    [2280, 2960, 3140, 3310].forEach((bx, bi) => {
+      const side = bi % 2 === 0 ? -92 : 92;
+      const by = blvdY(bx) + side;
+      if (!isRoadAt(bx, by, 18) && Math.hypot(bx - 2520, by - 1705) > 190 && Math.hypot(bx - fountX, by - fountY) > 105) {
+        decorItems.push({ kind: "bench", variant: bi % 2 === 0 ? "boulevard" : "stone", x: bx, y: by, s: 2.1 });
+        reservedZones.push({ x: bx, y: by, r: 46 });
+        reservedZones.push({ x: bx, y: by + 56, r: 74 });
+      }
     });
-
-    // 3г. Регион 4: 20 апреля · Площадь Знаменной группы «Орлёнка» (парадные флагштоки и сосново-кипарисовая аллея)
-    [1765, 1825, 2095, 2155].forEach((fx, idx) => {
-      decorItems.push({ kind: "flagpole", x: fx, y: 1868, s: 2.5, variant: idx });
-      reservedZones.push({ x: fx, y: 1868, r: 46 });
-    });
-    [1660, 1740, 2180, 2295].forEach((cx) => {
-      decorItems.push({ kind: "pine", x: cx, y: 2092, s: 2.6 });
-      reservedZones.push({ x: cx, y: 2092, r: 42 });
-    });
-
-    // 3д. Регион 5: 12 июня · Иркутское деревянное зодчество, скала Шаманка, сэргэ и лавочка над Байкалом
-    decorItems.push({ kind: "siberian_house", x: 2680, y: 530, s: 2.8, variant: 0 });
-    decorItems.push({ kind: "siberian_house", x: 2690, y: 905, s: 2.8, variant: 1 });
-    reservedZones.push({ x: 2680, y: 515, r: 125 });
-    reservedZones.push({ x: 2690, y: 890, r: 125 });
-
-    decorItems.push({ kind: "shamanka_rock", x: 3600, y: 535, s: 3 });
-    decorItems.push({ kind: "serge_post", x: 3315, y: 492, s: 2.4 });
-    reservedZones.push({ x: 3315, y: 492, r: 54 });
-
-    const bBenchX = 3275;
-    const bBenchY = 742;
-    decorItems.push({ kind: "bench", variant: "classic", x: bBenchX, y: bBenchY, s: 2.2, withHeart: true, isBaikalBench: true });
-    storyPoints.baikalBench = { x: bBenchX, y: bBenchY, doorX: bBenchX, doorY: bBenchY - 24 };
-    storyPoints.julyBench = storyPoints.baikalBench;
-    reservedZones.push({ x: bBenchX, y: bBenchY, r: 72 });
-
-    // 3е. Регион 6: Лето в Москве · Небоскрёбы Москва-Сити, Спасская башня Кремля и вечерние фонари
-    decorItems.push({ kind: "moscow_city_tower", x: 2695, y: 1456, s: 3 });
-    decorItems.push({ kind: "kremlin_tower", x: 3495, y: 1464, s: 3 });
-    reservedZones.push({ x: 2695, y: 1420, r: 168 });
-    reservedZones.push({ x: 3495, y: 1425, r: 165 });
-
-    [2580, 2810, 3045, 3305, 3435].forEach((lx, li) => {
-      const ly = Math.round(moscowRoadY(lx) + (li % 2 === 0 ? 64 : -64));
-      if (!isRoadAt(lx, ly, 14)) {
-        decorItems.push({ kind: "lamp", variant: "double", x: lx, y: ly, s: 2.1 });
-        reservedZones.push({ x: lx, y: ly, r: 38 });
+    [2240, 2400, 2760, 3040, 3260, 3490].forEach((lx, li) => {
+      const ly = blvdY(lx) + (li % 2 === 0 ? -82 : 82);
+      if (!isRoadAt(lx, ly, 12) && Math.hypot(lx - 2520, ly - 1705) > 155) {
+        decorItems.push({ kind: "lamp", variant: li % 3 === 0 ? "bollard" : "l_lamp", x: lx, y: ly, s: 2.1 });
+        reservedZones.push({ x: lx, y: ly, r: 36 });
       }
     });
 
-    // 3ж. Регион 7: Возвращение в Йошкар-Олу · Закатный бульвар, перголы, фонтан и Финал — В закат на Lamborghini!
-    decorItems.push({ kind: "park_fountain", x: 2860, y: 2205, s: 2.1 });
-    decorItems.push({ kind: "pergola", x: 2630, y: 2175, s: 2.1 });
-    decorItems.push({ kind: "kiosk", x: 2565, y: 1875, s: 3, kioskKind: "bakery" });
-    reservedZones.push({ x: 2860, y: 2205, r: 112 });
-    reservedZones.push({ x: 2630, y: 2175, r: 95 });
-    reservedZones.push({ x: 2565, y: 1860, r: 120 });
-
-    [2540, 2790, 3025, 3250].forEach((lx, li) => {
-      const ly = blvdY(lx) + (li % 2 === 0 ? -74 : 76);
-      if (!isRoadAt(lx, ly, 14)) {
-        decorItems.push({ kind: "lamp", variant: "l_lamp", x: lx, y: ly, s: 2.1 });
-        reservedZones.push({ x: lx, y: ly, r: 38 });
-      }
-    });
-    [2820, 3015, 3255].forEach((bx, bi) => {
-      const by = blvdY(bx) + (bi % 2 === 0 ? 82 : -78);
-      if (!isRoadAt(bx, by, 16)) {
-        decorItems.push({ kind: "bench", variant: "boulevard", x: bx, y: by, s: 2.1, withHeart: true });
-        reservedZones.push({ x: bx, y: by, r: 48 });
-      }
+    // 3f. Октябрь (осень SW): 4 сюжетных фонаря вдоль изогнутой золотой южной аллеи!
+    [780, 1120, 1420, 1710].forEach((lx, idx) => {
+      const ly = Math.round(southRoadY(lx) + (idx % 2 === 0 ? -68 : 68));
+      decorItems.push({ kind: "lamp", variant: "vintage", x: lx, y: ly, s: 2.2, octLampIdx: idx });
+      storyPoints.octLamps.push({ idx, x: lx, y: ly });
+      reservedZones.push({ x: lx, y: ly, r: 46 });
     });
 
-    // Финальные ворота-сердце «Финал — В закат на Lamborghini!» на Закатной площади
+    // 4. Финальные ворота-сердце прямо на праздничной Центральной площади 2026!
     spots.push({
       id: "finale-gate",
       kind: "finale",
-      monthIdx: Math.max(0, chestCount - 1),
-      label: "Финал — В закат на Lamborghini!",
-      place: "Сердце наших воспоминаний, письмо и поездка в закат",
-      x: FINALE_PLAZA.x,
-      y: FINALE_PLAZA.y - 46,
-      doorX: FINALE_PLAZA.x,
-      doorY: FINALE_PLAZA.y + 12,
+      monthIdx: 11,
+      label: "Финал 2026",
+      place: "Сердце из всех фото и письмо (открыто всегда!)",
+      x: HALF_X,
+      y: HALF_Y - 58,
+      doorX: HALF_X,
+      doorY: HALF_Y + 6,
       s: 12000,
-      actionText: "В закат!",
-      radius: 82,
+      actionText: "Финал",
+      radius: 78,
     });
 
-    [[-108, -96], [108, -96], [-108, 96], [108, 96]].forEach(([dx, dy]) => {
-      decorItems.push({ kind: "planter", x: FINALE_PLAZA.x + dx, y: FINALE_PLAZA.y + dy, s: 2.2, season: "summer" });
+    // Оформление Центральной площади (4 каменных вазона и двойные фонари; лавочки у кромки брусчатки убраны!)
+    [[-126, -114], [126, -114], [-126, 114], [126, 114]].forEach(([dx, dy]) => {
+      decorItems.push({ kind: "planter", x: HALF_X + dx, y: HALF_Y + dy, s: 2.2, season: seasonAt(HALF_X + dx, HALF_Y + dy) });
     });
-    decorItems.push({ kind: "lamp", variant: "double", x: FINALE_PLAZA.x - 118, y: FINALE_PLAZA.y - 34, s: 2.2 });
-    decorItems.push({ kind: "lamp", variant: "double", x: FINALE_PLAZA.x + 118, y: FINALE_PLAZA.y - 34, s: 2.2 });
+    decorItems.push({ kind: "lamp", variant: "double", x: HALF_X - 134, y: HALF_Y - 46, s: 2.2 });
+    decorItems.push({ kind: "lamp", variant: "double", x: HALF_X + 134, y: HALF_Y - 46, s: 2.2 });
 
-    // 4. Дополнительные уютные городские и курортные павильоны, беседки и фонари
-    const extraAccents = [
-      { kind: "gazebo", x: 1225, y: 1585, s: 2.6, winter: false },
-      { kind: "gazebo", x: 430, y: 460, s: 2.6, winter: true },
-      { kind: "kiosk", x: 1645, y: 590, s: 3, kioskKind: "flowers" },
-      { kind: "kiosk", x: 1120, y: 1140, s: 3, kioskKind: "coffee" },
-      { kind: "townhouse2", x: 350, y: 1120, s: 3, style: "sage", winter: true },
-      { kind: "house", x: 350, y: 1620, s: 3, roof: "orange", winter: false },
-      { kind: "townhouse2", x: 2040, y: 1120, s: 3, style: "ochre", winter: false },
-      { kind: "notice_board", x: 735, y: 1945, s: 2.2, winter: false },
-      { kind: "notice_board", x: 1925, y: 602, s: 2.2, winter: false },
-      { kind: "lamp", variant: "vintage", x: 520, y: 1948, s: 2.1 },
-      { kind: "lamp", variant: "vintage", x: 1010, y: 1948, s: 2.1 },
-      { kind: "lamp", variant: "vintage", x: BRUGGE_BRIDGE.x - 58, y: BRUGGE_BRIDGE.y + 52, s: 2.0 },
-      { kind: "lamp", variant: "vintage", x: BRUGGE_BRIDGE.x + 58, y: BRUGGE_BRIDGE.y + 52, s: 2.0 },
-      { kind: "bench", variant: "classic", x: 965, y: 2075, s: 2.0, withHeart: true },
-      { kind: "bench", variant: "stone", x: ROUNDABOUT_CENTER.x - 74, y: ROUNDABOUT_CENTER.y + 84, s: 2.0, withHeart: true },
+    // 5. РАЗНООБРАЗНАЯ ГОРОДСКАЯ ЗАСТРОЙКА (реалистичный масштаб s=3: 1-й этаж выше персонажей, крупные пекарня, дома и 5-этажки!)
+    const townBuildings = [
+      // Зимнее Медведево (NW)
+      { kind: "midrise5", x: 306, y: 465, s: 3, style: "panel", winter: true },
+      { kind: "townhouse2", x: 1520, y: 485, s: 3, style: "sage", winter: true },
+      { kind: "house", x: 1390, y: 925, s: 3, roof: "blue", winter: true },
+      { kind: "midrise5", x: 1710, y: 1050, s: 3, style: "slate", winter: true },
+      { kind: "gazebo", x: 760, y: 816, s: 2.6, winter: true },
+      { kind: "kiosk", x: 1140, y: 1155, s: 3, kioskKind: "coffee" },
+      { kind: "notice_board", x: 1240, y: 558, s: 2.2, winter: true },
+      { kind: "year_sign", x: 1090, y: 562, s: 2.2, winter: true, text: String((data && data.meta && data.meta.year) || 2026) },
+
+      // Весенний луг и улочки (NE)
+      { kind: "kiosk", x: 2140, y: 525, s: 3, kioskKind: "flowers" },
+      { kind: "townhouse2", x: 2600, y: 470, s: 3, style: "ochre", winter: false },
+      { kind: "midrise5", x: 3480, y: 480, s: 3, style: "brick", winter: false },
+      { kind: "house", x: 2320, y: 975, s: 3, roof: "orange", winter: false },
+      { kind: "gazebo", x: 3225, y: 990, s: 2.6, winter: false },
+      { kind: "townhouse2", x: 3540, y: 1085, s: 3, style: "sage", winter: false },
+      { kind: "notice_board", x: 2050, y: 745, s: 2.2, winter: false },
+
+      // Летний Бульвар (SE)
+      { kind: "kiosk", x: 2135, y: 1715, s: 3, kioskKind: "bakery" },
+      { kind: "house", x: 2070, y: 2225, s: 3, roof: "green", winter: false },
+      { kind: "townhouse2", x: 3050, y: 2375, s: 3, style: "ochre", winter: false },
+
+      // Осенний квартал (SW)
+      { kind: "midrise5", x: 1355, y: 1655, s: 3, style: "brick", winter: false },
+      { kind: "kiosk", x: 1095, y: 1595, s: 3, kioskKind: "coffee" },
+      { kind: "townhouse2", x: 470, y: 2245, s: 3, style: "terracotta", winter: false },
+      { kind: "townhouse2", x: 1560, y: 2255, s: 3, style: "ochre", winter: false },
+      { kind: "gazebo", x: 825, y: 2235, s: 2.6, winter: false },
+      { kind: "house", x: 1755, y: 2245, s: 3, roof: "red", winter: false },
+      { kind: "midrise5", x: 370, y: 1655, s: 3, style: "slate", winter: false },
     ];
-    extraAccents.forEach((ea) => {
-      if (!isRoadAt(ea.x, ea.y, 18) && !isWaterAt(ea.x, ea.y, 18)) {
-        decorItems.push(ea);
-        const r = (ea.kind === "townhouse2" || ea.kind === "kiosk" || ea.kind === "house") ? 122 : 56;
-        reservedZones.push({ x: ea.x, y: ea.y, r });
+
+    townBuildings.forEach((tb) => {
+      decorItems.push(tb);
+      const r = tb.kind === "midrise5" ? 160 : (tb.kind === "townhouse2" ? 130 : (tb.kind === "kiosk" ? 120 : 100));
+      reservedZones.push({ x: tb.x, y: tb.y - 24, r });
+      if (tb.kind === "kiosk" || tb.kind === "house" || tb.kind === "townhouse2" || tb.kind === "midrise5") {
+        // Свободная площадка перед витриной/входом, чтобы случайные деревья не закрывали фасад!
+        reservedZones.push({ x: tb.x + 14, y: tb.y + 42, r: tb.kind === "kiosk" ? 115 : 88 });
       }
     });
 
-    // 5. Таблички-полароиды с реальными фотографиями Серёжи и Таи рядом с сундуками глав
-    for (let i = 0; i < chestCount; i++) {
+    // 6. Живые уличные скамейки, вазоны и фонари вдоль изгибов улиц и у деревянных мостиков
+    const streetAccents = [
+      { kind: "lamp", variant: "double", x: 830, y: Math.round(northRoadY(830) - 62), s: 2.1 },
+      { kind: "lamp", variant: "vintage", x: 1470, y: Math.round(northRoadY(1470) + 64), s: 2.0 },
+      { kind: "lamp", variant: "bollard", x: 1740, y: Math.round(northRoadY(1740) - 62), s: 2.0 },
+      { kind: "lamp", variant: "double", x: 2380, y: Math.round(northRoadY(2380) + 64), s: 2.1 },
+      { kind: "lamp", variant: "vintage", x: MAIN_BRIDGE.x - 58, y: MAIN_BRIDGE.y - 54, s: 2.0 },
+      { kind: "lamp", variant: "vintage", x: MAIN_BRIDGE.x + 58, y: MAIN_BRIDGE.y + 54, s: 2.0 },
+      { kind: "lamp", variant: "bollard", x: FOOT_BRIDGE.x - 46, y: FOOT_BRIDGE.y - 34, s: 1.9 },
+      { kind: "lamp", variant: "vintage", x: Math.round(westRoadX(920) - 58), y: 920, s: 2.0 },
+      { kind: "lamp", variant: "double", x: Math.round(westRoadX(1540) + 58), y: 1540, s: 2.1 },
+      { kind: "lamp", variant: "bollard", x: Math.round(eastRoadX(960) - 56), y: 960, s: 2.0 },
+      { kind: "lamp", variant: "double", x: Math.round(eastRoadX(1580) + 58), y: 1580, s: 2.1 },
+      { kind: "bench", variant: "classic", x: 1435, y: Math.round(northRoadY(1435) + 66), s: 2.0, withHeart: true },
+      { kind: "bench", variant: "iron", x: 2660, y: Math.round(northRoadY(2660) + 68), s: 2.0, withHeart: false },
+      { kind: "bench", variant: "classic", x: SPRING_POOL.x + 86, y: SPRING_POOL.y + 34, s: 2.0, withHeart: true },
+      { kind: "bench", variant: "stone", x: Math.round(westRoadX(1165) + 62), y: 1165, s: 2.0, withHeart: false },
+      { kind: "bench", variant: "iron", x: 1515, y: Math.round(midRoadY(1515) + 68), s: 2.0, withHeart: true },
+      { kind: "bench", variant: "classic", x: 2360, y: Math.round(midRoadY(2360) + 66), s: 2.0, withHeart: false },
+      { kind: "bench", variant: "classic", x: 1320, y: Math.round(southRoadY(1320) + 68), s: 2.0, withHeart: true },
+      { kind: "planter", x: 878, y: Math.round(northRoadY(878) - 58), s: 2.0, season: "winter" },
+      { kind: "planter", x: 2210, y: Math.round(northRoadY(2210) + 62), s: 2.0, season: "spring" },
+      { kind: "planter", x: 1020, y: Math.round(southRoadY(1020) - 62), s: 2.0, season: "autumn" },
+      { kind: "planter", x: 2045, y: Math.round(southRoadY(2045) - 62), s: 2.0, season: "summer" },
+      { kind: "flower_bed", x: SPRING_POOL.x - 68, y: SPRING_POOL.y + 34, s: 2.0, season: "spring" },
+      { kind: "flower_bed", x: SPRING_POOL.x + 104, y: SPRING_POOL.y - 10, s: 2.0, season: "spring" },
+      { kind: "birch", x: SPRING_POOL.x + 76, y: SPRING_POOL.y - 52, s: 3, season: "spring" },
+      { kind: "round_tree", x: SPRING_POOL.x - 76, y: SPRING_POOL.y - 38, s: 3, season: "spring" },
+      // Уютная смотровая площадка на северном развороте (граница зимы и весны!)
+      { kind: "bench", variant: "iron", x: Math.round(midRoadX(330) - 82), y: 316, s: 2.0, withHeart: true },
+      { kind: "lamp", variant: "vintage", x: Math.round(midRoadX(330) + 64), y: 314, s: 2.0 },
+      { kind: "flower_bed", x: Math.round(midRoadX(330) + 64), y: 364, s: 2.0, season: "spring" },
+      // Уютный уголок у южного разворота (граница осени и лета!)
+      { kind: "bench", variant: "classic", x: Math.round(midRoadX(2220) - 84), y: 2224, s: 2.0, withHeart: true },
+      { kind: "lamp", variant: "vintage", x: Math.round(midRoadX(2220) + 62), y: 2226, s: 2.0 },
+    ];
+    streetAccents.forEach((sa) => {
+      if (!isRoadAt(sa.x, sa.y, 12) && !isWaterAt(sa.x, sa.y, 12)) {
+        decorItems.push(sa);
+        reservedZones.push({ x: sa.x, y: sa.y, r: sa.kind === "bench" ? 56 : 40 });
+        if (sa.kind === "bench") {
+          reservedZones.push({ x: sa.x, y: sa.y + 56, r: 80 });
+        }
+      }
+    });
+
+    // 7. Таблички-полароиды с воспоминаниями (до 2 на месяц рядом со своим сундуком!)
+    const structures=[
+      ...spots.filter(sp=>sp.kind==="building"&&!sp.isPavilion),
+      ...decorItems.filter(it=>STRUCTURE_ART[structureKey(it)]),
+    ].map(it=>artBounds(it));
+    const walkways=[
+      {x:START_POS.x,y:START_POS.y,r:34},{x:CAR_START.x,y:CAR_START.y,r:52},
+      ...spots.filter(sp=>sp.kind==="building" || sp.kind==="story" || sp.kind==="finale")
+        .map(sp=>({x:sp.doorX,y:sp.doorY,r:28})),
+      ...decorItems.filter(it=>it.kind==="kiosk").map(it=>({x:it.x-42,y:it.y+24,r:28})),
+      ...storyPoints.flowers.map(f=>({x:f.x,y:f.y,r:16})),
+      ...sideQuestItems.map(f=>({x:f.x,y:f.y,r:16})),
+    ];
+    for (let i = 0; i < 12; i++) {
       const m = months[i];
       if (!m || !Array.isArray(m.memories) || !m.memories.length) continue;
       const picks = m.memories.slice(0, 2);
       const base = CHEST_COORDS[i];
-      const offsets = [[-86, 14], [88, -10], [-74, -64], [78, 58], [0, -78]];
       picks.forEach((mem, pi) => {
-        let px = base.x + (pi === 0 ? -86 : 88);
-        let py = base.y + (pi === 0 ? 14 : -10);
-        for (let oi = 0; oi < offsets.length; oi++) {
-          const candX = clamp(base.x + offsets[(oi + pi * 2) % offsets.length][0], 210, W - 210);
-          const candY = clamp(base.y + offsets[(oi + pi * 2) % offsets.length][1], 210, H - 220);
-          const bad = isRoadAt(candX, candY, 24)
-            || isWaterAt(candX, candY, 24)
-            || (candX <= 2400 && candY > blackSeaShoreY(candX) - 24)
-            || reservedZones.some((rz) => Math.hypot(candX - rz.x, candY - rz.y) < Math.min(rz.r, 86))
-            || spots.some((sp) => Math.hypot(candX - sp.x, candY - sp.y) < 58);
-          if (!bad) {
-            px = candX;
-            py = candY;
-            break;
-          }
-        }
+        const plot=placePhotoBoard(base,pi,structures,walkways);
+        if(!plot) throw new Error("No clear plot for memory "+mem.id);
+        const {x:px,y:py}=plot, postFootY=py;
         const thumbSrc = getMemThumbPath(mem);
         getThumbImage(thumbSrc);
-        const cleanDate = sanitizeText(mem.dateLabel || `${mem.day} ${(m.shortName || m.name || "").toLowerCase()}`);
         spots.push({
           id: `sign-${mem.id}`,
           kind: "memory",
           monthIdx: i,
           mem,
           thumbSrc,
-          label: cleanDate,
-          place: sanitizeText(mem.badge || "Наше фото") || "Наше фото",
+          label: mem.undated ? m.subtitle : m.when,
+          place: (mem.badge || "Воспоминание").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "").trim() || "Воспоминание",
           x: px,
           y: py,
+          postFootY,
           doorX: px,
-          doorY: py + 14,
+          doorY: postFootY + 18,
           s: i * 1000 + pi * 100,
           actionText: "Смотреть",
           radius: 48,
         });
-        reservedZones.push({ x: px, y: py, r: 46 });
+        reservedZones.push({ x: px, y: py, r: 44 });
       });
     }
 
-    // 6. Живая рассадка рощиц, сосен, берёз, цветов и сугробов по 4 зонам
-    const zones = [
-      { x0: 190, x1: BORDER_X1 - 40, y0: 190, y1: BORDER_Y - 40, seed: 107 },
-      { x0: 190, x1: BORDER_X1 - 40, y0: BORDER_Y + 40, y1: 2080, seed: 419 },
-      { x0: BORDER_X1 + 40, x1: BORDER_X2 - 40, y0: 210, y1: 2080, seed: 211 },
-      { x0: BORDER_X2 + 40, x1: W - 210, y0: 200, y1: H - 200, seed: 313 },
+    // 8. Живая асимметричная рассадка рощиц, кустов, клумб и природных полянок (Stardew Valley)
+    const quadrants = [
+      { x0: 190, x1: HALF_X - 50, y0: 190, y1: HALF_Y - 50, season: "winter", seed: 107 },
+      { x0: HALF_X + 50, x1: W - 190, y0: 190, y1: HALF_Y - 50, season: "spring", seed: 211 },
+      { x0: HALF_X + 50, x1: W - 190, y0: HALF_Y + 50, y1: H - 190, season: "summer", seed: 313 },
+      { x0: 190, x1: HALF_X - 50, y0: HALF_Y + 50, y1: H - 190, season: "autumn", seed: 419 },
     ];
-    zones.forEach((z) => {
-      const rng = mulberry32(z.seed);
+    quadrants.forEach((q) => {
+      const rng = mulberry32(q.seed);
       const placed = [];
       const canPlace = (dx, dy, minSpacing) => {
-        if (dx < 185 || dx > W - 185 || dy < 185 || dy > H - 190) return false;
-        if (isRoadAt(dx, dy, 44) || isWaterAt(dx, dy, 32)) return false;
-        if (dx <= 2400 && dy > blackSeaShoreY(dx) - 66) return false;
-        if (dx > baikalShoreX(dy) - 105 && dy >= 130 && dy <= 950) return false;
-        if (dx >= 1550 && dx <= 2390 && dy >= 240 && dy <= 445) return false; // видовой коридор Брюгге
+        if (dx < 185 || dx > W - 185 || dy < 185 || dy > H - 185) return false;
+        if (isRoadAt(dx, dy, 42) || isWaterAt(dx, dy, 28)) return false;
         for (let k = 0; k < reservedZones.length; k++) {
           if (Math.hypot(reservedZones[k].x - dx, reservedZones[k].y - dy) < reservedZones[k].r) return false;
         }
@@ -2918,52 +1972,93 @@
         }
         return true;
       };
-
-      const pickNature = (dx, dy, s, r) => {
+      const pickNature = (dx, dy, s, r, isSub) => {
         if (s === "winter") {
-          if (r < 0.42) return { kind: "pine", x: dx, y: dy, s: 3, season: "winter" };
-          if (r < 0.62) return { kind: "birch", x: dx, y: dy, s: 3, season: "winter" };
-          if (r < 0.75) return { kind: "snow_mound", x: dx, y: dy, s: 2 };
-          if (r < 0.86) return { kind: "snowman", x: dx, y: dy, s: 2.1 };
-          return { kind: "rock", x: dx, y: dy, s: 2, winter: true };
-        }
-        if (s === "autumn") {
-          if (r < 0.28) return { kind: "pine", x: dx, y: dy, s: 2.5 };
-          if (r < 0.54) return { kind: "pine", x: dx, y: dy, s: 3, season: "autumn" };
-          if (r < 0.70) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "autumn" };
-          if (r < 0.86) return { kind: "bush", x: dx, y: dy, s: 2, season: "autumn" };
-          return { kind: "flowers", x: dx, y: dy, s: 2, season: "autumn" };
+          if (!isSub && r < 0.38) return { kind: "pine", x: dx, y: dy, s: 3, season: "winter" };
+          if (!isSub && r < 0.56) return { kind: "birch", x: dx, y: dy, s: 3, season: "winter" };
+          if (!isSub && r < 0.68) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "winter" };
+          if (r < 0.78) return { kind: "snow_mound", x: dx, y: dy, s: 2 };
+          if (r < 0.87) return { kind: "snowman", x: dx, y: dy, s: 2.1 };
+          if (r < 0.94) return { kind: "rock", x: dx, y: dy, s: 2, winter: true };
+          return { kind: "stump", x: dx, y: dy, s: 2, winter: true };
         }
         if (s === "spring") {
-          if (dy > 1500 && r < 0.26) return { kind: "pine", x: dx, y: dy, s: 2.5 };
-          if (r < 0.44) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "spring" };
-          if (r < 0.62) return { kind: "pine", x: dx, y: dy, s: 3, season: "spring" };
-          if (r < 0.78) return { kind: "bush", x: dx, y: dy, s: 2, season: "spring" };
-          if (r < 0.92) return { kind: "flowers", x: dx, y: dy, s: 2, season: "spring" };
-          return { kind: "flower_bed", x: dx, y: dy, s: 2, season: "spring" };
+          if (!isSub && r < 0.30) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "spring" };
+          if (!isSub && r < 0.46) return { kind: "birch", x: dx, y: dy, s: 3, season: "spring" };
+          if (!isSub && r < 0.56) return { kind: "pine", x: dx, y: dy, s: 3, season: "spring" };
+          if (r < 0.72) return { kind: "bush", x: dx, y: dy, s: 2, season: "spring" };
+          if (r < 0.88) return { kind: "flowers", x: dx, y: dy, s: 2, season: "spring" };
+          if (r < 0.95) return { kind: "flower_bed", x: dx, y: dy, s: 2, season: "spring" };
+          return { kind: "mailbox", x: dx, y: dy, s: 2, color: "#3f5fa8" };
         }
-        if (dy < 1120 && r < 0.44) return { kind: "pine", x: dx, y: dy, s: 3, season: "summer" };
-        if (r < 0.36) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "summer" };
-        if (r < 0.56) return { kind: "birch", x: dx, y: dy, s: 3, season: "summer" };
-        if (r < 0.74) return { kind: "bush", x: dx, y: dy, s: 2, season: "summer" };
-        if (r < 0.90) return { kind: "flowers", x: dx, y: dy, s: 2, season: "summer" };
+        if (s === "summer") {
+          if (!isSub && r < 0.28) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "summer" };
+          if (!isSub && r < 0.44) return { kind: "birch", x: dx, y: dy, s: 3, season: "summer" };
+          if (!isSub && r < 0.54) return { kind: "pine", x: dx, y: dy, s: 3, season: "summer" };
+          if (r < 0.72) return { kind: "bush", x: dx, y: dy, s: 2, season: "summer" };
+          if (r < 0.88) return { kind: "flowers", x: dx, y: dy, s: 2, season: "summer" };
+          if (r < 0.94) return { kind: "flower_bed", x: dx, y: dy, s: 2, season: "summer" };
+          return { kind: "log", x: dx, y: dy, s: 2, winter: false };
+        }
+        if (!isSub && r < 0.30) return { kind: "round_tree", x: dx, y: dy, s: 3, season: "autumn" };
+        if (!isSub && r < 0.48) return { kind: "birch", x: dx, y: dy, s: 3, season: "autumn" };
+        if (!isSub && r < 0.58) return { kind: "pine", x: dx, y: dy, s: 3, season: "autumn" };
+        if (r < 0.74) return { kind: "bush", x: dx, y: dy, s: 2, season: "autumn" };
+        if (r < 0.87) return { kind: "flowers", x: dx, y: dy, s: 2, season: "autumn" };
+        if (r < 0.94) return { kind: "stump", x: dx, y: dy, s: 2, winter: false };
         return { kind: "log", x: dx, y: dy, s: 2, winter: false };
       };
 
+      // Сначала создаём 11–13 уютных асимметричных рощиц (дерево + подлесок: кустик, цветы, камень/пенёк)
+      let groveAttempts = 0;
+      let groves = 0;
+      while (groves < 12 && groveAttempts < 240) {
+        groveAttempts++;
+        const gx = Math.round(q.x0 + rng() * (q.x1 - q.x0));
+        const gy = Math.round(q.y0 + rng() * (q.y1 - q.y0));
+        if (!canPlace(gx, gy, 74)) continue;
+        const s = seasonAt(gx, gy);
+        const mainTree = pickNature(gx, gy, s, rng() * 0.54, false);
+        placed.push(mainTree);
+        decorItems.push(mainTree);
+        groves++;
+
+        // Компаньоны в рощице (подлесок с естественным смещением)
+        const comps = 2 + (rng() > 0.45 ? 1 : 0);
+        for (let ci = 0; ci < comps; ci++) {
+          const ang = rng() * Math.PI * 2;
+          const dist = 46 + rng() * 44;
+          const cx0 = Math.round(gx + Math.cos(ang) * dist);
+          const cy0 = Math.round(gy + Math.sin(ang) * dist);
+          if (!canPlace(cx0, cy0, 42)) continue;
+          const isCompTree = ci === 0 && rng() < 0.48;
+          const compItem = pickNature(cx0, cy0, seasonAt(cx0, cy0), isCompTree ? rng() * 0.54 : 0.62 + rng() * 0.36, !isCompTree);
+          placed.push(compItem);
+          decorItems.push(compItem);
+        }
+      }
+
+      // Дополняем одиночными выразительными акцентами и полянками (всего ~72 элемента на район)
       let attempts = 0;
-      const target = 56;
-      while (placed.length < target && attempts < 520) {
+      const target = 72;
+      while (placed.length < target && attempts < 560) {
         attempts++;
-        const dx = Math.round(z.x0 + rng() * (z.x1 - z.x0));
-        const dy = Math.round(z.y0 + rng() * (z.y1 - z.y0));
-        if (!canPlace(dx, dy, 60)) continue;
-        const item = pickNature(dx, dy, seasonAt(dx, dy), rng());
+        const dx = Math.round(q.x0 + rng() * (q.x1 - q.x0));
+        const dy = Math.round(q.y0 + rng() * (q.y1 - q.y0));
+        if (!canPlace(dx, dy, 54)) continue;
+        const item = pickNature(dx, dy, seasonAt(dx, dy), rng(), false);
         placed.push(item);
         decorItems.push(item);
       }
     });
 
-    // 7. Честные твёрдые AABB-коллайдеры для ВСЕХ зданий (включая 3D-стену), пропов и береговых линий!
+    // 9. Твёрдые AABB-коллайдеры по основанию для ВСЕХ зданий (включая правую 3D-стену!), деревьев (только ствол!), табличек, сундуков, лавочек, фонарей и декора!
+    // Append bins after the established props so existing interaction IDs stay stable.
+    decorItems.push({kind:"trash_bin",x:1288,y:580,s:2},{kind:"trash_bin",x:2800,y:2144,s:2});
+    // Set the native pixel step before plot clearance, bounds and collisions.
+    for(const it of decorItems)if(it.kind==="log")it.s=3;
+    clearStructureClips(structures,walkways);
+    clearMapAccents(structures,walkways);
     const addObs = (x0, y0, x1, y1, kind) => {
       if (x1 - x0 < 6 || y1 - y0 < 5) return;
       obstacles.push({
@@ -2976,23 +2071,22 @@
     };
 
     spots.forEach((sp) => {
-      if (sp.kind === "building" && !sp.isPavilion) {
-        let wLeft = 140;
-        let wRight = 176;
+      if (sp.kind === "building") {
+        // Включаем и фасад, и всю ширину правой объёмной 3D-стены!
+        let wLeft = 132;
+        let wRight = 168;
         let hBase = 84;
-        if (sp.landmark === "zvezdny_camp") { wLeft = 150; wRight = 189; hBase = 84; }
-        else if (sp.landmark === "distance_ny") { wLeft = 138; wRight = 174; hBase = 80; }
-        else if (sp.landmark === "yoshkar_visit") { wLeft = 132; wRight = 168; hBase = 82; }
-        else if (sp.landmark === "orlyonok_flag") { wLeft = 162; wRight = 198; hBase = 84; }
-        else if (sp.landmark === "irkutsk_baikal") { wLeft = 138; wRight = 174; hBase = 80; }
-        else if (sp.landmark === "moscow_trip") { wLeft = 156; wRight = 195; hBase = 84; }
-        else if (sp.landmark === "yoshkar_home") { wLeft = 138; wRight = 174; hBase = 82; }
+        if (sp.landmark === "school") { wLeft = 156; wRight = 183; hBase = 78; }
+        else if (sp.landmark === "dasha_house") { wLeft = 174; wRight = 210; hBase = 84; }
+        else if (sp.landmark === "gym") { wLeft = 162; wRight = 225; hBase = 82; }
+        else if (sp.landmark === "kb_shop") { wLeft = 132; wRight = 174; hBase = 84; }
         addObs(sp.x - wLeft, sp.y - hBase, sp.x + wRight, sp.y, "building");
       } else if (sp.kind === "chest") {
         addObs(sp.x - 26, sp.y - 22, sp.x + 26, sp.y, "chest");
       } else if (sp.kind === "memory") {
-        addObs(sp.x - 9, sp.y - 8, sp.x + 9, sp.y + 1, "photo_sign");
+        addObs(sp.x - 14, sp.postFootY - 7, sp.x + 14, sp.postFootY, "photo_sign");
       } else if (sp.kind === "finale") {
+        // Две деревянные колонны арки-сердца (сквозь сам проём ворот можно свободно пройти!)
         addObs(sp.x - 61, sp.y - 12, sp.x - 44, sp.y + 3, "gate_pillar");
         addObs(sp.x + 47, sp.y - 12, sp.x + 64, sp.y + 3, "gate_pillar");
       }
@@ -3001,45 +2095,60 @@
     decorItems.forEach((it) => {
       const s = it.s || 2;
       const sc = Math.max(1, Math.round(s));
-      if (it.kind === "brugge_house") {
-        addObs(it.x - 18 * s, it.y - 18 * s, it.x + 26 * s, it.y, "brugge_house");
-      } else if (it.kind === "siberian_house") {
-        addObs(it.x - 24 * s, it.y - 18 * s, it.x + 33 * s, it.y, "siberian_house");
-      } else if (it.kind === "moscow_city_tower") {
-        addObs(it.x - 32 * sc, it.y - 28 * sc, it.x + 41 * sc, it.y, "moscow_city");
-      } else if (it.kind === "kremlin_tower") {
-        addObs(it.x - 34 * sc, it.y - 26 * sc, it.x + 35 * sc, it.y, "kremlin_tower");
-      } else if (it.kind === "campfire") {
-        addObs(it.x - 20, it.y - 14, it.x + 20, it.y + 10, "campfire");
-      } else if (it.kind === "phone_booth") {
-        addObs(it.x - 24, it.y - 22, it.x + 40, it.y, "phone_booth");
-      } else if (it.kind === "city_sign") {
-        addObs(it.x - 14, it.y - 8, it.x + 14, it.y + 1, "sign");
-      } else if (it.kind === "telegraph_pole" || it.kind === "flagpole" || it.kind === "serge_post") {
-        addObs(it.x - 8, it.y - 8, it.x + 8, it.y + 1, "pole");
-      } else if (it.kind === "house") {
+      if (it.kind === "house") {
+        // Фасад [-22..+22] + правая 3D-стена [+22..+32]
         addObs(it.x - 22 * sc, it.y - 19 * sc, it.x + 32 * sc, it.y, "house");
       } else if (it.kind === "townhouse2") {
+        // Фасад [-25..+25] + правая 3D-стена [+25..+36]
         addObs(it.x - 25 * sc, it.y - 23 * sc, it.x + 36 * sc, it.y, "townhouse2");
+      } else if (it.kind === "midrise5") {
+        // Фасад [-34..+34] + правая 3D-стена [+34..+48]
+        addObs(it.x - 34 * sc, it.y - 26 * sc, it.x + 48 * sc, it.y, "midrise5");
       } else if (it.kind === "kiosk") {
+        // Фасад [-22..+22] + правая 3D-стена [+22..+32] (исключает заезд в бок магазина!)
         addObs(it.x - 22 * sc, it.y - 20 * sc, it.x + 32 * sc, it.y, "kiosk");
+      } else if (it.kind === "yasnaya_tower") {
+        // Фасад [-32..+32] + правая 3D-стена [+32..+46]
+        addObs(it.x - 32 * sc, it.y - 26 * sc, it.x + 46 * sc, it.y, "tower");
+        if ((it.variant || 0) === 0) {
+          // The integrated pink seat starts outside the tower’s foundation.
+          addObs(it.x - 25 * sc, it.y + 1, it.x - 9 * sc, it.y + 3 * sc, "bench");
+        }
       } else if (it.kind === "gazebo") {
         addObs(it.x - 19 * s, it.y - 14 * s, it.x + 19 * s, it.y, "gazebo");
+      } else if (it.kind === "pond") {
+        addObs(it.x - 31 * s, it.y - 13 * s, it.x + 31 * s, it.y + 12 * s, "pond");
       } else if (it.kind === "park_fountain") {
         addObs(it.x - 24 * s, it.y - 7 * s, it.x + 24 * s, it.y + 7 * s, "fountain");
+      } else if (it.kind === "playground") {
+        addObs(it.x - 23 * s, it.y - 10 * s, it.x + 31 * s, it.y + 5 * s, "playground");
       } else if (it.kind === "pergola") {
         addObs(it.x - 24 * s, it.y - 11 * s, it.x + 24 * s, it.y, "pergola");
-      } else if (it.kind === "bench") {
-        const bHalf = it.variant === "boulevard" ? 14 : 11;
+      } else if (it.kind === "bus_stop") {
+        addObs(it.x - 25 * s, it.y - 12 * s, it.x + 26 * s, it.y, "bus_stop");
+      } else if (it.kind === "bus30") {
+        const g = window.PixelSprites.getMarshrutka30Geometry(it.x, it.y, it.s, false);
+        addObs(g.x0, g.y0, g.x1, g.y1, "bus30");
+      } else if (it.kind === "bench" || it.kind === "boulevard_bench") {
+        const bHalf = (it.kind === "boulevard_bench" || it.variant === "boulevard") ? 14 : 11;
         addObs(it.x - bHalf * s, it.y - 5 * s, it.x + bHalf * s, it.y, "bench");
-      } else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree") {
-        addObs(it.x - 11, it.y - 10, it.x + 11, it.y + 1, "tree_trunk");
+      } else if (it.kind === "birch") {
+        // Только ствол у земли — за крону дерева можно свободно заходить!
+        addObs(it.x - 10, it.y - 10, it.x + 10, it.y + 1, "tree_trunk");
+      } else if (it.kind === "pine" || it.kind === "round_tree") {
+        addObs(it.x - 12, it.y - 11, it.x + 12, it.y + 1, "tree_trunk");
       } else if (it.kind === "bush") {
         addObs(it.x - 13, it.y - 8, it.x + 13, it.y + 1, "bush");
-      } else if (it.kind === "lamp") {
+      } else if (it.kind === "lamp" || it.kind === "l_lamp") {
         addObs(it.x - 6, it.y - 6, it.x + 6, it.y + 1, "lamp");
+      } else if (it.kind === "year_sign") {
+        addObs(it.x - 11, it.y - 7, it.x + 11, it.y + 1, "sign");
       } else if (it.kind === "notice_board") {
         addObs(it.x - 17, it.y - 7, it.x + 17, it.y + 1, "sign");
+      } else if (it.kind === "trash_bin") {
+        addObs(it.x-10,it.y-8,it.x+10,it.y+1,"trash_bin");
+      } else if (it.kind === "mailbox") {
+        addObs(it.x - 6, it.y - 6, it.x + 6, it.y + 1, "sign");
       } else if (it.kind === "flower_bed") {
         addObs(it.x - 23, it.y - 10, it.x + 23, it.y + 1, "flower_bed");
       } else if (it.kind === "planter") {
@@ -3048,42 +2157,50 @@
         addObs(it.x - 13, it.y - 9, it.x + 13, it.y + 1, "snowman");
       } else if (it.kind === "rock") {
         addObs(it.x - 13, it.y - 7, it.x + 13, it.y + 1, "rock");
+      } else if (it.kind === "stump") {
+        addObs(it.x - 11, it.y - 7, it.x + 11, it.y + 1, "stump");
       } else if (it.kind === "log") {
-        addObs(it.x - 21, it.y - 8, it.x + 21, it.y + 1, "log");
+        addObs(it.x - 11*sc, it.y - 4*sc, it.x + 11*sc, it.y + sc, "log");
       }
     });
 
-    // 7б. Сплошные береговые коллайдеры Чёрного моря, канала Брюгге и утёса Байкала
-    for (let wx = 0; wx < 2380; wx += 48) {
-      const sy = Math.round(blackSeaShoreY(wx + 24) - 4);
-      if (sy < H) addObs(wx, sy, wx + 50, H, "sea");
-    }
-    for (let wx = BRUGGE_CANAL.x0; wx < BRUGGE_BRIDGE.x - BRUGGE_BRIDGE.halfW; wx += 36) {
-      const x1 = Math.min(BRUGGE_BRIDGE.x - BRUGGE_BRIDGE.halfW, wx + 38);
-      const cy = bruggeCanalY((wx + x1) * 0.5);
-      addObs(wx, cy - BRUGGE_CANAL.halfH - 2, x1, cy + BRUGGE_CANAL.halfH + 2, "canal");
-    }
-    for (let wx = BRUGGE_BRIDGE.x + BRUGGE_BRIDGE.halfW; wx < BRUGGE_CANAL.x1; wx += 36) {
-      const x1 = Math.min(BRUGGE_CANAL.x1, wx + 38);
-      const cy = bruggeCanalY((wx + x1) * 0.5);
-      addObs(wx, cy - BRUGGE_CANAL.halfH - 2, x1, cy + BRUGGE_CANAL.halfH + 2, "canal");
-    }
-    for (let wy = 110; wy < 960; wy += 36) {
-      const bx = Math.round(baikalShoreX(wy + 18) - 6);
-      if (bx < W) addObs(bx, wy, W, wy + 38, "baikal");
+    // Проверяем только стволы опушки, до которых можно дойти; кроны
+    // не препятствуют движению персонажа или машины.
+    for (const tree of forestEdge) {
+      const hw = tree.kind === "birch" ? 11 : 13;
+      const x0 = Math.max(100, tree.x - hw);
+      const y0 = Math.max(110, tree.y - 11);
+      const x1 = Math.min(W - 100, tree.x + hw);
+      const y1 = Math.min(H - 100, tree.y + 2);
+      addObs(x0, y0, x1, y1, "tree_trunk");
     }
 
-    // 8. Живые интерактивные объекты мира (лавочки, костёр, телефонная будка, кофейни, беседки, фонтан)
+    // 9б. Честные сплошные коллайдеры берегов весеннего ручья и заводи вплотную к перилам мостиков (0 щелей воды!)
+    const addBrookSpan = (yStart, yEnd) => {
+      for (let wy = yStart; wy < yEnd; wy += 24) {
+        const y0 = wy;
+        const y1 = Math.min(yEnd, wy + 26);
+        const ym = (y0 + y1) * 0.5;
+        const bx = brookX(ym);
+        addObs(bx - 27, y0, bx + 27, y1, "brook");
+      }
+    };
+    addBrookSpan(110, MAIN_BRIDGE.y - MAIN_BRIDGE.halfH);
+    addBrookSpan(MAIN_BRIDGE.y + MAIN_BRIDGE.halfH, FOOT_BRIDGE.y - FOOT_BRIDGE.halfH);
+    addBrookSpan(FOOT_BRIDGE.y + FOOT_BRIDGE.halfH, SPRING_POOL.y - 20);
+    addObs(SPRING_POOL.x - 54, SPRING_POOL.y - 30, SPRING_POOL.x + 54, SPRING_POOL.y + 30, "pond");
+
+    // 10. ДЕЛАЕМ ВЕСЬ МИР ЖИВЫМ И ИНТЕРАКТИВНЫМ: вход в «Кофе с собой», «Пекарню», «Цветы» + взаимодействие со всеми объектами!
     let wiSeq = 0;
     decorItems.forEach((it) => {
       wiSeq++;
       if (it.kind === "kiosk") {
         const kType = it.kioskKind || "coffee";
         const lm = kType === "bakery" ? "bakery_shop" : (kType === "flowers" ? "flower_shop" : "coffee_shop");
-        const lbl = kType === "bakery" ? "Тёплая пекарня" : (kType === "flowers" ? "Цветочная лавка" : "Кофе с собой");
+        const lbl = kType === "bakery" ? "Пекарня" : (kType === "flowers" ? "Цветы" : "Кофе с собой");
         const plc = kType === "bakery"
-          ? "Свежие круассаны и чай вдвоём"
-          : (kType === "flowers" ? "Букет нежных цветов для Таи" : "Горячий раф и какао в дорогу");
+          ? "Тёплые круассаны, синнабоны и чай"
+          : (kType === "flowers" ? "Оранжерея пионов и роз для тебя" : "Горячий раф, какао и столик у окна");
         spots.push({
           id: `b-pavilion-${wiSeq}`,
           kind: "building",
@@ -3100,54 +2217,40 @@
           actionText: "Зайти",
           radius: 74,
         });
-      } else if (it.kind === "campfire") {
+      } else if (it.kind === "bench" || it.kind === "boulevard_bench") {
         spots.push({
-          id: "wi-orlyonok-campfire",
-          kind: "world_interact",
-          interactKind: "gazebo",
-          label: "Орлятский костёр",
-          place: "Обняться у тёплого огня под шум Чёрного моря",
-          x: it.x,
-          y: it.y,
-          doorX: it.x,
-          doorY: it.y + 28,
-          seatX: it.x,
-          seatY: it.y + 20,
-          actionText: "У костра",
-          radius: 68,
-        });
-      } else if (it.kind === "phone_booth") {
-        spots.push({
-          id: "wi-winter-phone",
-          kind: "world_interact",
-          interactKind: "notice_board",
-          label: "Звонок через 4 000 км",
-          place: "Йошкар-Ола — Иркутск · Каждый день на связи",
-          x: it.x,
-          y: it.y,
-          doorX: it.x,
-          doorY: it.y + 22,
-          seatX: it.x,
-          seatY: it.y + 16,
-          actionText: "Позвонить",
-          radius: 62,
-        });
-      } else if (it.kind === "bench") {
-        const isBaikal = Boolean(it.isBaikalBench);
-        spots.push({
-          id: isBaikal ? "story-baikal-bench" : `wi-bench-${wiSeq}`,
+          id: `wi-bench-${wiSeq}`,
           kind: "world_interact",
           interactKind: "bench",
-          label: isBaikal ? "Лавочка над Байкалом" : "Уютная лавочка",
-          place: isBaikal ? "Обняться с видом на скалу Шаманка" : "Присесть вдвоём в обнимку",
+          label: "Уютная лавочка",
+          place: "Посидеть вдвоём в обнимку",
           x: it.x,
           y: it.y,
           doorX: it.x,
-          doorY: isBaikal ? (it.y - 24) : (it.y + 18),
+          doorY: it.y + 18,
           seatX: it.x,
-          seatY: it.y + 2,
+          // The seat slats are 7â€“10 native pixels above the feet; keep the
+          // couple on that board but sort them in front of the bench legs.
+          seatY: it.y - 2,
+          sortY: it.y + 6,
           actionText: "Присесть",
-          radius: 62,
+          radius: 58,
+        });
+      } else if (it.kind === "yasnaya_tower" && (it.variant || 0) === 0) {
+        spots.push({
+          id: `wi-pinkbench-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "bench",
+          label: "Розовая лавочка",
+          place: "Фирменная лавочка с сердечками у Ясной поляны",
+          x: it.x - 51,
+          y: it.y + 4,
+          doorX: it.x - 51,
+          doorY: it.y + 24,
+          seatX: it.x - 51,
+          seatY: it.y + 8,
+          actionText: "Присесть",
+          radius: 60,
         });
       } else if (it.kind === "gazebo") {
         spots.push({
@@ -3155,7 +2258,7 @@
           kind: "world_interact",
           interactKind: "gazebo",
           label: "Уютная беседка",
-          place: "Обняться под тёплым фонариком",
+          place: "Обняться и потанцевать под фонариком",
           x: it.x,
           y: it.y,
           doorX: it.x,
@@ -3170,16 +2273,34 @@
           id: `wi-pergola-${wiSeq}`,
           kind: "world_interact",
           interactKind: "pergola",
-          label: "Закатные качели",
-          place: "Покачаться вдвоём на вечернем бульваре",
+          label: "Пергола-качели",
+          place: "Покачаться вдвоём в тени бульвара",
           x: it.x,
           y: it.y,
           doorX: it.x,
-          doorY: it.y + 22,
-          seatX: it.x,
-          seatY: it.y + 1,
+          doorY: it.y + 30,
+          seatX: Math.round(it.x/it.s)*it.s,
+          seatY: Math.round(it.y/it.s)*it.s - 9*it.s + 13,
+          seatScale: it.s, sortY: it.y + 3,
           actionText: "Покачаться",
           radius: 68,
+        });
+      } else if (it.kind === "playground") {
+        spots.push({
+          id: `wi-playground-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "playground",
+          label: "Парковые качели",
+          place: "Покачаться на детской площадке",
+          x: it.x + 17*it.s,
+          y: it.y,
+          doorX: it.x + 17*it.s,
+          doorY: it.y + 32,
+          seatX: Math.round(it.x/it.s)*it.s + 17*it.s,
+          seatY: Math.round(it.y/it.s)*it.s - 8*it.s + 13,
+          seatScale: it.s, sortY: it.y + 7*it.s,
+          actionText: "Кататься",
+          radius: 72,
         });
       } else if (it.kind === "park_fountain") {
         spots.push({
@@ -3187,7 +2308,7 @@
           kind: "world_interact",
           interactKind: "fountain",
           label: "Фонтан на бульваре",
-          place: "Загадать желание о наших новых путешествиях",
+          place: "Бросить монетку и загадать желание",
           x: it.x,
           y: it.y,
           doorX: it.x,
@@ -3202,7 +2323,7 @@
           id: `wi-snowman-${wiSeq}`,
           kind: "world_interact",
           interactKind: "snowman",
-          label: "Зимний снеговик",
+          label: "Снеговик",
           place: "Поправить шарфик и поиграть в снежки",
           x: it.x,
           y: it.y,
@@ -3213,13 +2334,46 @@
           actionText: "Снежки",
           radius: 56,
         });
+      } else if (it.kind === "flower_bed") {
+        spots.push({
+          id: `wi-flowers-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "flower_bed",
+          label: "Клумба цветов",
+          place: "Сорвать цветочек тебе в волосы",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 18,
+          seatX: it.x,
+          seatY: it.y + 12,
+          actionText: "Цветочек",
+          radius: 54,
+        });
+      } else if (it.kind === "log") {
+        spots.push({
+          id: `wi-log-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "log",
+          label: "Лесное брёвнышко",
+          place: "Присесть послушать ветер в кронах",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 23,
+          seatX: Math.round(it.x/it.s)*it.s,
+          seatY: Math.round(it.y/it.s)*it.s - 5*it.s + 13,
+          sortY: it.y + it.s + 2,
+          actionText: "Присесть",
+          radius: 54,
+        });
       } else if (it.kind === "notice_board") {
         spots.push({
           id: `wi-board-${wiSeq}`,
           kind: "world_interact",
           interactKind: "notice_board",
-          label: "Путевая доска",
-          place: "Памятные заметки нашего маршрута",
+          label: "Доска объявлений",
+          place: "Почитать записки и объявления",
           x: it.x,
           y: it.y,
           doorX: it.x,
@@ -3229,13 +2383,49 @@
           actionText: "Читать",
           radius: 56,
         });
+      } else if (it.kind === "bus30") {
+        const g = window.PixelSprites.getMarshrutka30Geometry(it.x, it.y, it.s, false);
+        spots.push({
+          id: `wi-bus30-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "bus30",
+          label: "Маршрутка №30",
+          place: "Доехать до Медведево или к тебе домой",
+          x: it.x,
+          y: it.y,
+          doorX: g.boardX,
+          doorY: g.standY,
+          // A relocated east-edge stop may place its painted door beyond the
+          // walking margin. The cutscene can cross it; a navigation path cannot.
+          approachX: clamp(g.boardX,110,W-110),
+          boardX: g.boardX,
+          boardY: g.boardY,
+          actionText: "Сесть в 30-ю",
+          radius: 70,
+        });
+      } else if (it.kind === "house" || it.kind === "townhouse2" || it.kind === "midrise5") {
+        spots.push({
+          id: `wi-house-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "doorbell",
+          label: it.kind === "midrise5" ? "Пятиэтажка" : (it.kind === "townhouse2" ? "Двухэтажный дом" : "Уютный домик"),
+          place: "Позвонить в домофон / заглянуть в гости",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 24,
+          seatX: it.x,
+          seatY: it.y + 16,
+          actionText: "Домофон",
+          radius: 58,
+        });
       }
     });
 
     initialized = true;
   }
 
-  /* -------------------- Сезонные частицы (3 слоя параллакса) -------------------- */
+  /* -------------------- Сезонные частицы (3 слоя параллакса Stardew Valley) -------------------- */
   const WEATHER = Array.from({ length: 78 }, (_, i) => {
     const layer = i % 3;
     return {
@@ -3247,61 +2437,615 @@
       drift: (i % 2 === 0 ? 1 : -1) * (0.010 + (i % 5) * 0.004) * (0.75 + layer * 0.3),
       spin: 2.2 + (i % 4) * 0.85,
       phase: i * 1.17,
+      size: layer === 2 ? 3 : 2,
     };
   });
 
-  /* -------------------- Отрисовка всех объектов декора -------------------- */
-  function drawDecorItem(pctx, it, t, story, calm) {
-    const S = window.PixelSprites;
-    switch (it.kind) {
-      case "campfire": drawOrlyonokCampfire(pctx, it.x, it.y, it.s, t, calm); return;
-      case "city_sign": drawCityDistanceSign(pctx, it.x, it.y, it.s, t); return;
-      case "phone_booth": drawWinterPhoneBooth(pctx, it.x, it.y, it.s, t); return;
-      case "telegraph_pole": drawTelegraphPole(pctx, it.x, it.y, it.s); return;
-      case "brugge_house": drawBruggeGableHouse(pctx, it.x, it.y, it.s, it.variant); return;
-      case "flagpole": drawCeremonialFlagpole(pctx, it.x, it.y, it.s, t, it.variant); return;
-      case "siberian_house": drawSiberianWoodenHouse(pctx, it.x, it.y, it.s, it.variant); return;
-      case "shamanka_rock": drawShamankaRock(pctx, it.x, it.y, it.s, t); return;
-      case "serge_post": drawBaikalSergePost(pctx, it.x, it.y, it.s, t); return;
-      case "moscow_city_tower": drawMoscowCityTowers(pctx, it.x, it.y, it.s, t); return;
-      case "kremlin_tower": drawKremlinTower(pctx, it.x, it.y, it.s, t); return;
-      case "pine":
-      case "birch":
-      case "round_tree":
-        drawForestTree(pctx, it, t, calm);
-        return;
-      case "flower_bed":
-        drawNanoFlowerBed(pctx, it);
-        return;
-      case "bench":
-      case "boulevard_bench":
-        drawNanoBench(pctx, it, t);
-        return;
-      case "lamp":
-      case "l_lamp":
-        drawNanoLamp(pctx, it, true, t, calm);
-        return;
-      default: break;
+  /* -------------------- Живописный июньский луговой пруд Stardew Valley -------------------- */
+  function drawLushPond(ctx, x, y, s, season, t) {
+    const PK = window.PixelKit;
+    const step = s || 2.4;
+    const bx = Math.round(x);
+    const by = Math.round(y);
+    const px = PK
+      ? PK.makePx(ctx, bx, by, step)
+      : (dx, dy, w, h, col) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(
+            Math.round(bx + dx * step),
+            Math.round(by + dy * step),
+            Math.max(1, Math.round(w * step)),
+            Math.max(1, Math.round(h * step))
+          );
+        };
+    const oval = (cx, cy, rx, ry, col) => {
+      for (let dy = -ry; dy <= ry; dy++) {
+        const span = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.3))));
+        if (span >= 0) px(cx - span, cy + dy, span * 2 + 1, 1, col);
+      }
+    };
+
+    const isWinter = season === "winter";
+    const time = t || 0;
+    oval(0, 1, 35, 18, isWinter ? "#9cb2cf" : "#3c6922");
+    oval(0, 0, 34, 17, isWinter ? "#7b93b5" : "#59432d");
+    oval(0, 1, 33, 16, isWinter ? "#93abc9" : "#785d41");
+    oval(0, 0, 31, 15, isWinter ? "#9eb9db" : "#2b5e75");
+    oval(0, 1, 30, 14, isWinter ? "#b8d0ec" : "#3a7d99");
+    oval(0, 1, 27, 12, isWinter ? "#cfe3f7" : "#4a9aba");
+    oval(-1, 1, 22, 9, isWinter ? "#e3f2fc" : "#5db4d4");
+    oval(-3, 0, 14, 6, isWinter ? "#f2f8ff" : "#73cae6");
+    if (isWinter) return;
+
+    const wave1 = Math.round(Math.sin(time * 2.1) * 2);
+    const wave2 = Math.round(Math.cos(time * 1.8 + 1.2) * 2);
+    px(-14 + wave1, -5, 7, 1, "#9ee8ff");
+    px(5 - wave1, 2, 8, 1, "#9ee8ff");
+    px(-6 + wave2, 6, 6, 1, "#8ce0fa");
+    px(12 + wave2, -5, 5, 1, "#b8f2ff");
+
+    const pads = [
+      { lx: -14, ly: 3, rx: 5, ry: 2, lotus: true, phase: 0 },
+      { lx: -6, ly: 8, rx: 4, ry: 2, lotus: false, phase: 1.4 },
+      { lx: 12, ly: -2, rx: 5, ry: 2, lotus: true, phase: 2.3 },
+      { lx: 17, ly: 4, rx: 4, ry: 2, lotus: false, phase: 3.1 },
+    ];
+    pads.forEach((pd) => {
+      const bob = Math.sin(time * 2.0 + pd.phase) > 0.55 ? -1 : 0;
+      oval(pd.lx, pd.ly + bob, pd.rx, pd.ry, "#327d38");
+      px(pd.lx - pd.rx + 1, pd.ly - 1 + bob, Math.max(2, pd.rx), 1, "#62bf54");
+      if (pd.lotus) {
+        const fx = pd.lx - 1;
+        const fy = pd.ly - 2 + bob;
+        px(fx - 2, fy, 6, 2, "#ff78a8");
+        px(fx - 1, fy - 1, 4, 2, "#ffb3cf");
+        px(fx, fy, 2, 1, "#ffe866");
+      }
+    });
+
+    [[-28, -5, 10], [-24, -8, 12], [25, -7, 12], [28, -5, 10]].forEach(([rx, ry, h], idx) => {
+      const sway = Math.round(Math.sin(time * 2.2 + idx * 0.8) * 0.75);
+      px(rx, ry - h + 1, 1, h, "#3a7d32");
+      px(rx + sway, ry - h, 1, 4, "#68bd4f");
+      px(rx - 1 + sway, ry - h + 1, 2, 4, "#6e3f21");
+    });
+  }
+
+  /* -------------------- Отрисовка объектов декора -------------------- */
+  // Keep the lights in the world, not in the UI overlay: passing in front of
+  // a lamp should never paint a cone or floating sparks over a character.
+  function streetLightOn(it, story) {
+    return typeof it.octLampIdx !== "number" || story?.octLamps?.includes(it.octLampIdx);
+  }
+
+  // One small world-space light stamp, drawn behind the actors, reused by
+  // lamps and real door thresholds. No gradients or CSS filters per frame.
+  let glowStamp = null;
+  let litPairBuffer = null;
+  const winterLampInfo = new WeakMap();
+  function getWinterLampInfo(it) {
+    if (winterLampInfo.has(it)) return winterLampInfo.get(it);
+    let lamp = null;
+    if (seasonAt(it.x, it.y) === "winter") {
+      const short = it.variant === "bollard", wide = it.variant === "double";
+      lamp = { x: it.x, y: it.y + (short ? 3 : 7),
+        rx: short ? 32 : wide ? 76 : 64, ry: short ? 15 : wide ? 32 : 29,
+        power: short ? 0.58 : 0.79 };
     }
+    winterLampInfo.set(it, lamp);
+    return lamp;
+  }
+
+  function drawWarmSource(ctx, lamp, anchors) {
+    if (!glowStamp) {
+      glowStamp = document.createElement("canvas");
+      glowStamp.width = glowStamp.height = 65;
+      const g = glowStamp.getContext("2d");
+      const glow = g.createRadialGradient(32.5,32.5,0,32.5,32.5,32.5);
+      glow.addColorStop(0, "rgba(255,217,138,.80)");
+      glow.addColorStop(.38, "rgba(255,207,129,.54)");
+      glow.addColorStop(.72, "rgba(242,176,107,.21)");
+      glow.addColorStop(1, "rgba(232,161,91,0)");
+      g.fillStyle = glow;
+      g.fillRect(0,0,65,65);
+    }
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * lamp.power;
+    ctx.drawImage(glowStamp, Math.round(lamp.x-lamp.rx), Math.round(lamp.y-lamp.ry),
+      2*lamp.rx, 2*lamp.ry);
+    ctx.globalAlpha = alpha;
+    let warmth = 0;
+    if (anchors) for (const a of anchors) {
+      const dx = (a.x-lamp.x)/lamp.rx, dy = (a.y-lamp.y)/lamp.ry;
+      warmth = Math.max(warmth, lamp.power*(1-dx*dx-dy*dy));
+    }
+    return warmth;
+  }
+
+  function drawLitPair(ctx, entry, warmth) {
+    // The pair is drawn exactly once, in normal depth order. Source-atop
+    // warms only the opaque sprite pixels, never the gap between the pair.
+    if (!litPairBuffer) {
+      litPairBuffer = document.createElement("canvas");
+      litPairBuffer.width = 224;
+      litPairBuffer.height = 160;
+    }
+    const buf = litPairBuffer, g = buf.getContext("2d");
+    const x = 2*Math.floor(entry.x/2)-112, y = 2*Math.floor(entry.y/2)-126;
+    g.save();
+    g.setTransform(1,0,0,1,0,0);
+    g.clearRect(0,0,buf.width,buf.height);
+    g.imageSmoothingEnabled = false;
+    // Keep the cached sprite on its own art grid. Apply its screen-pixel
+    // offset once in the final blit, not inside this 1x lighting buffer.
+    const dx=entry.pixelOffset?.x || 0, dy=entry.pixelOffset?.y || 0;
+    g.translate(-x-dx,-y-dy);
+    entry.draw(g);
+    g.setTransform(1,0,0,1,0,0);
+    g.globalCompositeOperation = "source-atop";
+    g.globalAlpha = Math.min(.13, warmth*.16);
+    g.fillStyle = "#ffd98a";
+    g.fillRect(0,0,buf.width,buf.height);
+    g.restore();
+    ctx.drawImage(buf,x+dx,y+dy);
+  }
+
+  function drawStreetLightPool(ctx, it, story) {
+    if (!streetLightOn(it, story) || it.variant === "l_lamp") return;
+    const short = it.variant === "bollard", wide = it.variant === "double";
+    const step = Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / step) * step, y = Math.round(it.y / step) * step;
+    const rx = short ? 6 : wide ? 15 : 10, ry = short ? 2 : 4;
+    ctx.fillStyle = "rgba(255,209,127,0.12)";
+    for (let j = -ry; j <= ry; j++) {
+      const w = Math.round(rx * Math.sqrt(1 - (j * j) / ((ry + 0.3) ** 2)));
+      ctx.fillRect(x - w * step, y + (j + 1) * step, w * 2 * step, step);
+    }
+  }
+
+  function drawStreetLightAir(ctx, it, t, calm) {
+    const native=Boolean(window.PixelSprites.nanoWorld.image("lamp"));
+    if (!native && it.variant === "l_lamp") return;
+    const step = native ? 2 : Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / step) * step, y = Math.round(it.y / step) * step;
+    const short = !native && it.variant === "bollard", h = native ? 28 : short ? 7 : 22;
+    const count = short ? 3 : 6, row = short ? 2 : 4;
+    ctx.save();
+    const baseAlpha = ctx.globalAlpha;
+    ctx.fillStyle = "#ffcf74";
+    for (let j = 0; j < count; j++) {
+      const half = (!native && it.variant === "double" ? 7 : short ? 2 : 3) + j;
+      ctx.globalAlpha = baseAlpha * (0.095 - j * 0.011);
+      ctx.fillRect(x - half * step, y + (row * j - h) * step, 2 * half * step, row * step);
+    }
+    if (!quietWeather?.matches && !calm && !short) {
+      ctx.fillStyle = "#fff2ae";
+      for (let j = 0; j < 3; j++) {
+        const a = t * (0.38 + j * 0.04) + j * 2.4 + it.x;
+        ctx.globalAlpha = baseAlpha * (0.30 + Math.sin(a * 2) * 0.24);
+        ctx.fillRect(x + Math.round(5 * Math.sin(a)) * step,
+          y - Math.round(12 + 6 * Math.cos(a)) * step, step, step);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Evergreen swags on the winter pavilion.
+  // Use the pavilion’s snapped origin, depth and fade (never the HUD).
+  function drawWinterTrim(ctx, it) {
+    const s = Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / s) * s, y = Math.round(it.y / s) * s;
+    const px = (dx, dy, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + dx*s, y + dy*s, w*s, h*s);
+    };
+    for (const start of [-17, 0]) {
+      for (let i=0; i<17; i++) {
+        const sag = Math.round(3*Math.sin(Math.PI*i/16)), dy = -23+sag;
+        px(start+i,dy,1,2,"#2c5045");
+        if (!(i%3)) px(start+i,dy+1,2,1,"#54816a");
+        if (i===4 || i===12) {
+          px(start+i,dy+2,1,2,"#b97c51");
+          px(start+i,dy+2,1,1,"#ffe6a3");
+        }
+      }
+    }
+    px(-2,-24,2,2,"#aa4c51"); px(1,-24,2,2,"#bc5d5a");
+    px(0,-23,1,3,"#d28a62");
+  }
+
+  function drawPorchDetail(ctx, it, t) {
+    const s = Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / s) * s, y = Math.round(it.y / s) * s;
+    const px = (dx, dy, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + dx * s, y + dy * s, w * s, h * s);
+    };
+    if (it.kind === "house") {
+      // Curtains, a geranium behind the glass, a little light under the sill.
+      px(-17,-18,2,6,"#af7560"); px(-16,-18,1,3,"#dfad84");
+      px(-11,-18,1,5,"#b57b66"); px(-15,-13,2,2,"#7d573c");
+      px(-15,-15,1,2,"#586b43"); px(-16,-15,2,1,"#d98279");
+      if (it.winter) {
+        const tm = quietWeather?.matches ? 1 : t;
+        // Pale woodsmoke rises only from the actual chimney. No new particles.
+        for (let j=0; j<4; j++) {
+          const u = (j/4 + tm * 0.17 + it.y * 0.013) % 1;
+          const dx = Math.round(u*5 + Math.sin(u*6 + it.x)*1.5);
+          px(13+dx, -47-Math.round(u*10), 2+Math.floor(u*2), 1,
+            u < 0.6 ? "rgba(230,228,216,.45)" : "rgba(224,226,217,.23)");
+        }
+      }
+    } else {
+      // A slack string of five shaded amber bulbs fixed to the swing beam.
+      for (let i=0; i<10; i++) {
+        const sag = Math.round(3*Math.sin((i+0.5)*Math.PI/10));
+        px(-20+4*i,-26+sag,4,1,"#493c32");
+        if ((i & 1) === 0) {
+          px(-19+4*i,-25+sag,2,2,"#af7247");
+          px(-19+4*i,-25+sag,1,1,"#fff0ad");
+        }
+      }
+    }
+  }
+
+  // Pixel furniture workshop. Only the small unlettered wood/metal plates
+  // are cached; text stays in CrispText and real photographs are never baked.
+  const plates=new Map();
+  function plateCanvas(key,paint) {
+    let c=plates.get(key);
+    if(!c) {
+      c=document.createElement("canvas"); c.width=64; c.height=56;
+      const g=c.getContext("2d");g.imageSmoothingEnabled=false;
+      paint((x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(32+x,44+y,w,h);});
+      plates.set(key,c);
+    }
+    return c;
+  }
+  function plate(ctx,it,key,paint) {
+    const c=plateCanvas(key,paint);
+    const s=Math.max(1,Math.round(it.s||2)),x=Math.round(it.x/s)*s,y=Math.round(it.y/s)*s;
+    const smooth=ctx.imageSmoothingEnabled;
+    if(smooth) ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(c,x-32*s,y-44*s,64*s,56*s);
+    if(smooth) ctx.imageSmoothingEnabled=true;
+  }
+  function propBrush(ctx,it) {
+    const s=Math.max(1,Math.round(it.s||2)),x=Math.round(it.x/s)*s,y=Math.round(it.y/s)*s;
+    return (dx,dy,w,h,col)=>{ctx.fillStyle=col;ctx.fillRect(x+dx*s,y+dy*s,w*s,h*s);};
+  }
+  const fixtureWood={ink:"#392b2c",deep:"#684335",mid:"#a06a49",honey:"#c58c5a",light:"#e4b782",
+    iron:"#38404a",metal:"#73818a",bolt:"#bdc8bc",gold:"#b98546",glint:"#f5d399"};
+  function timber(px,x,y,w,h) {
+    const p=fixtureWood;
+    px(x,y,w,h,p.ink);px(x+1,y+1,w-2,h-2,p.mid);
+    px(x+1,y+1,w-2,1,p.light);px(x+1,y+h-2,w-2,1,p.deep);
+    if(w>=12){px(x+3,y+2,Math.min(w-6,5),1,p.honey);px(x+w-6,y+h-3,3,1,p.deep);}
+  }
+  function post(px,x,y,w,h) {
+    const p=fixtureWood;
+    px(x,y,w,h,p.ink);px(x+1,y+1,w-2,h-1,p.mid);
+    px(x+1,y+2,1,h-4,p.honey);px(x,y+h-3,w,2,p.iron);px(x+1,y+h-3,w-2,1,p.metal);
+  }
+  function tack(px,x,y) {px(x,y,2,2,fixtureWood.iron);px(x,y,1,1,fixtureWood.bolt);}
+  function shingleRoof(px,half,eave,season) {
+    const p=fixtureWood;
+    for(let i=0;i<5;i++){
+      const l=-half+5-i,r=half-4+i,dy=eave-6+i;
+      px(l,dy,r-l,2,i===0?p.ink:i===1?"#c28a60":i===2?"#956147":"#744c3c");
+      for(let j=l+3+(i%2)*2;j<r-1;j+=6) px(j,dy,1,1,i<3?"#d6a177":"#543d35");
+    }
+    px(-half,eave-1,2*half,3,p.ink);px(-half+1,eave-1,2*half-2,1,p.honey);
+    if(season==="winter"){
+      px(-half+4,eave-7,half+8,2,"#b5ced8");px(-half+5,eave-7,half+3,1,"#f0f7f5");
+      px(-half+2,eave-5,10,2,"#deeced");px(-half+3,eave-3,2,2,"#cedfe4");
+      px(half-9,eave-4,6,2,"#dbe9eb");px(half-5,eave-3,3,2,"#b7d0de");
+    } else if(season==="autumn") {
+      px(-half+4,eave-4,4,1,"#d8a448");px(-half+6,eave-5,2,1,"#e8c66c");
+      px(half-7,eave-3,3,1,"#ac5d37");
+    }
+  }
+  function drawTownSign(ctx,it) {
+    const s=it.s,year=it.kind==="year_sign",season=it.winter?"winter":seasonAt(it.x,it.y),p=fixtureWood;
+    window.PixelSprites.drawUnifiedShadowWorld(ctx,it.x,it.y,s,{kind:"box",xLeft:year?-9:-11,xRight:year?9:11,yBase:0,height:28,scale:.30});
+    plate(ctx,it,it.kind+":"+season,px=>{
+      if(year) {
+        post(px,-11,-24,5,25);post(px,6,-24,5,25);
+        timber(px,-15,-28,30,18);timber(px,-17,-27,34,16);
+        // Slender outer rails surround an uninterrupted dark field for the date.
+        px(-13,-24,26,10,"#684336");px(-12,-23,24,8,"#764d3b");
+        px(-10,-23,6,1,"#875942");px(4,-17,6,1,"#6b4638");
+        for(const x of [-16,13]) {px(x,-25,3,12,p.iron);px(x,-24,1,9,p.metal);tack(px,x,-24);tack(px,x,-15);}
+        shingleRoof(px,19,-29,season);
+        // A little brass carriage lantern hangs from an iron hook on the right.
+        px(14,-29,8,2,p.iron);px(20,-28,2,4,p.iron);
+        px(18,-24,5,2,p.ink);px(19,-22,4,5,p.gold);px(20,-22,2,3,"#ffe7a4");px(19,-17,4,2,p.iron);
+        if(season==="winter"){
+          px(-12,-10,7,3,"#863c4c");px(-11,-10,5,1,"#e28b77");px(-9,-7,3,5,"#aa5158");
+          px(-7,-5,2,5,"#bf6965");px(-7,-2,2,1,"#e7c48e");
+        }
+      } else {
+        post(px,-12,-23,4,24);post(px,8,-23,4,24);timber(px,-15,-26,30,19);
+        px(-12,-23,24,13,"#aa7851");
+        for(let i=0;i<27;i++)px(-12+(i*7)%24,-23+(i*5)%13,1,1,i%2?"#cf9b66":"#936747");
+        const paper=(x,y,w,h,body,shade)=>{
+          px(x+1,y+1,w,h,"#7e5744");px(x,y,w,h,body);px(x,y+h-1,w,1,shade);
+          px(x+1,y+2,w-2,1,shade);px(x+1,y+4,Math.max(1,w-4),1,shade);
+          px(x+Math.floor(w/2),y,1,2,"#a34649");px(x+Math.floor(w/2),y,1,1,"#f09279");
+        };
+        paper(-10,-22,7,9,"#f2dfb6","#c4a780");paper(-1,-21,6,7,"#d7e3dd","#9cb6ad");paper(6,-18,5,7,"#ebceb4","#c29b80");
+        px(-2,-12,5,1,"#bd7f5e");tack(px,-14,-25);tack(px,12,-9);
+        shingleRoof(px,18,-26,season);
+      }
+    });
+  }
+
+  function paintEasel(px,season) {
+      // Each shoe ends exactly at the sort plane (the half-open row y-1..y).
+      post(px,-9,-18,3,18);post(px,6,-18,3,18);
+      px(-5,-10,10,2,"#6f4f3d");px(-4,-10,8,1,"#bc9066");
+      for(let i=0;i<6;i++)px(-6+i,-11+i,2,2,"#aa7955");
+      timber(px,-14,-31,28,23);px(-12,-29,24,19,"#e4d7b8");px(-11,-28,22,17,"#50453f");
+      tack(px,-13,-30);tack(px,11,-10);
+      shingleRoof(px,16,-31,season);
+      px(-3,-32,6,2,"#444048");px(-2,-31,4,1,"#f3d7a1");
+  }
+  // Actual alpha is clear at x 6..21, y 17..26; row 27 is the wooden sill.
+  // The matte sits UNDER the frame. Contain (rather than crop) even portraits.
+  const photoWindow={x:6,y:17,w:16,h:10};
+  function insetPhoto(c,img){
+    const {x,y,w,h}=photoWindow;
+    c.fillStyle="#46382e"; c.fillRect(x,y,w,h);
+    if(img?.complete && img.naturalWidth){
+      const k=Math.min(w/img.naturalWidth,h/img.naturalHeight);
+      const dw=Math.max(1,Math.round(img.naturalWidth*k)), dh=Math.max(1,Math.round(img.naturalHeight*k));
+      c.drawImage(img,x+Math.floor((w-dw)/2),y+Math.floor((h-dh)/2),dw,dh);
+    } else {
+      c.fillStyle="#81989a";c.fillRect(x,y,w,h);
+      c.fillStyle="#596d60";c.fillRect(x,y+6,w,4);
+      c.fillStyle="#edc98e";c.fillRect(x+3,y+2,2,2);
+    }
+  }
+  const easelMasks=new Map();
+  function easelArt(sp){
+    const native=window.PixelSprites.nanoWorld.image("easel");
+    if(native){
+      if(!easelMasks.has("nano")){
+        const canvas=document.createElement("canvas");
+        canvas.width=native.naturalWidth;canvas.height=native.naturalHeight;
+        const g=canvas.getContext("2d",{willReadFrequently:true});g.imageSmoothingEnabled=false;
+        // The entire window is backed by a photo or matte. Do not copy personal pixels into a mask.
+        insetPhoto(g,null);g.drawImage(native,0,0);
+        const rgba=g.getImageData(0,0,canvas.width,canvas.height).data;
+        easelMasks.set("nano",{canvas,ox:canvas.width/2,oy:canvas.height,rgba});
+      }
+      return easelMasks.get("nano");
+    }
+    const season=seasonAt(sp.x,sp.postFootY);
+    let art=easelMasks.get(season);
+    if(!art){
+      // A real photo always lies fully inside the opaque mount. Sample the
+      // seasonal wooden plate only: no personal images, labels or shadows.
+      const canvas=plateCanvas("easel:"+season,px=>paintEasel(px,season));
+      art={canvas,ox:32,oy:44,rgba:canvas.getContext("2d").getImageData(0,0,64,56).data};
+      easelMasks.set(season,art);
+    }
+    return art;
+  }
+  function easelCovers(sp,art,x,y){
+    return coversPoint(art,Math.floor((x-Math.round(sp.x/2)*2)/2)+art.ox,
+      Math.floor((y-Math.round(sp.postFootY/2)*2)/2)+art.oy);
+  }
+  function drawPhotoEasel(ctx,sp,img) {
+    const s=2,x=sp.x,y=sp.postFootY,season=seasonAt(x,y);
+    if(window.PixelSprites.nanoWorld.draw(ctx,"easel",x,y,c=>insetPhoto(c,img))) return;
+    window.PixelSprites.drawUnifiedShadowWorld(ctx,x,y,s,{kind:"box",xLeft:-8,xRight:8,yBase:0,height:31,scale:.25});
+    plate(ctx,{x,y,s},"easel:"+season,px=>paintEasel(px,season));
+    const ix=x-21,iy=y-55,iw=42,ih=32;
+    if(img && img.complete && img.naturalWidth>0) {
+      const k=Math.min(iw/img.naturalWidth,ih/img.naturalHeight);
+      const w=Math.max(1,Math.round(img.naturalWidth*k)),h=Math.max(1,Math.round(img.naturalHeight*k));
+      ctx.save();ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(img,ix+Math.floor((iw-w)/2),iy+Math.floor((ih-h)/2),w,h);ctx.restore();
+    } else {
+      const px=propBrush(ctx,{x,y,s});px(-9,-25,18,11,"#80999a");px(-9,-20,18,6,"#657a65");
+      px(-6,-23,3,3,"#f0d7a0");px(1,-21,5,2,"#586c62");px(5,-23,3,4,"#52695e");
+    }
+  }
+
+  function drawStreetContainer(ctx,it) {
+    const bin=it.kind==="trash_bin",season=seasonAt(it.x,it.y),p=fixtureWood;
+    window.PixelSprites.drawUnifiedShadowWorld(ctx,it.x,it.y,it.s,{kind:"oval",rx:bin?6:3,ry:2,castY:bin?3:5,yBase:0,topRx:bin?6:5,topRy:2});
+    plate(ctx,it,it.kind+":"+season+":"+(it.color||""),px=>{
+      if(bin) {
+        px(-6,-12,12,12,"#303a3b");px(-5,-11,10,10,"#53675e");
+        for(let k=-4;k<=4;k+=3){px(k,-10,1,8,"#9c8970");px(k+1,-9,1,7,"#394a46");}
+        px(-7,-14,14,4,"#354448");px(-6,-14,12,1,"#87968b");px(-4,-13,8,2,"#1d292c");
+        px(-5,-3,10,1,"#42504b");px(-5,-1,3,2,p.iron);px(2,-1,3,2,p.iron);
+        if(season==="winter")px(-7,-15,6,2,"#d7e9ee");
+      } else {
+        post(px,-2,-13,4,14);px(-5,-11,10,2,p.deep);
+        px(-6,-18,13,8,"#303b4f");px(-4,-20,9,2,"#3d4d62");px(-3,-21,6,2,"#75859a");
+        px(-5,-17,10,6,it.color||"#536f98");px(-4,-18,8,2,"#91a7bc");px(4,-17,2,6,"#46586d");
+        px(-4,-15,6,2,"#273c50");px(-4,-16,6,1,"#b6c4ca");px(-2,-13,3,2,"#d9c9a7");
+        px(6,-18,1,6,p.iron);px(6,-19,3,3,"#c95751");px(7,-19,2,1,"#eb8b70");
+        if(season==="winter")px(-4,-21,7,2,"#e3eff1");
+      }
+    });
+  }
+
+  function drawGardenBed(ctx,it) {
+    if(window.PixelSprites.nanoWorld.draw(ctx,"bed",it.x,it.y)) return;
+    const season=it.season || seasonAt(it.x,it.y);
+    window.PixelSprites.drawUnifiedShadowWorld(ctx,it.x,it.y,it.s,{kind:"box",xLeft:-13,xRight:12,yBase:3,height:12,scale:.45});
+    plate(ctx,it,"flowerbed:"+season,px=>{
+      timber(px,-13,-5,26,8);px(-11,-6,22,3,"#493c32");px(-11,-5,20,1,"#73533b");
+      for(const x of [-12,9]){px(x,-4,3,6,fixtureWood.iron);tack(px,x,-4);}
+      if(season==="winter"){px(-11,-7,18,3,"#cfdee1");px(-9,-8,12,2,"#eef4ef");return;}
+      const palette=season==="autumn"?["#a55337","#d17d39","#e5b24e"]:season==="summer"?["#b54764","#e88b79","#ecc657"]:["#b67aac","#eb96a8","#f1d491"];
+      for(let i=0;i<7;i++){
+        const x=-10+i*3,y=-8-((i*3)%4);
+        px(x,y,1,-y-5,"#4d6745");px(x+(i%2?-1:1),y+2,2,1,"#74935a");
+        px(x-1,y,3,2,palette[i%3]);px(x,y-1,1,2,palette[(i+1)%3]);px(x,y,1,1,"#ffe1a3");
+      }
+    });
+  }
+
+  function carvedBenchHeart(c) {
+    c.fillStyle="#c17d65";
+    c.fillRect(25,3,1,1);c.fillRect(27,3,1,1);c.fillRect(25,4,3,1);c.fillRect(26,5,1,1);
+  }
+  function finishBench(ctx,it) {
+    // Preserve each original bench shape, cast-iron sides and any heart.
+    const px=propBrush(ctx,it),v=it.variant||"classic",s=seasonAt(it.x,it.y);
+    if(v==="stone") {
+      px(-12,-5,4,1,"#e3dbcf");px(-9,-4,4,1,"#a6a6a7");px(6,-5,3,1,"#b2ada7");
+      px(-11,-1,2,2,"#a5a7a5");px(8,-1,2,2,"#a5a7a5");
+    } else {
+      const rail=v==="iron"?-7:v==="boulevard"?-10:-11;
+      px(-11,rail+1,4,1,"#9d6342");px(-8,rail,3,1,"#dfad77");px(3,rail+1,5,1,"#996343");
+      px(-7,-3,3,1,"#c98f59");px(1,-2,5,1,"#9f6543");
+      for(const x of [-12,11]){px(x,rail,1,1,"#c0ab82");px(x,-4,1,1,"#d4b683");}
+    }
+    if(s==="winter"){const k=v==="stone"?-6:v==="iron"?-8:v==="boulevard"?-11:-12;
+      px(-12,k-1,8,2,"#bed1d7");px(-11,k-1,6,1,"#eff5ee");px(5,k,4,1,"#cbdce0");}
+    if(s==="autumn"){px(-8,-5,3,1,"#e2af55");px(-7,-6,1,1,"#c67e3e");px(5,-3,2,1,"#b76443");}
+  }
+  function finishLamp(ctx,it,lit) {
+    const px=propBrush(ctx,it),v=it.variant||"vintage",rim="#56636c",edge="#89918d";
+    px(-3,-1,6,2,"#313c43");px(-2,-2,4,1,rim);px(-1,-1,2,1,edge);
+    if(v==="bollard"){px(-2,-9,4,1,rim);px(-1,-6,2,1,lit?"#dcb77a":"#65747b");return;}
+    px(-2,-5,4,2,rim);px(-1,-5,2,1,edge);px(-2,-15,3,1,rim);
+    if(v==="l_lamp"){px(1,-23,3,1,edge);px(5,-25,4,1,"#839199");return;}
+    const bulbs=v==="double"?[-6,6]:[0];
+    for(const k of bulbs){
+      px(k-2,-27,4,1,rim);px(k-1,-27,2,1,edge);
+      px(k-1,-24,1,2,lit?"#ffe5a0":"#8c9b9e");px(k+1,-25,1,2,lit?"#c9945d":"#60717a");
+    }
+  }
+
+  // app.js challenges only Seasons.has(monthIdx). ENCOUNTERS uses April
+  // (not March), July and December. Different silhouettes as well as colours
+  // make the three seals distinguishable without relying on colour vision.
+  const TRIAL_CHESTS={
+    3:{family:"spring",id:"wind",ink:"#253e3c",side:"#344f46",base:"#467a66",lid:"#5fa487",rim:"#b3bc79",hi:"#e0dc9d",gem:"#71d9b8",light:"#ceffe3",
+      seal:["..###..",".#...#.","...##..","####...","...###.",".##..#.","..###.."]},
+    6:{family:"autumn",id:"sun",ink:"#482d38",side:"#663144",base:"#9d4850",lid:"#ce6a56",rim:"#df9945",hi:"#ffe098",gem:"#ffb54d",light:"#fff0aa",
+      seal:["...#...",".#...#.","..###..","#.###.#","..###..",".#...#.","...#..."]},
+    11:{family:"winter",id:"ice",ink:"#283751",side:"#344973",base:"#496d9b",lid:"#6c92b6",rim:"#acc8d6",hi:"#e4f2f4",gem:"#80d9ee",light:"#ecffff",
+      seal:["#..#..#","##.#.##",".#####.",".#####.","..###..",".#####.","......."]},
+  };
+  function chestTheme(idx) {
+    return (!window.Seasons || window.Seasons.has(idx)) ? TRIAL_CHESTS[idx] : null;
+  }
+  function drawTrialChest(ctx,sp,theme,open,t,calm) {
+    const it={x:sp.x,y:sp.y,s:3},p=theme;
+    window.PixelSprites.drawUnifiedShadowWorld(ctx,it.x,it.y,it.s,{kind:"box",xLeft:-11,xRight:11,yBase:0,height:17,scale:.30});
+    plate(ctx,it,"trial:"+p.id+(open?":open":":sealed"),px=>{
+      const ly=open?-21:-16;
+      // Two feet, a recessed front and a narrower return on the right.
+      px(-10,-2,5,3,p.ink);px(5,-2,5,3,p.ink);
+      px(-12,-11,24,10,p.ink);px(-11,-10,19,8,p.base);px(8,-10,4,8,p.side);
+      for(const x of [-10,6]){px(x,-10,3,9,p.rim);px(x,-10,1,7,p.hi);px(x+1,-3,1,1,p.ink);}
+      px(-11,-2,22,1,p.rim);px(-7,-4,12,1,p.side);
+      px(-11,ly+2,23,5,p.ink);px(-9,ly,18,3,p.ink);px(-10,ly+2,19,3,p.lid);
+      px(9,ly+2,3,4,p.side);px(-8,ly+1,16,1,p.hi);
+      for(const x of [-8,6]){px(x,ly+1,2,5,p.rim);px(x,ly+1,1,2,p.hi);}
+      if(open){
+        px(-11,-15,22,5,p.ink);px(-9,-14,18,3,p.side);px(-6,-12,10,1,p.gem);
+        px(-8,-10,16,1,p.rim);
+      } else {
+        px(-12,-11,24,2,p.ink);px(-11,-11,21,1,p.rim);
+      }
+      // Three lid finials: a curling leaf, a sunburst, or an ice crown.
+      if(p.id==="wind"){
+        px(-2,ly-2,5,2,p.rim);px(0,ly-4,4,2,p.gem);px(3,ly-5,2,2,p.hi);px(-3,ly-3,2,2,p.lid);
+      } else if(p.id==="sun"){
+        px(-3,ly-2,6,2,p.rim);px(-2,ly-4,4,2,p.gem);px(0,ly-6,1,2,p.hi);
+        px(-5,ly-4,2,1,p.hi);px(4,ly-4,2,1,p.hi);
+      } else {
+        px(-5,ly-2,10,2,p.rim);for(const [x,h] of [[-5,3],[-1,5],[3,3]]){px(x,ly-1-h,2,h,p.gem);px(x,ly-1-h,1,2,p.light);}
+      }
+      const sealY=open?-10:-13;
+      px(-5,sealY,10,9,p.ink);px(-4,sealY,8,1,p.rim);px(-4,sealY+8,8,1,p.rim);
+      for(let y=0;y<p.seal.length;y++)for(let x=0;x<p.seal[y].length;x++)
+        if(p.seal[y][x]==="#")px(x-3,sealY+1+y,1,1,y<3?p.light:p.gem);
+    });
+    if(open || calm || quietWeather?.matches) return;
+    const px=propBrush(ctx,it);
+    for(let i=0;i<4;i++){
+      const u=(t*.36+i*.25)%1,dx=Math.round((i%2?-1:1)*(10+3*Math.sin(u*3.1+i)));
+      const dy=-12-Math.round(13*u);
+      if(u<.88){px(dx,dy,1,1,u>.55?p.light:p.gem);if(i===0&&u>.40&&u<.68){px(dx-1,dy,3,1,p.gem);px(dx,dy-1,1,3,p.light);}}
+    }
+  }
+
+  function drawDecorItem(pctx, it, t, story, busBoard, calm = false) {
+    const S = window.PixelSprites;
     if (!S) return;
     switch (it.kind) {
+      case "pine": case "birch": case "round_tree": drawForestTree(pctx,it,t,calm); break;
       case "bush": S.drawBush(pctx, it.x, it.y, it.s, it.season); break;
       case "rock": S.drawRock(pctx, it.x, it.y, it.s, it.winter); break;
       case "snow_mound": S.drawSnowMound(pctx, it.x, it.y, it.s); break;
       case "flowers":
-        drawUnifiedPropShadow(pctx, it.x, it.y, it.s, { kind: "oval", rx: 5, ry: 1, castY: 1, yBase: 0 });
-        S.drawFlowers(pctx, it.x, it.y, it.s, it.season);
-        break;
+        S.drawUnifiedShadowWorld(pctx,it.x,it.y,it.s,{kind:"oval",rx:5,ry:1,castY:1,yBase:0});
+        S.drawFlowers(pctx,it.x,it.y,it.s,it.season);break;
+      case "flower_bed": drawGardenBed(pctx,it); break;
+      case "stump": S.drawStump(pctx, it.x, it.y, it.s, it.winter); break;
       case "log": S.drawLog(pctx, it.x, it.y, it.s, it.winter); break;
+      case "fence": S.drawFence(pctx, it.x, it.y, it.s, it.len, it.opts); break;
+      case "pond": drawLushPond(pctx, it.x, it.y, it.s, it.season, t); break;
       case "park_fountain": S.drawParkFountain(pctx, it.x, it.y, it.s, t); break;
-      case "pergola": S.drawPergola(pctx, it.x, it.y, it.s, t); break;
+      case "pergola": S.drawPergola(pctx, it.x, it.y, it.s, t); drawPorchDetail(pctx, it, t); break;
+      case "yasnaya_tower": S.drawYasnayaTower(pctx, it.x, it.y, it.s, it.variant || 0); break;
+      case "l_lamp":
+        if(!S.nanoWorld.lamp(pctx,it.x,it.y,true)){S.drawLLamp(pctx,it.x,it.y,it.s,true);finishLamp(pctx,it,true);}
+        break;
+      case "playground": S.drawPlayground(pctx, it.x, it.y, it.s, t); break;
       case "snowman": S.drawSnowman(pctx, it.x, it.y, it.s); break;
-      case "house": S.drawHouseSmall(pctx, it.x, it.y, it.s, it.roof, it.winter); break;
+      case "boulevard_bench": case "bench":
+        if(S.nanoWorld.draw(pctx,"bench",it.x,it.y,null,it.withHeart?carvedBenchHeart:null)) break;
+        if(it.kind==="boulevard_bench") S.drawBoulevardBench(pctx,it.x,it.y,it.s);
+        else if (S.drawBenchVariant) S.drawBenchVariant(pctx, it.x, it.y, it.s, it.variant || "classic", it.withHeart, t);
+        else S.drawBench(pctx, it.x, it.y, it.s, it.withHeart, t);
+        finishBench(pctx,it); break;
+      case "house": S.drawHouseSmall(pctx, it.x, it.y, it.s, it.roof, it.winter); drawPorchDetail(pctx, it, t); break;
       case "townhouse2": if (S.drawTownhouse2F) S.drawTownhouse2F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
+      case "midrise5": if (S.drawMidRise5F) S.drawMidRise5F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
       case "kiosk": if (S.drawKiosk) S.drawKiosk(pctx, it.x, it.y, it.s, it.kioskKind, t); break;
-      case "gazebo": if (S.drawGazebo) S.drawGazebo(pctx, it.x, it.y, it.s, it.winter); break;
-      case "planter": if (S.drawPlanterUrn) S.drawPlanterUrn(pctx, it.x, it.y, it.s, it.season); break;
-      case "notice_board": if (S.drawNoticeBoard) S.drawNoticeBoard(pctx, it.x, it.y, it.s, it.winter); break;
+      case "gazebo":
+        if (S.drawGazebo) {
+          S.drawGazebo(pctx, it.x, it.y, it.s, it.winter);
+          if (it.winter) drawWinterTrim(pctx, it);
+        }
+        break;
+      case "planter": {
+        S.drawPlanterUrn(pctx,it.x,it.y,it.s,it.season);
+        const px=propBrush(pctx,it);
+        px(-5,-4,10,1,"#797a72");px(-4,-5,7,1,"#e0cba6");
+        px(-3,-3,1,3,"#d4c2aa");px(1,-3,1,3,"#9c8b7e");
+        px(-3,0,6,1,"#6d665f");px(-4,1,8,1,"#81786d");
+        if(it.season==="winter"){px(-4,-9,4,1,"#e6eeed");px(2,-7,2,1,"#ba6b61");}
+        break;
+      }
+      case "year_sign":
+      case "notice_board": drawTownSign(pctx,it); break;
+      case "trash_bin":
+      case "mailbox": drawStreetContainer(pctx,it); break;
+      case "lamp": {
+        const on = streetLightOn(it, story);
+        const fl = on ? (quietWeather?.matches ? 0.65 : Math.sin(t * 2.2 + it.x * 0.05) * 0.25 + 0.65) : false;
+        if (on) drawStreetLightAir(pctx, it, t, calm);
+        if(S.nanoWorld.lamp(pctx,it.x,it.y,on)) break;
+        if (S.drawLampVariant) S.drawLampVariant(pctx, it.x, it.y, it.s, it.variant || "vintage", fl);
+        else S.drawStreetlamp(pctx, it.x, it.y, it.s, fl);
+        finishLamp(pctx,it,on); break;
+      }
+      case "bus_stop": S.drawBusStop(pctx, it.x, it.y, it.s, null, t, { winter: false }); break;
+      case "bus30":
+        S.drawMarshrutka30(pctx, it.x, it.y, it.s, false, t, {skipLabel: true, ...busBoard});
+        break;
       default: break;
     }
   }
@@ -3311,28 +3055,18 @@
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
     const S = window.PixelSprites;
-    const WW = window.WorldWind;
-    const snapCamX = Math.floor(camX / 2) * 2;
-    const snapCamY = Math.floor(camY / 2) * 2;
-    const isCalm = Boolean(o.calm || (quietWeather && quietWeather.matches));
-    sceneWindTime = t || 0;
-    sceneWindCalm = isCalm;
-    const rainLevel = typeof o.rainLevel === "number" ? o.rainLevel : 0;
-    const weatherQuality = typeof o.quality === "number"
-      ? o.quality
-      : (typeof o.weatherStep === "number" ? o.weatherStep : 1);
-
+    const snapCamX = camX, snapCamY = camY;
 
     pctx.save();
     const sx = (typeof o.scaleX === "number" && o.scaleX > 0) ? o.scaleX : 0.5;
     const sy = (typeof o.scaleY === "number" && o.scaleY > 0) ? o.scaleY : sx;
     pctx.setTransform(sx, 0, 0, sy, 0, 0);
     pctx.imageSmoothingEnabled = false;
-    pctx.fillStyle = "#3c6b30";
+    pctx.fillStyle = "#4d7835";
     pctx.fillRect(0, 0, vw + 4, vh + 4);
     pctx.translate(-snapCamX, -snapCamY);
 
-    // 1. Видимые 2D-чанки (640x640) без швов
+    // 1. Видимые 2D-чанки (640×640) — стык dx1 === next dx0 исключает 1px шов при любом плавном зуме!
     const cx0 = Math.max(0, Math.floor((snapCamX - 32) / CHUNK_SIZE));
     const cx1 = Math.min(CHUNKS_X - 1, Math.floor((snapCamX + vw + 32) / CHUNK_SIZE));
     const cy0 = Math.max(0, Math.floor((snapCamY - 32) / CHUNK_SIZE));
@@ -3356,108 +3090,106 @@
     pctx.restore();
 
     const padX = 280;
-    const padY = 420;
+    const padY = 440; // запас по высоте для высокой 9-этажки К&Б!
     const minX = snapCamX - padX;
     const maxX = snapCamX + vw + padX;
-    const minY = snapCamY - 180;
+    const minY = snapCamY - 160;
     const maxY = snapCamY + vh + padY;
     const renderList = [];
     const story = o.story || null;
-
-    // 1а. Осенние лужи с кругами от дождя (слой земли до всех объектов!)
-    if (WW && typeof WW.puddles === "function") {
-      WW.puddles(pctx, snapCamX, snapCamY, vw, vh, t, rainLevel, seasonAt, isWaterAt, isCalm);
-    }
-
-    // 1б. Анимированные морские волны Чёрного моря («Орлёнок»), блики канала Брюгге и искры Байкала
-    if (maxY > 2130 && minX < 2380) {
-      const wxStart = Math.max(24, Math.floor(minX / 36) * 36);
-      const wxEnd = Math.min(2350, maxX);
-      for (let wx = wxStart; wx <= wxEnd; wx += 36) {
-        const shore = blackSeaShoreY(wx);
-        const surfOff = Math.round(Math.sin(t * 2.4 + wx * 0.025) * 5) * 2;
-        pctx.fillStyle = "rgba(235, 252, 255, 0.85)";
-        pctx.fillRect(wx - 10, Math.round((shore + 6 + surfOff * 0.5) / 2) * 2, 22, 2);
-        const crestY = Math.round((shore + 38 + Math.sin(t * 1.9 + wx * 0.04) * 8) / 2) * 2;
-        if (crestY < H - 8) {
-          pctx.fillStyle = "rgba(162, 238, 255, 0.72)";
-          pctx.fillRect(wx - 6, crestY, 16, 2);
-        }
-        const deepY = Math.round((shore + 86 + Math.cos(t * 1.6 + wx * 0.03) * 10) / 2) * 2;
-        if (deepY < H - 8) {
-          pctx.fillStyle = "rgba(118, 214, 245, 0.55)";
-          pctx.fillRect(wx, deepY, 14, 2);
-        }
-      }
-    }
-
-    if (maxX > BRUGGE_CANAL.x0 && minX < BRUGGE_CANAL.x1 && minY < 450 && maxY > 330) {
-      for (let wx = BRUGGE_CANAL.x0 + 24; wx < BRUGGE_CANAL.x1 - 24; wx += 44) {
-        if (Math.abs(wx - BRUGGE_BRIDGE.x) < BRUGGE_BRIDGE.halfW + 8) continue;
-        const cy = bruggeCanalY(wx);
-        const drift = Math.round(Math.sin(t * 2.0 + wx * 0.05) * 4) * 2;
-        pctx.fillStyle = "rgba(196, 242, 255, 0.74)";
-        pctx.fillRect(wx + drift, Math.round((cy - 8) / 2) * 2, 12, 2);
-        pctx.fillStyle = "rgba(242, 186, 142, 0.42)";
-        pctx.fillRect(wx - drift, Math.round((cy + 10) / 2) * 2, 10, 2);
-      }
-    }
-
-    if (maxX > 3360 && minY < 960) {
-      for (let wy = 180; wy <= 880; wy += 42) {
-        if (wy < minY || wy > maxY) continue;
-        const bx = baikalShoreX(wy);
-        const waveX = Math.round((bx + 24 + Math.sin(t * 2.3 + wy * 0.04) * 8) / 2) * 2;
-        pctx.fillStyle = "rgba(220, 252, 255, 0.84)";
-        pctx.fillRect(waveX, wy, 12, 2);
-        if (bx + 120 < W - 24) {
-          pctx.fillStyle = "rgba(170, 244, 255, 0.68)";
-          pctx.fillRect(waveX + 96, wy + 14, 16, 2);
-        }
-      }
-    }
-
-    // 1в. Живая лесная опушка по сухопутным границам карты (качается от WorldWind и честно Y-сортируется)
-    for (let i = 0; i < forestEdge.length; i++) {
-      const tree = forestEdge[i];
+    const couple = Array.isArray(o.actors) ? o.actors.find(a => a.revealAnchors) : null;
+    sceneWindTime=t; sceneWindCalm=Boolean(quietWeather?.matches);
+    const rainLevel=o.rainLevel || 0;
+    window.WorldWind?.puddles(pctx,snapCamX,snapCamY,vw,vh,t,rainLevel,seasonAt,isWaterAt,sceneWindCalm);
+    let pairWarmth = 0;
+    for (const tree of forestEdge) {
       if (tree.x < snapCamX - 100 || tree.x > snapCamX + vw + 100
           || tree.y < snapCamY - 38 || tree.y > snapCamY + vh + 186) continue;
       renderList.push({
-        x: tree.x,
-        y: tree.y + 1,
-        draw: (c) => drawForestTree(c, tree, t, isCalm),
+        x: tree.x, y: tree.y + 1, cover: tree, coverTree: true,
+        draw: (c) => drawForestTree(c, tree, t, sceneWindCalm),
       });
     }
 
-    // 2. Объёмные пропы и региональная архитектура с честной Y-сортировкой
+    // 1б. Живая рябь, блики и кувшинки на весеннем ручье и заводи
+    if (maxX > 2960 && minX < 3260 && minY < 1220) {
+      for (let wy = 130; wy < 1090; wy += 36) {
+        if (wy < minY || wy > maxY) continue;
+        const bx = brookX(wy);
+        if (bridgeAt(bx, wy)) continue;
+        const drift = Math.round(((t * 18 + wy * 0.7) % 24));
+        const rx = Math.round((bx + Math.sin(t * 2.1 + wy * 0.04) * 6) / 2) * 2;
+        const ry = Math.round((wy + drift * 0.5) / 2) * 2;
+        if (!bridgeAt(rx, ry)) {
+          pctx.fillStyle = "rgba(194, 244, 255, 0.78)";
+          pctx.fillRect(rx - 4, ry, 8, 2);
+          if ((wy % 72) === 22) {
+            pctx.fillStyle = "#ffbfd6";
+            pctx.fillRect(rx + 2, ry - 4, 4, 2);
+          }
+        }
+      }
+      // Кувшинки и блики на весенней заводи
+      if (SPRING_POOL.x > minX - 60 && SPRING_POOL.x < maxX + 60 && SPRING_POOL.y > minY - 40 && SPRING_POOL.y < maxY + 40) {
+        const wave = Math.round(Math.sin(t * 2.2) * 3) * 2;
+        pctx.fillStyle = "#a8ecff";
+        pctx.fillRect(SPRING_POOL.x - 24 + wave, SPRING_POOL.y - 8, 12, 2);
+        pctx.fillRect(SPRING_POOL.x + 8 - wave, SPRING_POOL.y + 8, 14, 2);
+        [[-18, 6, true], [20, -4, true], [4, 14, false]].forEach(([dx, dy, fl]) => {
+          const lx = SPRING_POOL.x + dx;
+          const ly = SPRING_POOL.y + dy;
+          pctx.fillStyle = "#2d7a36";
+          pctx.fillRect(lx - 6, ly - 2, 12, 6);
+          pctx.fillStyle = "#5ec252";
+          pctx.fillRect(lx - 4, ly - 2, 6, 2);
+          if (fl) {
+            pctx.fillStyle = "#ff85b3";
+            pctx.fillRect(lx - 2, ly - 4, 6, 4);
+            pctx.fillStyle = "#fff099";
+            pctx.fillRect(lx, ly - 2, 2, 2);
+          }
+        });
+      }
+    }
+
+    // 2. Плоский водоём пруда до Y-сортировки, а ВСЕ объёмные объекты (включая каменный фонтан!) — строго в renderList по нижней точке основания!
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
-      if (it.kind === "lamp") {
-        drawStreetLightPool(pctx, it);
+      if (it.kind === "lamp" && streetLightOn(it, story)) {
+        const lamp = getWinterLampInfo(it);
+        if (lamp) pairWarmth = Math.max(pairWarmth, drawWarmSource(pctx, lamp, couple?.revealAnchors));
+        else drawStreetLightPool(pctx, it, story);
       }
-      let sortY = it.y;
-      if (it.kind === "park_fountain") sortY = it.y + Math.round(7 * (it.s || 2.1));
-      else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree" || it.kind === "pine") sortY = it.y + 1;
-      renderList.push({ x: it.x, y: sortY, draw: (c) => drawDecorItem(c, it, t, story, isCalm) });
+      if (it.kind === "pond") {
+        drawDecorItem(pctx, it, t, story);
+      } else {
+        let sortY = it.y;
+        if (it.kind === "park_fountain") sortY = it.y + Math.round(7 * (it.s || 2.1));
+        else if (it.kind === "playground") sortY = it.y + Math.round(5 * (it.s || 2.1));
+        else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree") sortY = it.y + 1;
+        const coverTree = isTree(it);
+        renderList.push({
+          x: it.x, y: sortY, cover: coverTree || solidDecorKinds.has(it.kind) ? it : null, coverTree,
+          draw: (c) => drawDecorItem(c, it, t, story, o.busBoard, sceneWindCalm),
+        });
+      }
     }
 
-    // 3 светящихся зимних письма на дороге расстояний (пока не собраны)
-    if (storyPoints.letters.length) {
-      const pickedFlowers = (story && Array.isArray(story.flowers)) ? story.flowers : [];
-      const pickedLetters = (story && Array.isArray(story.letters)) ? story.letters : [];
-      storyPoints.letters.forEach((lt) => {
-        if (lt.x < minX || lt.x > maxX || lt.y < minY || lt.y > maxY) return;
-        if (pickedFlowers.includes(lt.id) || pickedLetters.includes(lt.id) || pickedLetters.includes(lt.letterId)) return;
+    // Мартовские цветочки (пока не собраны)
+    if (S && S.drawTrailFlower && storyPoints.flowers.length) {
+      const picked = (story && Array.isArray(story.flowers)) ? story.flowers : [];
+      storyPoints.flowers.forEach((fl) => {
+        if (fl.x < minX || fl.x > maxX || fl.y < minY || fl.y > maxY || picked.includes(fl.id)) return;
         renderList.push({
-          x: lt.x,
-          y: lt.y,
-          draw: (c) => drawGlowingLetter(c, lt.x, lt.y, 2.3, t, lt.colorIdx),
+          x: fl.x,
+          y: fl.y,
+          draw: (c) => S.drawTrailFlower(c, fl.x, fl.y, 2.4, t, fl.colorIdx),
         });
       });
     }
 
-    // 3. Золотой маячок выбранной цели на карте
+    // 3. Золотой пунктирный маячок-путь к выбранной цели на карте
     if (o.waypoint && typeof o.waypoint.x === "number" && typeof o.waypoint.y === "number") {
       const wp = o.waypoint;
       const pulse = 1 + Math.round(Math.sin(t * 6) * 2);
@@ -3467,47 +3199,52 @@
       pctx.fillRect(Math.round(wp.x / 2) * 2 - 8, Math.round(wp.y / 2) * 2 - 4, 16, 8);
     }
 
-    // 4. Споты (сундуки глав, 7 сюжетных зданий, полароиды, дневник, финальные ворота)
+    // 4. Споты (сундуки, здания, фото-таблички, события, финальные ворота)
     const opened = o.openedChests || new Set();
-    const customLandmarks = new Set([
-      "zvezdny_camp", "distance_ny", "yoshkar_visit",
-      "orlyonok_flag", "irkutsk_baikal", "moscow_trip", "yoshkar_home",
-    ]);
-
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
-      if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY) continue;
+      if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY + (sp.landmark === "kb_shop" ? 240 : 0)) continue;
       if (sp.kind === "chest") {
         const isOpen = opened.has(sp.monthIdx);
         const isNext = o.nearSpotId === sp.id;
+        const theme=chestTheme(sp.monthIdx);
         renderList.push({
           x: sp.x,
           y: sp.y,
-          draw: (c) => drawNanoChest(c, sp, isOpen, isNext || !isOpen, t, isCalm || weatherQuality >= 4),
+          draw: (c) => {
+            const calm=o.weatherStep===4 || quietWeather?.matches;
+            if(S.nanoWorld.chest(c,sp.x,sp.y,theme,isOpen,isNext||!isOpen,t,calm)) return;
+            if(theme) drawTrialChest(c,sp,theme,isOpen,t,calm);
+            else S.drawChest(c,sp.x,sp.y,3,{open:isOpen,glow:isNext||!isOpen,locked:false,t});
+          },
         });
       } else if (sp.kind === "building") {
         const bSeason = seasonAt(sp.x, sp.y);
+        if (bSeason === "winter" && !sp.isPavilion) {
+          // doorY is an interaction target out in the street; draw the spill
+          // from the actual façade threshold, not under that invisible target.
+          const door = { x: sp.doorX, y: sp.y+12, rx: 66, ry: 36, power: .74 };
+          pairWarmth = Math.max(pairWarmth, drawWarmSource(pctx, door, couple?.revealAnchors));
+        }
         const doorAnim = (o.openDoor && o.openDoor.id === sp.id) ? o.openDoor.progress : 0;
         if (sp.isPavilion) {
-          if (doorAnim > 0.02) {
+          if (doorAnim > 0.02 && S.drawBuildingOpenDoor) {
             renderList.push({
               x: sp.x,
               y: sp.y + 0.1,
-              draw: (c) => drawStoryOpenDoor(c, sp.landmark, sp.x, sp.y, 3, doorAnim),
+              draw: (c) => S.drawBuildingOpenDoor(c, sp.landmark, sp.x, sp.y, 3, doorAnim),
             });
           }
         } else {
           renderList.push({
             x: sp.x,
             y: sp.y,
+            cover: sp,
+            landmark: sp.landmark,
             draw: (c) => {
-              if (customLandmarks.has(sp.landmark)) {
-                drawStoryLandmark(c, sp.landmark, sp.x, sp.y, 3, t, bSeason);
-              } else if (S && S.drawLandmark) {
-                S.drawLandmark(c, sp.landmark, sp.x, sp.y, 3, t, bSeason);
-              }
-              if (doorAnim > 0.02) {
-                drawStoryOpenDoor(c, sp.landmark, sp.x, sp.y, 3, doorAnim);
+              S.drawLandmark(c, sp.landmark, sp.x, sp.y, 3, t, bSeason);
+              if (doorAnim > 0.02 && S.drawBuildingOpenDoor) {
+                S.drawBuildingOpenDoor(c, sp.landmark, sp.x, sp.y, 3, doorAnim);
               }
             },
           });
@@ -3516,41 +3253,84 @@
         const img = getThumbImage(sp.thumbSrc);
         renderList.push({
           x: sp.x,
-          y: sp.y,
-          draw: (c) => drawNanoPhotoEasel(c, sp, img),
+          y: sp.postFootY, cover: sp,
+          draw: (c) => drawPhotoEasel(c,sp,img),
         });
-      } else if (sp.kind === "story" && sp.storyId === "diary" && !(story && story.diaryFound)) {
-        renderList.push({
-          x: sp.x,
-          y: sp.y,
-          draw: (c) => {
-            if (S && S.drawDiaryPickup) {
-              S.drawDiaryPickup(c, sp.x, sp.y, 2.4, t);
-            } else {
+      } else if (sp.kind === "story") {
+        if (sp.storyId === "diary" && !(story && story.diaryFound)) {
+          renderList.push({
+            x: sp.x,
+            y: sp.y,
+            draw: (c) => {
+              if (S && S.drawDiaryPickup) {
+                S.drawDiaryPickup(c, sp.x, sp.y, 2.4, t);
+              } else {
+                const bob = Math.round(Math.sin(t * 5) * 3);
+                c.fillStyle = "#3d1c24";
+                c.fillRect(sp.x - 10, sp.y - 16 + bob, 20, 16);
+                c.fillStyle = "#c94a63";
+                c.fillRect(sp.x - 8, sp.y - 14 + bob, 16, 12);
+                c.fillStyle = "#ffe066";
+                c.fillRect(sp.x - 2, sp.y - 10 + bob, 4, 4);
+              }
+            },
+          });
+        } else if (sp.storyId === "bonya" && !(story && story.bonya) && S.drawPuppy) {
+          // Боня весело гуляет по весенней полянке ещё до того, как её погладят!
+          const ang = t * 1.15;
+          const bx = Math.round(sp.x + Math.cos(ang) * 26);
+          const by = Math.round(sp.y + Math.sin(ang) * 14);
+          const vx = -Math.sin(ang);
+          const vy = Math.cos(ang) * 0.55;
+          const bDir = Math.abs(vx) >= Math.abs(vy) ? (vx < 0 ? "left" : "right") : (vy < 0 ? "up" : "down");
+          renderList.push({
+            x: bx,
+            y: by,
+            draw: (c) => S.drawPuppy(c, bx, by, 2.8, t, { dir: bDir, moving: true, phase: t * 12 }),
+          });
+        } else if (sp.storyId === "july_bench" && story && story.july === 2 && (o.activeQuestId === undefined || o.activeQuestId === "q-kb")) {
+          renderList.push({
+            x: sp.x,
+            y: sp.y - 1,
+            draw: (c) => {
               const bob = Math.round(Math.sin(t * 5) * 3);
-              c.fillStyle = "#3d1c24";
-              c.fillRect(sp.x - 10, sp.y - 16 + bob, 20, 16);
-              c.fillStyle = "#c94a63";
-              c.fillRect(sp.x - 8, sp.y - 14 + bob, 16, 12);
-              c.fillStyle = "#ffe066";
-              c.fillRect(sp.x - 2, sp.y - 10 + bob, 4, 4);
-            }
-          },
-        });
+              S.drawPixelHeart(c, sp.x - 8, sp.y - 42 + bob, 2, "#ff4d6d", "#ffe07d");
+            },
+          });
+        }
       } else if (sp.kind === "finale") {
         renderList.push({
           x: sp.x,
           y: sp.y,
-          draw: (c) => S && S.drawHeartGate && S.drawHeartGate(c, sp.x, sp.y, 3, t),
+          draw: (c) => S.drawHeartGate(c, sp.x, sp.y, 3, t),
         });
       }
     }
 
-    if (Array.isArray(o.actors)) {
-      o.actors.forEach((act) => renderList.push(act));
+    // Светящиеся пиксельные предметы 4 уютных побочных заданий
+    if (!o.hideSideQuestItems && sideQuestItems.length) {
+      const colSet = o.collectedSideQuestItems || collectedSideQuestIds;
+      for (let i = 0; i < sideQuestItems.length; i++) {
+        const sqi = sideQuestItems[i];
+        if (isSideQuestItemInSet(sqi.id, colSet)) continue;
+        if (sqi.x < snapCamX - 48 || sqi.x > snapCamX + vw + 48 || sqi.y < snapCamY - 48 || sqi.y > snapCamY + vh + 64) continue;
+        renderList.push({
+          x: sqi.x,
+          y: sqi.y,
+          draw: (c) => drawSingleSideQuestItem(c, sqi, t),
+        });
+      }
     }
 
-    // 5. Живые прохожие и друзья в 7 регионах путешествия (0 жёстких коллайдеров)
+    let actorReveal = null;
+    if (Array.isArray(o.actors)) {
+      for (const act of o.actors) {
+        renderList.push(act);
+        if (act.revealAnchors) actorReveal = { anchors: act.revealAnchors, y: act.y };
+      }
+    }
+
+    // Живые жители города и парка (27 NPC, Y-сортировка + фрустум-отсечение, 0 жёстких коллайдеров!)
     if (!o.hideNpcs && S && S.drawNpcCharacter && worldNpcs.length) {
       const nMinX = snapCamX - 72;
       const nMaxX = snapCamX + vw + 72;
@@ -3561,45 +3341,45 @@
         const nx = n.cx + n.dodgeX;
         const ny = n.cy + n.dodgeY;
         if (nx < nMinX || nx > nMaxX || ny < nMinY || ny > nMaxY) continue;
-        const mode = n.mode || n.homeSeason || seasonAt(nx, ny);
-        const drawDir = n.facingOverride || n.dir || "down";
-        const bx = 2 * Math.round(nx / 2);
-        const by = 2 * Math.round(ny / 2);
+        // Clothing belongs to the walker, not to the pixel currently under a shoe.
+        const mode = n.mode || n.homeSeason;
+        const point=o.frame ? o.frame.point(nx,ny) : {x:nx,y:ny};
+        const bx=2*Math.round(nx/2), by=2*Math.round(ny/2);
         renderList.push({
           x: nx,
           y: Math.round(ny),
           draw: (c) => {
-            S.drawNpcCharacter(c, n.preset, bx, by, 2, n.frame, mode, drawDir);
+            c.save(); c.translate(point.x-bx,point.y-by);
+            if (window.__mdReportActor) window.__mdReportActor(`npc:${n.id}`, point.x, point.y, 58, true);
+            if (window.__mdIsSpeakerNpc && window.__mdIsSpeakerNpc(n.id) && window.__mdDrawSpeakerBackGlow) {
+              window.__mdDrawSpeakerBackGlow(c, bx, by, "npc", t, 2);
+            }
+            S.drawNpcCharacter(c, n.preset, bx, by, 2, n.frame, mode, n.dir);
             if (n.bubble && Math.sin(t * 1.05 + i * 1.7) > 0.38 && S.drawNpcBubble) {
               S.drawNpcBubble(c, bx, by - 54, n.bubble, t + i * 0.4);
             }
+            c.restore();
           },
         });
       }
     }
 
     renderList.sort((a, b) => a.y - b.y);
+    const reveal = configureReveals(renderList, actorReveal, t);
     for (let i = 0; i < renderList.length; i++) {
-      renderList[i].draw(pctx);
+      const entry = renderList[i];
+      if (reveal && entry.depthMix) drawWithDepthReveal(pctx, entry, reveal, sx, sy, snapCamX, snapCamY);
+      else if (entry === couple && pairWarmth > .02) drawLitPair(pctx, entry, pairWarmth);
+      else entry.draw(pctx);
     }
-
-    // 6. Порывы ветра, весенне-летние птицы и капли осеннего дождя в мировых координатах (WorldWind)
-    if (WW) {
-      if (typeof WW.draw === "function") {
-        WW.draw(pctx, snapCamX, snapCamY, vw, vh, t, seasonAt, isCalm || weatherQuality >= 4);
-      }
-      if (typeof WW.birds === "function") {
-        WW.birds(pctx, snapCamX, snapCamY, vw, vh, t, seasonAt, isCalm);
-      }
-      if (typeof WW.drops === "function") {
-        WW.drops(pctx, snapCamX, snapCamY, vw, vh, t, rainLevel, seasonAt, weatherQuality, isCalm);
-      }
-    }
+    window.WorldWind?.draw?.(pctx,snapCamX,snapCamY,vw,vh,t,seasonAt,sceneWindCalm || o.weatherStep===4);
+    window.WorldWind?.birds(pctx,snapCamX,snapCamY,vw,vh,t,seasonAt,sceneWindCalm);
+    window.WorldWind?.drops(pctx,snapCamX,snapCamY,vw,vh,t,rainLevel,seasonAt,o.weatherStep || 1,sceneWindCalm);
 
     pctx.restore();
   }
 
-  /* -------------------- Подписи 1:1 (CrispText), 8-направленный компас и погода -------------------- */
+  /* -------------------- Подписи 1:1 (CrispText), 8-направленный пиксельный компас и сезонные частицы -------------------- */
   const COMPASS_CARD_E = [
     "......OO.....",
     "......OGO....",
@@ -3652,6 +3432,7 @@
     let gw = 0;
     let sample = null;
     if (!isDiag) {
+      // 0: E (13x11), 2: S (11x13), 4: W (13x11), 6: N (11x13)
       const bh = COMPASS_CARD_E.length;
       const bw = COMPASS_CARD_E[0].length;
       if (d === 0) {
@@ -3668,12 +3449,18 @@
         sample = (x, y) => COMPASS_CARD_E[x][bw - 1 - y];
       }
     } else {
+      // 1: SE, 3: SW, 5: NW, 7: NE (12x12)
       const bs = COMPASS_DIAG_SE.length;
       gw = bs; gh = bs;
-      if (d === 1) sample = (x, y) => COMPASS_DIAG_SE[y][x];
-      else if (d === 3) sample = (x, y) => COMPASS_DIAG_SE[y][bs - 1 - x];
-      else if (d === 5) sample = (x, y) => COMPASS_DIAG_SE[bs - 1 - y][bs - 1 - x];
-      else sample = (x, y) => COMPASS_DIAG_SE[bs - 1 - y][x];
+      if (d === 1) {
+        sample = (x, y) => COMPASS_DIAG_SE[y][x];
+      } else if (d === 3) {
+        sample = (x, y) => COMPASS_DIAG_SE[y][bs - 1 - x];
+      } else if (d === 5) {
+        sample = (x, y) => COMPASS_DIAG_SE[bs - 1 - y][bs - 1 - x];
+      } else {
+        sample = (x, y) => COMPASS_DIAG_SE[bs - 1 - y][x];
+      }
     }
     const ox = Math.round((cx - (gw * u) * 0.5) / u) * u;
     const oy = Math.round((cy - (gh * u) * 0.5) / u) * u;
@@ -3710,85 +3497,92 @@
     }
   }
 
+  const quietWeather = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   function drawOverlay(ctx, camX, camY, vw, vh, t, opts) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
     const CT = (!o.skipCrispText && window.CrispText) ? window.CrispText : null;
     const story = o.story || null;
-    const snapCamX = Math.floor(camX / 2) * 2;
-    const snapCamY = Math.floor(camY / 2) * 2;
-    const isCalm = Boolean(o.calm || (quietWeather && quietWeather.matches));
-    const weatherStep = Math.max(1, typeof o.quality === "number" ? o.quality : ((o && o.weatherStep) || 1));
-    const minX = snapCamX - 220;
-    const maxX = snapCamX + vw + 220;
-    const minY = snapCamY - 140;
+    const snapCamX = camX, snapCamY = camY;
+    const minX = snapCamX - 200;
+    const maxX = snapCamX + vw + 200;
+    const minY = snapCamY - 120;
     const maxY = snapCamY + vh + 420;
 
-    // Чистая одиночная подпись строго внутри видимого экрана (без обрезки у краёв и без перекрытия передним зданием!)
-    const putLabel = (wx, wy, text, color, size, ownerDepthY) => {
-      if (!CT || !text) return;
-      const marginX = Math.max(48, Math.min(126, text.length * 4 + 16));
-      if (wx < snapCamX + marginX || wx > snapCamX + vw - marginX
-          || wy < snapCamY + 26 || wy > snapCamY + vh - 34) {
-        return;
+    const putLabel = (wx, wy, text, color, size) => {
+      if (CT) {
+        CT.label(wx, wy, text, { color: color || "#ffffff", size: size || 12, outline: "#261a14" });
       }
-      if (typeof ownerDepthY === "number" && isNameOccluded(wx, wy, ownerDepthY)) {
-        return;
-      }
-      CT.label(wx, wy, text, { color: color || "#ffffff", size: size || 12, outline: "#261a14" });
     };
 
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
-      if (it.kind === "city_sign") {
-        putLabel(it.x, it.y - 66, it.text, "#ffe89e", 12, it.y);
-      } else if (it.kind === "campfire") {
-        putLabel(it.x, it.y + 28, "Орлятский круг", "#ffd89b", 12, it.y + 12);
-      } else if (it.kind === "phone_booth") {
-        putLabel(it.x + 4, it.y - 74, "Связь сквозь города", "#dff2ff", 12, it.y);
-      } else if (it.kind === "brugge_house" && it.variant === 2) {
-        putLabel(it.x, it.y - 148, "Набережная Брюгге", "#fff0cf", 12, it.y);
-      } else if (it.kind === "shamanka_rock") {
-        putLabel(it.x, it.y - 112, "Скала Шаманка · Байкал", "#c7f8ff", 12, it.y);
-      } else if (it.kind === "moscow_city_tower") {
-        putLabel(it.x, it.y - 252, "Москва-Сити", "#bfefff", 12, it.y);
-      } else if (it.kind === "kremlin_tower") {
-        putLabel(it.x, it.y - 252, "Красная площадь", "#ffd7a8", 12, it.y);
+      if (it.kind === "year_sign") {
+        putLabel(it.x, it.y - 31, it.text || "2026", "#ffe2a2", 12);
+      } else if (it.kind === "yasnaya_tower" && (it.variant || 0) === 0) {
+        putLabel(it.x, it.y - 305, "Ясная поляна", "#ffe4a8", 12);
       } else if (it.kind === "park_fountain") {
-        putLabel(it.x, it.y + 42, "Закатный бульвар Йошкар-Олы", "#fff0c7", 12, it.y + 16);
+        putLabel(it.x, it.y + 42, "Бульвар 75-летия Победы", "#eef8ff", 12);
       } else if (it.kind === "kiosk") {
         const kLbl = it.kioskKind === "flowers" ? "Цветы" : (it.kioskKind === "bakery" ? "Пекарня" : "Кофе с собой");
-        putLabel(it.x, it.y - 126, kLbl, "#fff1c7", 12, it.y);
+        putLabel(it.x, it.y - 126, kLbl, "#fff1c7", 12);
       }
     }
 
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
-      if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY) continue;
+      if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY + (sp.landmark === "kb_shop" ? 260 : 0)) continue;
       const isNear = o.nearSpotId === sp.id;
       if (isNear && (sp.kind === "chest" || sp.kind === "story" || sp.kind === "finale")) continue;
       if (sp.kind === "chest") {
-        putLabel(sp.x, sp.y + 22, sp.label, isNear ? "#ffe066" : "#f5f4f0", 12, sp.y + 4);
+        const theme=chestTheme(sp.monthIdx);
+        putLabel(sp.x,sp.y+22,theme ? sp.label+" · Испытание" : sp.label,isNear?"#ffe066":theme?theme.light:"#f5f4f0",12);
       } else if (sp.kind === "building" && !sp.isPavilion) {
-        let topOff = 212;
-        if (sp.landmark === "yoshkar_visit") topOff = 230;
-        else if (sp.landmark === "orlyonok_flag") topOff = 228;
-        else if (sp.landmark === "distance_ny") topOff = 216;
-        else if (sp.landmark === "irkutsk_baikal") topOff = 198;
-        else if (sp.landmark === "moscow_trip") topOff = 210;
-        else if (sp.landmark === "yoshkar_home") topOff = 204;
+        const topOff = sp.landmark === "kb_shop"
+          ? 645
+          : (sp.landmark === "dasha_house" ? 282 : (sp.landmark === "gym" ? 246 : 238));
         const by = Math.round(sp.y - topOff);
-        // Никаких тяжёлых прямоугольников CT.box и липких обрезанных краёв!
-        putLabel(sp.x, by, sp.label, isNear ? "#ffe066" : "#fff5db", 12, sp.y);
-      } else if (sp.kind === "story" && sp.storyId === "diary" && !(story && story.diaryFound)) {
-        putLabel(sp.x, sp.y - 34, sp.label, "#ffe066", 12, sp.y);
+        const boxX = sp.landmark === "gym" ? (sp.x - 54) : sp.x;
+        const inView = boxX >= snapCamX + 64 && boxX <= snapCamX + vw - 64 && by >= snapCamY + 26 && by <= snapCamY + vh - 36;
+        if (CT) {
+          if (sp.landmark === "kb_shop" && sp.x >= snapCamX + 48 && sp.x <= snapCamX + vw - 48 && sp.y - 72 >= snapCamY + 24 && sp.y - 72 <= snapCamY + vh - 24) {
+            CT.label(sp.x - 16, sp.y - 72, "Красное", { color: "#e02a2a", size: 12, outline: "#3a0d0d", align: "right" });
+            CT.label(sp.x - 14, sp.y - 72, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
+          } else if (sp.landmark === "gym" && boxX >= snapCamX + 48 && boxX <= snapCamX + vw - 48 && sp.y - 139 >= snapCamY + 24 && sp.y - 139 <= snapCamY + vh - 24) {
+            CT.label(sp.x - 54, sp.y - 139, "фитнес-клуб", { color: "#fff5d6", size: 12, outline: "#5c1218" });
+          }
+          if (inView) {
+            putLabel(boxX, by, sp.label, isNear ? "#ffe066" : "#fff5db", 12);
+          }
+        }
+      } else if (sp.kind === "story") {
+        const aq = o.activeQuestId;
+        const showLbl =
+          (sp.storyId === "diary" && !(story && story.diaryFound))
+          || (sp.storyId === "bonya" && !(story && story.bonya) && (aq === undefined || aq === "q-bonya"))
+          || (sp.storyId === "july_bench" && story && story.july === 2 && (aq === undefined || aq === "q-kb"));
+        if (showLbl) {
+          const ly = sp.storyId === "diary" ? sp.y - 34 : sp.y - 44;
+          putLabel(sp.x, ly, sp.label, (isNear || sp.storyId === "diary") ? "#ffe066" : "#fff5db", 12);
+        }
       } else if (sp.kind === "finale") {
-        putLabel(sp.x, sp.y + 28, sp.label, "#ffe066", 12, sp.y + 6);
+        putLabel(sp.x, sp.y + 28, sp.label, "#ffe066", 12);
       }
     }
 
-    // 8-направленный пиксельный компас к текущей цели маршрута
+    // Подсказки к ближайшим предметам побочных заданий
+    if (!o.hideSideQuestItems && sideQuestItems.length && CT) {
+      const colSet = o.collectedSideQuestItems || collectedSideQuestIds;
+      for (let i = 0; i < sideQuestItems.length; i++) {
+        const sqi = sideQuestItems[i];
+        if (isSideQuestItemInSet(sqi.id, colSet)) continue;
+        if (sqi.x < minX || sqi.x > maxX || sqi.y < minY || sqi.y > maxY) continue;
+        if (o.nearSideQuestItemId !== sqi.id) putLabel(sqi.x, sqi.y - 26, sqi.label, "#fff5db", 12);
+      }
+    }
+
+    // Пиксельный 8-направленный компас за экраном (БЕЗ ctx.rotate!) + золотая прыгающая стрелка 12x10 прямо над целью на экране!
     if (o.waypoint && typeof o.waypoint.x === "number" && typeof o.waypoint.y === "number") {
       const wx = o.waypoint.x;
       const wy = o.waypoint.y;
@@ -3818,18 +3612,23 @@
       }
     }
 
-    // Атмосферные сезонные частицы по текущему региону камеры (в осени листья падают с крон через WorldWind!)
-    if (isCalm) return;
+    // Атмосферные сезонные частицы по текущему району камеры (с поддержкой настройки плотности погоды)
+    // Outdoor weather is decorative. Keep navigation markers and world art
+    // intact, but spare a reduced-motion player the full-screen particle drift.
+    if (quietWeather?.matches) return;
     const curSeason = seasonAt(snapCamX + vw / 2, snapCamY + vh / 2);
-    if (curSeason === "autumn") return;
+    if(curSeason==="autumn")return;
     const camPar = 0.00024;
+    const weatherStep = Math.max(1, (o && o.weatherStep) || 1);
     WEATHER.forEach((p, wIdx) => {
       if (weatherStep > 1 && (wIdx % weatherStep !== 0)) return;
+      // Keep the existing snowfall/parallax system. At most seven rather
+      // than 26 close flakes, drifting slowly through the foreground.
       const closeSnow = curSeason === "winter" && p.layer === 2;
-      if (closeSnow && Math.floor(wIdx / 3) % 4 !== 0) return;
-      const fall = closeSnow ? p.speed * 0.58 : p.speed;
+      if (closeSnow && Math.floor(wIdx/3) % 4 !== 0) return;
+      const fall = closeSnow ? p.speed*.58 : p.speed;
       const parScale = 0.45 + p.layer * 0.35;
-      const swayAmp = curSeason === "spring" ? 0.022 : 0.015;
+      const swayAmp = curSeason === "autumn" ? 0.026 : (curSeason === "spring" ? 0.022 : 0.015);
       const camShiftX = -(snapCamX * camPar * parScale);
       const camShiftY = -(snapCamY * camPar * parScale);
       const fx = ((((p.x + camShiftX + t * p.drift + Math.sin(t * (1.15 + p.layer * 0.25) + p.phase) * swayAmp) % 1) + 1) % 1);
@@ -3857,9 +3656,11 @@
           ctx.fillRect(sx, sy, 2, 2);
         }
       } else if (curSeason === "spring") {
-        ctx.fillStyle = p.variant % 2 === 0 ? "rgba(255, 168, 198, 0.88)" : "rgba(255, 196, 216, 0.86)";
+        const cMain = p.variant % 2 === 0 ? "rgba(255, 168, 198, 0.88)" : "rgba(255, 196, 216, 0.86)";
+        const cHi = "rgba(255, 246, 250, 0.92)";
+        ctx.fillStyle = cMain;
         ctx.fillRect(sx, sy, spinFrame % 2 ? 4 : 3, 2);
-        ctx.fillStyle = "rgba(255, 246, 250, 0.92)";
+        ctx.fillStyle = cHi;
         ctx.fillRect(sx + 1, sy - 1, 2, 1);
       } else if (curSeason === "summer") {
         if (p.variant < 2) {
@@ -3877,11 +3678,11 @@
           ctx.fillStyle = `rgba(255, 246, 196, ${moteA.toFixed(2)})`;
           ctx.fillRect(sx, sy, 2, 2);
         }
-      }
+      } // Autumn leaves belong to individual trees, including near district borders.
     });
   }
 
-  /* -------------------- Пиксельная мини-карта всех 7 регионов -------------------- */
+  /* -------------------- Пиксельная мини-карта открытого города -------------------- */
   function buildMinimapBase(mw, mh) {
     const c = document.createElement("canvas");
     c.width = mw;
@@ -3891,7 +3692,7 @@
     const seasonCol = {
       winter: "#dce8f7",
       spring: "#a6db63",
-      summer: "#468f33",
+      summer: "#428a30",
       autumn: "#d99b43",
     };
     const step = 2;
@@ -3900,25 +3701,20 @@
       for (let x = 0; x < mw; x += step) {
         const wx = ((x + 1) / mw) * W;
         const rt = roadTypeAt(wx, wy);
-        const wi = waterInfoAt(wx, wy);
         if (rt === "bridge") {
-          mctx.fillStyle = "#c97b5f";
+          mctx.fillStyle = "#b87a44";
         } else if (rt === "plaza") {
           mctx.fillStyle = "#f2c94c";
         } else if (rt === "blvd" || rt === "blvd_curb") {
-          mctx.fillStyle = "#e08d63";
+          mctx.fillStyle = "#d98c6c";
         } else if (rt === "avenue") {
           mctx.fillStyle = "rgba(245, 238, 220, 0.92)";
         } else if (rt === "side") {
           mctx.fillStyle = "rgba(232, 220, 194, 0.72)";
-        } else if (wi) {
-          mctx.fillStyle = wi.kind === "baikal" ? "#3cc2de" : "#2b8ab3";
-        } else if (wx <= 2400 && wy > blackSeaShoreY(wx) - 56) {
-          mctx.fillStyle = "#ebd09c";
-        } else if (wx > baikalShoreX(wy) - 92 && wy >= 220 && wy <= 880) {
-          mctx.fillStyle = "#d9c6a0";
+        } else if (waterDepthAt(wx, wy) > 0) {
+          mctx.fillStyle = "#48a6c7";
         } else {
-          mctx.fillStyle = seasonCol[seasonAt(wx, wy)] || "#468f33";
+          mctx.fillStyle = seasonCol[seasonAt(wx, wy)] || "#428a30";
         }
         mctx.fillRect(x, y, step, step);
       }
@@ -3936,23 +3732,19 @@
     }
     ctx.drawImage(minimapBaseCanvas, 0, 0);
 
+    // Маркеры зданий и сундуков
     const opened = (info && info.opened) || new Set();
     spots.forEach((sp) => {
       const mx = Math.round(sp.x * sx);
       const my = Math.round(sp.y * sy);
-      if (sp.kind === "building" && !sp.isPavilion) {
+      if (sp.kind === "building") {
         ctx.fillStyle = "#261a14";
         ctx.fillRect(mx - 4, my - 4, 8, 8);
-        ctx.fillStyle = "#ff9b42";
+        ctx.fillStyle = sp.landmark === "kb_shop" ? "#e02a2a" : "#ff9b42";
         ctx.fillRect(mx - 3, my - 3, 6, 6);
       } else if (sp.kind === "chest") {
         ctx.fillStyle = opened.has(sp.monthIdx) ? "#63d471" : "#ffe066";
         ctx.fillRect(mx - 2, my - 2, 4, 4);
-      } else if (sp.kind === "finale") {
-        ctx.fillStyle = "#261a14";
-        ctx.fillRect(mx - 4, my - 4, 8, 8);
-        ctx.fillStyle = "#ff4d6d";
-        ctx.fillRect(mx - 3, my - 3, 6, 6);
       } else if (sp.kind === "story" && sp.storyId === "diary" && info && info.diaryPending) {
         ctx.fillStyle = "#261a14";
         ctx.fillRect(mx - 4, my - 4, 8, 8);
@@ -3961,16 +3753,17 @@
       }
     });
 
-    // Припаркованная Lamborghini
+    // Припаркованная машина
     if (info && info.carPos && !info.driving) {
       const cx = Math.round(info.carPos.x * sx);
       const cy = Math.round(info.carPos.y * sy);
-      ctx.fillStyle = "#1a1420";
+      ctx.fillStyle = "#ffffff";
       ctx.fillRect(cx - 3, cy - 3, 6, 6);
-      ctx.fillStyle = "#f2b838";
+      ctx.fillStyle = "#c23b4a";
       ctx.fillRect(cx - 2, cy - 2, 4, 4);
     }
 
+    // Выбранная GPS-цель
     if (info && info.waypoint) {
       const gx = Math.round(info.waypoint.x * sx);
       const gy = Math.round(info.waypoint.y * sy);
@@ -3980,6 +3773,7 @@
       ctx.fillRect(gx - 3, gy - 3, 6, 6);
     }
 
+    // Игрок (яркая розовая точка с обводкой)
     if (info && typeof info.px === "number") {
       const px = Math.round(info.px * sx);
       const py = Math.round(info.py * sy);
@@ -3992,220 +3786,500 @@
     }
   }
 
-  /* -------------------- Живые жители и друзья 7 регионов (19 уникальных NPC) -------------------- */
+  /* -------------------- 4 уютных побочных задания и пиксельные находки -------------------- */
+  const SIDE_QUESTS = [
+    {
+      id: "sq_glasses",
+      npcId: "w5",
+      npcName: "Дедушка Николай",
+      title: "Очки дедушки",
+      need: 1,
+      itemIds: ["sq_glasses_item"],
+      itemKind: "glasses",
+      hint: "Очки лежат рядом со скамейкой на зимней аллее в Медведево.",
+      thanksLine: "Ох, нашли мои очки! Спасибо, золотые мои — сразу весь мир стал ярче!",
+      rewardText: "Дедушка Николай счастлив!",
+    },
+    {
+      id: "sq_croissant",
+      npcId: "au1",
+      npcName: "Бабушка Нина",
+      title: "Свежий круассан",
+      need: 1,
+      itemIds: ["sq_croissant_item"],
+      itemKind: "croissant",
+      hint: "Загляни к пекарне на бульваре и возьми тёплый круассан.",
+      thanksLine: "Ах, какой аромат! Спасибо, милые мои, пусть ваш дом всегда пахнет уютом!",
+      rewardText: "Бабушка Нина благодарит вас!",
+    },
+    {
+      id: "sq_maple_leaves",
+      npcId: "su3",
+      npcName: "Художница Алина",
+      title: "3 кленовых листа",
+      need: 3,
+      itemIds: ["sq_leaf_1", "sq_leaf_2", "sq_leaf_3"],
+      itemKind: "maple_leaf",
+      hint: "Найди 3 ярких осенних листа в парке слева от площади.",
+      thanksLine: "Какие огненные листья! Я обязательно нарисую ваш портрет в этом октябре!",
+      rewardText: "Алина собрала гербарий!",
+    },
+    {
+      id: "sq_water",
+      npcId: "sp6",
+      npcName: "Спортсменка Полина",
+      title: "Бутылка воды",
+      need: 1,
+      itemIds: ["sq_water_item"],
+      itemKind: "water_bottle",
+      hint: "Полина забыла воду у магазина «К&Б» на летнем бульваре.",
+      thanksLine: "Спасли мою тренировку! Бежим к новым рекордам вместе!",
+      rewardText: "Полина снова в тонусе!",
+    },
+  ];
+
+  const sideQuestItems = [
+    { id: "sq_glasses_item", questId: "sq_glasses", kind: "glasses", label: "Очки дедушки", x: 1372, y: 766 },
+    { id: "sq_croissant_item", questId: "sq_croissant", kind: "croissant", label: "Свежий круассан", x: 2178, y: 1756 },
+    { id: "sq_leaf_1", questId: "sq_maple_leaves", kind: "maple_leaf", label: "Кленовый лист", x: 1210, y: 1965 },
+    { id: "sq_leaf_2", questId: "sq_maple_leaves", kind: "maple_leaf", label: "Кленовый лист", x: 960, y: 2140 },
+    { id: "sq_leaf_3", questId: "sq_maple_leaves", kind: "maple_leaf", label: "Кленовый лист", x: 1468, y: 2112 },
+    { id: "sq_water_item", questId: "sq_water", kind: "water_bottle", label: "Бутылка воды", x: 2566, y: 1758 },
+  ];
+
+  const collectedSideQuestIds = new Set();
+
+  function isSideQuestItemInSet(id, colSet) {
+    if (!colSet) return false;
+    if (typeof colSet.has === "function") return colSet.has(id);
+    if (Array.isArray(colSet)) return colSet.includes(id);
+    return Boolean(colSet[id]);
+  }
+
+  function getSideQuests() {
+    return SIDE_QUESTS.map((q) => ({ ...q, itemIds: q.itemIds.slice() }));
+  }
+
+  function getSideQuestItems() {
+    return sideQuestItems.map((it) => ({ ...it }));
+  }
+
+  function isSideQuestItemCollected(id) {
+    return collectedSideQuestIds.has(id);
+  }
+
+  function setCollectedSideQuestItems(ids) {
+    collectedSideQuestIds.clear();
+    if (!ids) return;
+    if (Array.isArray(ids) || ids instanceof Set) {
+      for (const id of ids) collectedSideQuestIds.add(id);
+    } else if (typeof ids === "object") {
+      for (const k of Object.keys(ids)) if (ids[k]) collectedSideQuestIds.add(k);
+    }
+  }
+
+  function resetSideQuestItems() {
+    collectedSideQuestIds.clear();
+  }
+
+  function findNearSideQuestItem(wx, wy, colSet) {
+    const set = colSet || collectedSideQuestIds;
+    let best = null;
+    let bestD = 54;
+    for (let i = 0; i < sideQuestItems.length; i++) {
+      const it = sideQuestItems[i];
+      if (isSideQuestItemInSet(it.id, set)) continue;
+      const d = Math.hypot(wx - it.x, wy - it.y);
+      if (d < bestD) {
+        bestD = d;
+        best = it;
+      }
+    }
+    return best ? { ...best } : null;
+  }
+
+  function collectSideQuestItem(id) {
+    const found = sideQuestItems.find((it) => it.id === id);
+    if (!found) return null;
+    collectedSideQuestIds.add(id);
+    return { ...found };
+  }
+
+  function drawSingleSideQuestItem(ctx, it, t) {
+    const bob = Math.round(Math.sin((t || 0) * 3.8 + it.x * 0.05) * 2) * 2;
+    const cx = Math.round(it.x / 2) * 2;
+    const footY = Math.round(it.y / 2) * 2;
+    const u = 2;
+    const S = window.PixelSprites;
+    if (S && S.drawUnifiedShadowWorld) {
+      S.drawUnifiedShadowWorld(ctx, cx, footY, u, { kind: "oval", rx: 6, ry: 2, castY: 2, yBase: 0 });
+    } else {
+      ctx.fillStyle = "rgba(18, 24, 42, 0.26)";
+      ctx.fillRect(cx - 10, footY - 2, 22, 6);
+    }
+
+    // Мягкое тёплое пиксельное сияние под находкой
+    const pulse = (Math.sin((t || 0) * 5.2 + it.y * 0.03) + 1) * 0.5;
+    ctx.fillStyle = `rgba(255, 226, 118, ${(0.22 + pulse * 0.22).toFixed(2)})`;
+    ctx.fillRect(cx - 12, footY - 18 + bob, 24, 16);
+    const px = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(cx + dx * u, footY + (-12 + dy) * u + bob, w * u, h * u);
+    };
+
+    if (it.kind === "glasses") {
+      // Пиксельные очки в тёплой оправе
+      px(-6, 1, 5, 4, "#2c2230");
+      px(1, 1, 5, 4, "#2c2230");
+      px(-1, 2, 2, 1, "#2c2230");
+      px(-5, 2, 3, 2, "#8fd6ff");
+      px(2, 2, 3, 2, "#8fd6ff");
+      px(-5, 2, 1, 1, "#e8f8ff");
+      px(2, 2, 1, 1, "#e8f8ff");
+      px(-6, 0, 2, 1, "#5c4230");
+      px(4, 0, 2, 1, "#5c4230");
+    } else if (it.kind === "croissant") {
+      // Румяный золотистый круассан
+      px(-6, 2, 12, 3, "#4f2c16");
+      px(-5, 1, 10, 4, "#d98236");
+      px(-4, 0, 8, 3, "#f0a94d");
+      px(-2, 0, 4, 1, "#ffe08c");
+      px(-4, 2, 1, 2, "#9c5321");
+      px(0, 1, 1, 3, "#9c5321");
+      px(3, 2, 1, 2, "#9c5321");
+    } else if (it.kind === "maple_leaf") {
+      // Яркий осенний кленовый лист
+      px(-1, -1, 2, 6, "#54221b");
+      px(-3, 0, 6, 4, "#e04628");
+      px(-5, 1, 10, 2, "#f0682d");
+      px(-2, -1, 4, 2, "#ff8b38");
+      px(0, -2, 1, 2, "#ffc952");
+      px(-2, 1, 2, 2, "#ffaa3b");
+      px(0, 4, 1, 2, "#54221b");
+    } else if (it.kind === "water_bottle") {
+      // Прохладная спортивная бутылка воды
+      px(-2, -2, 4, 2, "#2c4673");
+      px(-1, -2, 2, 1, "#4aa6eb");
+      px(-3, 0, 6, 7, "#243a59");
+      px(-2, 1, 4, 5, "#6ec8ff");
+      px(-2, 1, 1, 4, "#dff4ff");
+      px(-2, 3, 4, 2, "#3580c4");
+    }
+
+    // Блестящие пиксельные искорки вокруг предмета
+    const spPhase = Math.floor((t || 0) * 4 + it.x) % 4;
+    if (spPhase === 0 || spPhase === 2) {
+      px(-7, -2, 1, 1, "#fff8d6");
+      px(6, 0, 1, 1, "#ffe066");
+    } else {
+      px(6, -3, 1, 1, "#fff8d6");
+      px(-6, 4, 1, 1, "#ffe066");
+    }
+  }
+
+  function drawSideQuestItems(ctx, camX, camY, vw, vh, t, colSet) {
+    const set = colSet || collectedSideQuestIds;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let i = 0; i < sideQuestItems.length; i++) {
+      const it = sideQuestItems[i];
+      if (isSideQuestItemInSet(it.id, set)) continue;
+      if (it.x < camX - 48 || it.x > camX + vw + 48 || it.y < camY - 48 || it.y > camY + vh + 64) continue;
+      drawSingleSideQuestItem(ctx, it, t);
+    }
+    ctx.restore();
+  }
+
+  /* -------------------- Живые жители открытого города (27 уникальных NPC) -------------------- */
   let worldNpcs = [];
-  const NPC_WALK_CYCLE = [1, 0, 2, 0];
 
   function buildWorldNpcs() {
     const specs = [
-      // Регион 1: ВДЦ «Орлёнок» · лагерь «Звёздный» (1 ноября 2024, 3 NPC)
+      // Зимнее Медведево (NW, 7 уникальных NPC)
       {
-        id: "or1", name: "Алина", preset: "alina", mode: "autumn",
-        pts: [[720, southRoadY(720) + 52], [1040, southRoadY(1040) + 52]], speed: 28,
+        id: "w1", name: "Бабушка Галина", preset: "babushka_galina",
+        pts: [[780, northRoadY(780) - 48], [1020, northRoadY(1020) - 48]], speed: 24,
         quotes: [
-          "Первого ноября в «Звёздном» такой тёплый морской вечер — самые судьбоносные встречи начинаются именно здесь!",
-          "Чёрное море в «Орлёнке» шумит так мягко, что хочется запомнить эту смену навсегда.",
-          "Когда ветер с моря качает кипарисы, кажется, будто сам «Орлёнок» улыбается вам.",
+          "Снежок в Медведево сегодня такой пушистый! Гуляйте, родные.",
+          "Только шарфики не забывайте, ветерок с утра свежий.",
+          "Приятно видеть такую дружную и светлую пару на нашей улице.",
         ],
       },
       {
-        id: "or2", name: "Саша", preset: "sasha", mode: "autumn",
-        x: 505, y: 1938, dir: "left", bubble: "music",
+        id: "w2", name: "Варя", preset: "school_f1", mode: "winter", x: 516, y: 594, dir: "right", bubble: "chat",
         quotes: [
-          "В орлятском кругу у костра песни под гитару слышно до самого прибоя!",
-          "Присаживайтесь погреться к огню — искры сегодня летят прямо к созвездиям.",
-          "Лучшие воспоминания из «Звёздного» всегда пахнут морем и дымком вечернего костра.",
+          "У гимназии всегда так уютно зимой, правда?",
+          "Смотри, какие сугробы намело у крыльца!",
+          "Сегодня контрольной нет — можно спокойно погулять после уроков.",
         ],
       },
       {
-        id: "or3", name: "Оля", preset: "olya", mode: "autumn",
-        x: 965, y: 1956, dir: "left", bubble: "chat",
+        id: "w3", name: "Никита", preset: "school_m1", mode: "winter", x: 548, y: 594, dir: "left",
         quotes: [
-          "Какая вы светлая пара! Пусть ваша орлятская искра горит через любые города.",
-          "У корпуса «Звёздный» вечерами так уютно светятся панорамные окна.",
-          "Если пойдёте по западной дороге на север, окажетесь на снежной трассе расстояний!",
-        ],
-      },
-
-      // Регион 2: Йошкар-Ола ↔ Иркутск · Год на расстоянии и 30 декабря 2025 (3 NPC)
-      {
-        id: "ds1", name: "Бабушка Галина", preset: "babushka", mode: "winter",
-        pts: [[510, northRoadY(510) - 48], [760, northRoadY(760) - 48]], speed: 24,
-        quotes: [
-          "Четыре тысячи километров от Йошкар-Олы до Иркутска — не преграда, когда два сердца на связи!",
-          "Снежок сегодня пушистый, но ваши тёплые письма согревают всю эту зимнюю дорогу.",
-          "Берегите друг друга, родные — такую верность через всю страну редко встретишь.",
+          "Скоро снова к урокам, а вы уже успели погулять!",
+          "Мы с Варей спорим, когда весна доберётся до нашего двора.",
+          "У Королёвой сегодня вроде настроение нормальное… но лучше быть начеку!",
         ],
       },
       {
-        id: "ds2", name: "Егор", preset: "egor", mode: "winter",
-        pts: [[980, northRoadY(980) + 48], [1260, northRoadY(1260) + 48]], speed: 32,
+        id: "w4", name: "Егор", preset: "egor",
+        pts: [[westRoadX(780) + 46, 780], [westRoadX(1040) + 46, 1040]], speed: 34,
         quotes: [
-          "Пять часов разницы между Йошкар-Олой и Иркутском, а вы всё равно засыпали с сообщениями друг другу!",
-          "Вон там у дороги стоит тёплая телефонная будка — оттуда будто слышен ваш ночной смех.",
-          "Целый год расстояния сделал вашу встречу ещё драгоценнее.",
+          "Хороший морозный денёк — самое то пройтись по району.",
+          "На 30-й маршрутке до «Астрона» сейчас быстро долетите!",
+          "У меня в кармане запасные варежки — зима любит шутить.",
         ],
       },
       {
-        id: "ds3", name: "Соня", preset: "sonya", mode: "winter",
-        x: 805, y: 598, dir: "right", bubble: "heart",
+        id: "w5", name: "Дедушка Николай", preset: "ded_nikolay",
+        pts: [[1240, midRoadY(1240) - 48], [1500, midRoadY(1500) - 48]], speed: 24,
+        sideQuestId: "sq_glasses",
+        sideQuestLines: {
+          ask: "Ребята, выручайте старика! Потерял очки где-то у скамейки на зимней аллее…",
+          waiting: "Не видали мои очки? Они, вроде, у деревянной лавочки севернее остались.",
+          ready: "Ой, да это ж мои очки! Вот спасибо вам, родные, прямо выручили!",
+          done: "Теперь снова каждую снежинку вижу! Берегите друг друга, молодёжь!",
+        },
         quotes: [
-          "В предновогоднюю ночь тридцатого декабря сбываются самые заветные признания!",
-          "Гирлянды на этом домике горят специально ради того самого момента «Мы вместе!».",
-          "Загляните вдоль трассы — на снегу светятся три тёплых конверта сквозь километры.",
-        ],
-      },
-
-      // Регион 3: Встреча в Йошкар-Оле · Набережная Брюгге (3 NPC)
-      {
-        id: "yo1", name: "Катя", preset: "katya", mode: "spring",
-        pts: [[1640, 336], [2080, 336]], speed: 30,
-        quotes: [
-          "Набережная Брюгге сегодня как из сказки — добро пожаловать в Йошкар-Олу!",
-          "Разноцветные пряничные домики так красиво отражаются в воде канала Малой Кокшаги.",
-          "Весной прогулка по каменному мостику Брюгге вдвоём — настоящее маленькое чудо.",
+          "Берегите друг друга, ребята! Красивая вы пара.",
+          "Раньше на этой улице только тропинка была, а теперь целый городок!",
+          "Снег под ногами так славно хрустит — душа поёт.",
         ],
       },
       {
-        id: "yo2", name: "Илья", preset: "ilya", mode: "spring",
-        x: 2075, y: 636, dir: "right", bubble: "chat",
+        id: "w6", name: "Соня", preset: "sonya",
+        pts: [[1440, northRoadY(1440) + 48], [1740, northRoadY(1740) + 48]], speed: 34,
         quotes: [
-          "Из кофейни на Набережной Брюгге пахнет свежим рафом и тёплой выпечкой!",
-          "Самое уютное место в Йошкар-Оле, чтобы согреться после долгой дороги из Сибири.",
-          "Берите два горячих какао и присаживайтесь на лавочку у канала!",
+          "Говорят, дальше на восток уже настоящая весна наступила!",
+          "Так классно, что у нас можно пройти от зимы прямо в лето.",
+          "Шапку новую связала — правда же, синий к снегу подходит?",
         ],
       },
       {
-        id: "yo3", name: "Вика", preset: "vika", mode: "spring",
-        pts: [[1680, northRoadY(1680) + 48], [2020, northRoadY(2020) + 48]], speed: 34,
+        id: "w7", name: "Тётя Вера", preset: "mama", x: 676, y: 1216, dir: "left",
         quotes: [
-          "Как же радостно видеть встречу после долгого ожидания — вы прямо светитесь!",
-          "Весна в Йошкар-Оле в этом году особенная — цветут все аллеи вокруг Брюгге.",
-          "Отсюда на юг ведёт дорога прямо к весеннему «Орлёнку» и площади флагов!",
+          "У вашего дома на Мира, 18 всегда светло и тепло в окошках.",
+          "Заглядывайте в гости на чай с вареньем!",
+          "Соседский кот опять греется на батарее в подъезде.",
         ],
       },
 
-      // Регион 4: 20 апреля · «Орлёнок» и Знаменная группа (3 NPC)
+      // Центральная площадь 2026 (2 уникальных NPC)
       {
-        id: "fl1", name: "Артём", preset: "artem", mode: "spring",
-        x: 1850, y: 1922, dir: "right", bubble: "chat",
+        id: "cp1", name: "Аня", preset: "anya_plaza", mode: "spring", x: HALF_X - 104, y: HALF_Y + 62, dir: "right", bubble: "heart",
         quotes: [
-          "Двадцатое апреля! Встать вместе в Знаменную группу «Орлёнка» — настоящая гордость!",
-          "Сколько репетиций и стараний было вложено, и вот вы стоите плечом к плечу под знамёнами!",
-          "На этой парадной площади весенний морской ветер поднимает флаги выше всех.",
+          "Какие красивые ворота-сердце на площади в этом году!",
+          "Мы с Димой любим приходить сюда и смотреть на фонарики.",
+          "Загадайте желание прямо под аркой — оно точно сбудется!",
         ],
       },
       {
-        id: "fl2", name: "Полина", preset: "polina", mode: "spring",
-        x: 2070, y: 1922, dir: "left",
+        id: "cp2", name: "Дима", preset: "dima_plaza", mode: "spring", x: HALF_X - 72, y: HALF_Y + 62, dir: "left",
         quotes: [
-          "Флаги над весенним морем развеваются в такт вашему парадному шагу!",
-          "Вернуться в «Орлёнок» уже вдвоём — это как открыть вторую главу любимой книги.",
-          "Аллея кипарисов у берега сегодня особенно зелёная и торжественная.",
-        ],
-      },
-      {
-        id: "fl3", name: "Денис", preset: "denis", mode: "spring",
-        pts: [[1620, southRoadY(1620) - 48], [1830, southRoadY(1830) - 48]], speed: 34,
-        quotes: [
-          "Исполнить общую мечту в «Орлёнке» двадцатого апреля — это по-настоящему легендарно!",
-          "Послушайте, как чайки и весенний прибой приветствуют Знаменную группу.",
-          "На востоке отсюда уже ждёт золотой закатный бульвар Йошкар-Олы!",
+          "Здесь сходятся все четыре времени года — настоящее чудо.",
+          "Аня уже десять фото сделала на фоне ворот!",
+          "Если пройдёте на юг, попадёте на золотую осеннюю аллею.",
         ],
       },
 
-      // Регион 5: 12 июня · Иркутск и скала Шаманка на Байкале (3 NPC)
+      // Весенний луг и ручей (NE, 6 уникальных NPC)
       {
-        id: "bk1", name: "Дедушка Николай", preset: "ded", mode: "summer",
-        x: 3255, y: 584, dir: "right", bubble: "chat",
+        id: "sp1", name: "Оля", preset: "olya",
+        pts: [[2080, northRoadY(2080) + 48], [2360, northRoadY(2360) + 48]], speed: 32,
         quotes: [
-          "Посмотрите на мыс Бурхан и скалу Шаманка — Байкал сегодня прозрачный, как бирюза!",
-          "На сибирском столбе сэргэ цветные ленточки хранят самые добрые пожелания путникам.",
-          "Присядьте на лавочку над утёсом — такого вида на Байкал вы не забудете никогда.",
+          "Из цветочной лавки на всю улицу пахнет свежими пионами!",
+          "Купила букет маме — пусть дома будет настоящая весна.",
+          "Как же здорово гулять без зимних пуховиков!",
         ],
       },
       {
-        id: "bk2", name: "Тётя Вера", preset: "mama", mode: "summer",
-        pts: [[2680, northRoadY(2680) - 48], [2980, northRoadY(2980) - 48]], speed: 28,
+        id: "sp2", name: "Максим", preset: "max",
+        pts: [[2740, northRoadY(2740) - 48], [2970, northRoadY(2970) - 48]], speed: 36,
         quotes: [
-          "Добро пожаловать в Иркутск! Двенадцатого июня на Байкале особенное солнце.",
-          "У нас в Иркутске резные бирюзовые наличники берегут тепло каждого дома.",
-          "Сибирь встречает вас открытым небом и свежим байкальским ветром!",
+          "Весенний ручеёк за мостиком сегодня так весело журчит.",
+          "У берега уже проклюнулись первые белые подснежники!",
+          "С моста отличный вид — обязательно задержитесь на минутку.",
         ],
       },
       {
-        id: "bk3", name: "Никита", preset: "school_m1", mode: "summer",
-        pts: [[eastRoadX(760) - 46, 760], [eastRoadX(1020) - 46, 1020]], speed: 34,
+        id: "sp3", name: "Катя", preset: "katya",
+        pts: [[eastRoadX(760) - 48, 760], [eastRoadX(1040) - 48, 1040]], speed: 34,
         quotes: [
-          "С высокого золотого утёса над Байкалом получаются самые счастливые снимки вдвоём!",
-          "Вода у скалы Шаманка блестит на солнце так ярко, что глаз не оторвать.",
-          "Если пойдёте на юг по восточному проспекту, попадёте прямо в летнюю Москву!",
+          "На лугу за ручьём видела милого щенка в фиолетовой шапочке!",
+          "Кажется, его зовут Боня — такой ласковый и весёлый!",
+          "В рюкзаке у меня блокнот — зарисовываю весенние деревья.",
+        ],
+      },
+      {
+        id: "sp4", name: "Илья", preset: "ilya", x: 3202, y: 1064, dir: "right", bubble: "chat",
+        quotes: [
+          "У весенней беседки так тихо — слышно, как птички поют.",
+          "Люблю слушать музыку на прогулке, когда солнышко греет.",
+          "Вечером здесь включают огоньки — прямо сказочно!",
+        ],
+      },
+      {
+        id: "sp5", name: "Настя", preset: "nastya_spring", x: 3236, y: 1064, dir: "left",
+        quotes: [
+          "Обожаю май за такие тёплые прогулки вдвоём!",
+          "Вон там на полянке расцвели тюльпаны всех оттенков.",
+          "Мы с Ильёй договорились не спешить сегодня никуда.",
+        ],
+      },
+      {
+        id: "sp6", name: "Спортсменка Полина", preset: "polina", mode: "gym",
+        pts: [[2960, blvdY(2960) - 52], [3260, blvdY(3260) - 52]], speed: 46,
+        sideQuestId: "sq_water",
+        sideQuestLines: {
+          ask: "Ох, ребята! Я перед пробежкой забыла бутылку воды у «К&Б». Принесёте, если будет по пути?",
+          waiting: "Бутылка воды где-то рядом с входом в «К&Б» на бульваре. Буду очень благодарна!",
+          ready: "Ура, моя вода! Спасибо огромное — спасли пробежку!",
+          done: "Теперь сил хватит на пять километров! Отличного вам дня!",
+        },
+        quotes: [
+          "Утренняя пробежка заряжает на весь день!",
+          "В «Астроне» сегодня классная музыка и отличная атмосфера.",
+          "Главное — не забывать разминку и глоток прохладной воды!",
         ],
       },
 
-      // Регион 6: Лето в Москве · Красная площадь и Москва-Сити (2 NPC)
+      // Летний Бульвар «Ясная поляна» и Астрон (SE, 7 уникальных NPC)
       {
-        id: "ms1", name: "Максим", preset: "max", mode: "summer",
-        pts: [[2740, moscowRoadY(2740) + 48], [3080, moscowRoadY(3080) + 48]], speed: 34,
+        id: "su1", name: "Артём", preset: "artem", mode: "gym",
+        pts: [[2260, blvdY(2260) - 52], [2540, blvdY(2540) - 52], [2860, blvdY(2860) - 52]], speed: 48,
         quotes: [
-          "Летняя Москва сияет: слева стеклянные башни Москва-Сити, впереди огни Красной площади!",
-          "В лучах вечернего солнца небоскрёбы Сити переливаются всеми оттенками голубого.",
-          "Московские бульвары летом созданы для долгих прогулок за руку.",
+          "Разминка перед залом «Астрон»! Увидимся на тренировке!",
+          "Сегодня отличный темп — лето само тянет на улицу.",
+          "После подхода обязательно зайдите на закатный бульвар!",
         ],
       },
       {
-        id: "ms2", name: "Варя", preset: "school_f1", mode: "summer",
-        x: 3320, y: 1528, dir: "left", bubble: "heart",
+        id: "su2", name: "Денис", preset: "denis",
+        pts: [[2760, blvdY(2760) + 56], [3060, blvdY(3060) + 56], [3320, blvdY(3320) + 56]], speed: 34,
         quotes: [
-          "Вечерние гирлянды Красной площади и бой курантов Спасской башни — чистая магия!",
-          "Летние поездки в Москву вдвоём запоминаются на всю жизнь.",
-          "От московских огней рукой подать на юг — к родному закатному бульвару Йошкар-Олы!",
+          "Летний бульвар 75-летия Победы — лучшее место на закате.",
+          "Под этой песней в наушниках идти одно удовольствие.",
+          "Видели, как красиво блестит сухой фонтан в лучах солнца?",
+        ],
+      },
+      {
+        id: "su3", name: "Художница Алина", preset: "alina", x: 2892, y: 2068, dir: "right", bubble: "chat",
+        sideQuestId: "sq_maple_leaves",
+        sideQuestLines: {
+          ask: "Привет, ребята! Я пишу картину о вашем годе — найдёте мне 3 ярких кленовых листа в осеннем парке?",
+          waiting: "Нужно ещё немного огненных листьев из осеннего квартала слева от площади!",
+          ready: "Какая красота! Эти три листа станут самым тёплым акцентом на моей картине!",
+          done: "Спасибо за вдохновение! У вас правда очень красивый 2026 год!",
+        },
+        quotes: [
+          "У сухого фонтана летом такая приятная прохлада!",
+          "Свет здесь просто идеальный для акварели.",
+          "Берет всегда спасает от солнца, когда рисую на пленере.",
+        ],
+      },
+      {
+        id: "su4", name: "Кирилл", preset: "kirill_kb", x: 2924, y: 2068, dir: "left",
+        quotes: [
+          "В «К&Б» напротив всегда есть холодная газява и хрумки.",
+          "С Алиной спорим, какой вкус чипсов самый топовый!",
+          "На закате скамейка у бульвара просто создана для отдыха.",
+        ],
+      },
+      {
+        id: "su5", name: "Лера", preset: "lera_bakery",
+        pts: [[2140, 1790], [2330, 1812]], speed: 30,
+        quotes: [
+          "В пекарне только что вынули свежие круассаны с корицей!",
+          "Аромат ванили долетает аж до середины бульвара!",
+          "Бабушка Нина с улицы Кирова их просто обожает.",
+        ],
+      },
+      // ВАЖНО: инвариант v120 выхода из «Астрона» — координаты (3395, 1744) не менять!
+      {
+        id: "su6", name: "Вика", preset: "vika", mode: "gym", x: 3395, y: 1744, dir: "right", bubble: "music",
+        quotes: [
+          "Бегу в «Астрон» на растяжку — там новая уютная студия!",
+          "На маршрутке №30 сюда добираться супер удобно.",
+          "Удачи вам на тренировке, чемпионы!",
+        ],
+      },
+      {
+        id: "su7", name: "Марина", preset: "marina_blvd",
+        pts: [[2540, 2170], [2720, 2116]], speed: 28,
+        quotes: [
+          "Как хорошо гулять в тени пергол в тёплый июльский вечер.",
+          "Соломенная шляпа — мой главный секрет хорошего настроения!",
+          "В парке вечерами пахнет липой и скошенной травой.",
         ],
       },
 
-      // Регион 7: Возвращение в Йошкар-Олу · Закатный бульвар и Финал (2 NPC)
+      // Осенний квартал (SW, 5 уникальных NPC)
       {
-        id: "fn1", name: "Паша", preset: "school_m2", mode: "summer",
-        x: 3040, y: blvdY(3040) - 54, dir: "right", bubble: "chat",
+        id: "au1", name: "Бабушка Нина", preset: "babushka_nina",
+        pts: [[940, southRoadY(940) - 48], [1260, southRoadY(1260) - 48]], speed: 24,
+        sideQuestId: "sq_croissant",
+        sideQuestLines: {
+          ask: "Милые мои, на улице Кирова сегодня прохладно… Так хочется свежего круассана из пекарни!",
+          waiting: "Пекарня на летнем бульваре — там всегда самые румяные круассаны!",
+          ready: "Ой, ещё тёплый! Спасибо вам огромное, порадовали старушку!",
+          done: "Пусть каждый ваш день будет таким же тёплым и сладким!",
+        },
         quotes: [
-          "Вот это Lamborghini Huracan на закатном бульваре! Готова мчать вас прямо в закат!",
-          "После всех городов — от «Орлёнка» и Байкала до Москвы — такой тёплый финал в Йошкар-Оле!",
-          "Загляните на закатные качели и к фонтану — загадайте желание на новые маршруты.",
+          "Осенью под золотыми фонарями здесь прямо как в кино.",
+          "Люблю гулять по улице Кирова, когда падают листья.",
+          "Молодость и доброта — самое красивое украшение.",
         ],
       },
       {
-        id: "fn2", name: "Ксюша", preset: "school_f2", mode: "summer",
-        pts: [[2580, blvdY(2580) + 54], [2880, blvdY(2880) + 54]], speed: 30,
+        id: "au2", name: "Саша", preset: "sasha",
+        pts: [[westRoadX(1480) - 48, 1480], [westRoadX(1780) - 48, 1780]], speed: 34,
         quotes: [
-          "После шумной Москвы так уютно вернуться вдвоём в золотой летний вечер Йошкар-Олы!",
-          "У финальной арки-сердца весь бульвар светится тёплым закатным светом.",
-          "От «Звёздного» и Байкала — к закатной трассе! Счастливой дороги вам, Серёжа и Тая!",
+          "Шуршать осенними листьями вдвоём — особое удовольствие.",
+          "Люблю октябрь за тёплые свитеры и уютные вечера.",
+          "Не забудьте зажечь все фонарики вдоль этой аллеи!",
+        ],
+      },
+      {
+        id: "au3", name: "Ксюша", preset: "ksyusha_coffee", x: 1018, y: 1656, dir: "right", bubble: "chat",
+        quotes: [
+          "Заходите в кофейню за горячим какао и рафом!",
+          "С Пашей пробуем здесь каждый новый осенний напиток.",
+          "Коричный латте согревает лучше любого пледа!",
+        ],
+      },
+      {
+        id: "au4", name: "Павел", preset: "pavel_coffee", x: 1052, y: 1656, dir: "left",
+        quotes: [
+          "Тёплый кофе в осенний вечер согревает лучше всего.",
+          "В кофейне такой уютный свет — можно просидеть весь вечер.",
+          "Если ищете тихий уголок — загляните в беседку южнее.",
+        ],
+      },
+      {
+        id: "au5", name: "Дедушка Пётр", preset: "ded_petr",
+        pts: [[1380, midRoadY(1380) + 48], [1660, midRoadY(1660) + 48]], speed: 25,
+        quotes: [
+          "Красивый у вас получился год, ребята — столько света!",
+          "Осень учит ценить каждый тёплый миг рядом с любимым человеком.",
+          "Отличной прогулки вам по нашему городу!",
         ],
       },
     ];
-
-    worldNpcs = specs.map((sp, i) => {
-      const startX = sp.pts ? sp.pts[0][0] : sp.x;
-      const startY = sp.pts ? sp.pts[0][1] : sp.y;
-      return {
-        ...sp,
-        homeSeason: seasonAt(startX, startY),
-        quote: (sp.quotes && sp.quotes[0]) || "",
-        quoteIdx: 0,
-        cx: startX,
-        cy: startY,
-        wp: 1,
-        pause: (i % 4) * 0.7,
-        dir: sp.dir || "down",
-        frame: 0,
-        walkDistance: (i * 11) % 44,
-        animT: 0,
-        dodgeX: 0,
-        dodgeY: 0,
-        talkLock: 0,
-        facingOverride: null,
-      };
-    });
+    worldNpcs = specs.map((sp, i) => ({
+      ...sp,
+      homeSeason:seasonAt(sp.pts ? sp.pts[0][0] : sp.x,sp.pts ? sp.pts[0][1] : sp.y),
+      quote: sp.quote || (sp.quotes && sp.quotes[0]) || "",
+      cx: sp.pts ? sp.pts[0][0] : sp.x,
+      cy: sp.pts ? sp.pts[0][1] : sp.y,
+      wp: 1,
+      pause: (i % 4) * 0.7,
+      dir: sp.dir || "down",
+      frame: 0,
+      walkDistance: (i * 11) % 44,
+      animT: 0,
+      dodgeX: 0,
+      dodgeY: 0,
+    }));
   }
 
   function updateNpcs(dt, player, car) {
@@ -4215,27 +4289,8 @@
     const carActive = Boolean(car && car.driving);
     for (let i = 0; i < worldNpcs.length; i++) {
       const n = worldNpcs[i];
-      const wasLocked = n.talkLock > 0;
-      if (wasLocked) {
-        n.talkLock = Math.max(0, n.talkLock - stepDt);
-        if (n.talkLock <= 0) {
-          n.facingOverride = null;
-        }
-      }
-      const halted = n.talkLock > 0 || Boolean(n.facingOverride);
-
-      if (halted) {
-        n.frame = 0;
-        if (n.facingOverride) {
-          n.dir = n.facingOverride;
-        } else if (player && typeof player.x === "number" && typeof player.y === "number") {
-          const pdx = player.x - (n.cx + n.dodgeX);
-          const pdy = player.y - (n.cy + n.dodgeY);
-          n.dir = Math.abs(pdy) > Math.abs(pdx)
-            ? (pdy > 0 ? "down" : "up")
-            : (pdx > 0 ? "right" : "left");
-        }
-      } else if (n.pts && n.pts.length >= 2) {
+      // 1. Базовый маршрут / пауза + плавный шаг по пройденной дистанции [1, 0, 2, 0]
+      if (n.pts && n.pts.length >= 2) {
         if (n.pause > 0) {
           n.pause -= stepDt;
           n.frame = 0;
@@ -4252,20 +4307,21 @@
             const mv = Math.min(d, (n.speed || 32) * stepDt);
             n.cx += (dx / d) * mv;
             n.cy += (dy / d) * mv;
-            const prev = n.pts[(n.wp + n.pts.length - 1) % n.pts.length];
-            const sx = target[0] - prev[0];
-            const sy = target[1] - prev[1];
-            n.dir = Math.abs(sy) > Math.abs(sx) ? (sy > 0 ? "down" : "up") : (sx > 0 ? "right" : "left");
+            // Decide facing from the full route segment, not a shrinking
+            // floating-point remainder that can swap axes on a diagonal.
+            const prev=n.pts[(n.wp+n.pts.length-1)%n.pts.length];
+            const sx=target[0]-prev[0], sy=target[1]-prev[1];
+            n.dir=Math.abs(sy)>Math.abs(sx)?(sy>0?"down":"up"):(sx>0?"right":"left");
             n.walkDistance = ((n.walkDistance || 0) + mv) % 44;
             const stride = Math.floor(n.walkDistance / 11);
-            n.frame = NPC_WALK_CYCLE[stride & 3];
+            n.frame = stride === 0 ? 1 : (stride === 2 ? 2 : 0);
           }
         }
       } else {
         n.frame = 0;
       }
 
-      // Вежливый шаг в сторону от приближающейся Lamborghini
+      // 2. Вежливый шаг в сторону от приближающейся Audi RS (0 жёстких коллайдеров!)
       let tgtDx = 0;
       let tgtDy = 0;
       if (carActive) {
@@ -4289,7 +4345,6 @@
   }
 
   function getWorldNpcs() {
-    if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     if (!worldNpcs.length) buildWorldNpcs();
     return worldNpcs;
   }
@@ -4314,25 +4369,25 @@
     return worldNpcs.length;
   }
 
-  /* -------------------- Поиск спотов и совместимые методы API -------------------- */
+  /* -------------------- Поиск спотов и совместимые методы -------------------- */
   function findSpotAt(wx, wy) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
       if (sp.kind === "building") {
-        const hitBody = Math.abs(wx - sp.x) < 132 && wy < sp.y + 42 && wy > sp.y - 210;
-        const hitDoor = Math.hypot(wx - sp.doorX, wy - sp.doorY) < 58;
+        const hitBody = Math.abs(wx - sp.x) < 120 && wy < sp.y + 42 && wy > sp.y - (sp.landmark === "kb_shop" ? 320 : 175);
+        const hitDoor = Math.hypot(wx - sp.doorX, wy - sp.doorY) < 56;
         if (hitBody || hitDoor) return sp;
       } else if (sp.kind === "chest") {
         if (Math.hypot(wx - sp.x, wy - sp.y) < 54) return sp;
       } else if (sp.kind === "memory") {
-        if (Math.abs(wx - sp.x) < 36 && wy < sp.y + 20 && wy > sp.y - 68) return sp;
+        if (Math.abs(wx-sp.x)<34 && wy<sp.postFootY+16 && wy>sp.postFootY-78) return sp;
       } else if (sp.kind === "story") {
         if (Math.hypot(wx - sp.x, wy - sp.y) < 62) return sp;
       } else if (sp.kind === "finale") {
-        if (Math.hypot(wx - sp.x, wy - (sp.y - 24)) < 92) return sp;
+        if (Math.hypot(wx - sp.x, wy - (sp.y - 24)) < 90) return sp;
       } else if (sp.kind === "world_interact") {
-        if (Math.hypot(wx - sp.x, wy - (sp.y - 10)) < 50 || Math.hypot(wx - sp.doorX, wy - sp.doorY) < 46) return sp;
+        if (Math.hypot(wx - sp.x, wy - (sp.y - 10)) < 50 || Math.hypot(wx - sp.doorX, wy - sp.doorY) < 44) return sp;
       }
     }
     return null;
@@ -4340,31 +4395,23 @@
 
   function getChestSpot(monthIdx) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
-    const chests = spots.filter((sp) => sp.kind === "chest");
-    if (!chests.length) return spots[0] || null;
-    const exact = chests.find((sp) => sp.monthIdx === monthIdx);
-    if (exact) return exact;
-    return chests[clamp(monthIdx | 0, 0, chests.length - 1)] || chests[chests.length - 1];
+    return spots.find((sp) => sp.kind === "chest" && sp.monthIdx === monthIdx) || spots[0];
   }
 
   function monthAt(wx, wy) {
     const x = typeof wx === "number" ? wx : START_POS.x;
     const y = typeof wy === "number" ? wy : START_POS.y;
-    const chests = spots.filter((sp) => sp.kind === "chest");
-    const list = chests.length ? chests : CHEST_COORDS.slice(0, 8);
     let best = 0;
     let bestD = Infinity;
-    for (let i = 0; i < list.length; i++) {
-      const d = Math.hypot(list[i].x - x, list[i].y - y);
-      if (d < bestD) {
-        bestD = d;
-        best = typeof list[i].monthIdx === "number" ? list[i].monthIdx : i;
-      }
+    for (let i = 0; i < CHEST_COORDS.length; i++) {
+      const d = Math.hypot(CHEST_COORDS[i].x - x, CHEST_COORDS[i].y - y);
+      if (d < bestD) { bestD = d; best = i; }
     }
     return best;
   }
 
-  function yAtX(x) { return clamp(x, 0, W) >= BLVD_X0 ? blvdY(x) : southRoadY(x); }
+  // Совместимые заглушки старого 1D API (для плавного перехода без падений)
+  function yAtX(x) { return clamp(x, 0, W) >= BLVD_X0 ? blvdY(x) : 640; }
   function pointAt() { return { x: START_POS.x, y: START_POS.y, angle: 0 }; }
   function sAtX(x) { return clamp(x || 0, 0, W); }
   function nearestS(wx) { return clamp(wx || 0, 0, W); }
@@ -4400,9 +4447,6 @@
     init(data) {
       for (let i = 0; i < chunkCache.length; i++) chunkCache[i] = null;
       minimapBaseCanvas = null;
-      if (window.PixelSprites && window.PixelSprites.nanoWorld && typeof window.PixelSprites.nanoWorld.preload === "function") {
-        window.PixelSprites.nanoWorld.preload();
-      }
       buildSpotsAndDecor(data || window.LOVE_DATA);
       buildWorldNpcs();
     },
@@ -4410,15 +4454,11 @@
     blvdY,
     northRoadY,
     midRoadY,
-    moscowRoadY,
     southRoadY,
     westRoadX,
     midRoadX,
-    midEastRoadX,
     eastRoadX,
     brookX,
-    blackSeaShoreY,
-    baikalShoreX,
     isWaterAt,
     bridgeAt,
     pointAt,
@@ -4431,16 +4471,21 @@
     isRoadAt,
     getChestSpot,
     findSpotAt,
-    drawLandmark: drawStoryLandmark,
-    drawBuildingOpenDoor: drawStoryOpenDoor,
     draw,
     drawOverlay,
     drawMinimap,
     isNameOccluded,
-    opaqueStructureAt,
     updateNpcs,
     getWorldNpcs,
     findNearNpc,
     getNpcCount,
+    getSideQuests,
+    getSideQuestItems,
+    findNearSideQuestItem,
+    collectSideQuestItem,
+    isSideQuestItemCollected,
+    setCollectedSideQuestItems,
+    resetSideQuestItems,
+    drawSideQuestItems,
   };
 })();

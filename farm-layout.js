@@ -1,15 +1,9 @@
 /* Runtime adapter for the archived 16-pixel farm. No dependencies or network traffic until entry. */
 (() => {
   "use strict";
-  const script = new URL(document.currentScript?.src || document.baseURI);
+  const script = new URL(document.currentScript.src);
   const build = script.searchParams.get("v");
   function assetURL(file) { const u=new URL(file,script); if(build)u.searchParams.set("v",build); return u.href; }
-  function spriteAssetPath(file) {
-    if (!file || /^(?:https?:|data:|media\/sprites\/)/i.test(file)) return file;
-    if (/^media\/farm-reference-/i.test(file)) return file.replace(/^media\//i, "media/sprites/");
-    if (/^farm-reference-/i.test(file)) return "media/sprites/" + file;
-    return file;
-  }
   const T = 16, mid = (tx, ty) => ({x: (tx + .5) * T, y: (ty + .5) * T});
   let pending;
   function image(url) {
@@ -18,16 +12,15 @@
   async function load() {
     if (pending) return pending;
     const fetchAll = async () => {
-      let r = await fetch(assetURL("media/farm-reference-map.json"));
-      if (!r.ok) r = await fetch(assetURL("media/sprites/farm-reference-map.json"));
+      const r = await fetch(assetURL("media/farm-reference-map.json"));
       if (!r.ok) throw Error("map unavailable");
       const data = await r.json(), {width:w, height:h} = data;
       if (w !== 80 || h !== 65 || data.tileSize !== T ||
           !["blocked","water","diggable"].every(k => data[k]?.length === h &&
           data[k].every(row => typeof row === "string" && row.length === w && !/[^01]/.test(row)))) throw Error("incomplete map");
-      const [back, front] = await Promise.all([image(spriteAssetPath(data.back)), image(spriteAssetPath(data.foreground))]);
+      const [back, front] = await Promise.all([image(data.back), image(data.foreground)]);
       if ([back,front].some(im => im.naturalWidth !== w*T || im.naturalHeight !== h*T)) throw Error("wrong farm image dimensions");
-      return {data,back,front,motion:data.animationAtlas ? await image(spriteAssetPath(data.animationAtlas)).catch(()=>null) : null};
+      return {data,back,front,motion:data.animationAtlas ? await image(data.animationAtlas).catch(()=>null) : null};
     };
     return pending = fetchAll().catch(e=>{pending=null; throw e;});
   }

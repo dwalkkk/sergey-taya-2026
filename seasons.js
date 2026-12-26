@@ -1,16 +1,21 @@
 /* ==========================================================================
-   seasons.js — Полноэкранная 16-битная прогулочная дача Серёжи и Таи
-   «Через 60 лет · Наша дача» (48×28 тайлов + архивный 80×65).
+   seasons.js — Три сезонных босса (Апрель, Июль, Декабрь) и полноэкранная
+   16-битная прогулочная дача «Через 60 лет · Наша дача» (48×28 тайлов).
    100% оригинальный пиксель-арт в сетке 16×16, 0 getImageData, 0 toDataURL,
-   0 эмодзи, MinecraftPixel, изолированное сохранение st2026_garden_v1.
+   0 эмодзи, MinecraftPixel, совместимость с сохранением st157_garden_v1.
    ========================================================================== */
 window.Seasons = (() => {
   "use strict";
 
-  const W = 416;
-  const H = 208;
-  const GARDEN_KEY = "st2026_garden_v1";
-  const JOYSTICK_KEY = "st2026_farm_joystick";
+  const W = 416; // Boss arena: 26 tiles of 16x16
+  const H = 208; // Boss arena: 13 tiles of 16x16
+  const GARDEN_KEY = "st157_garden_v1";
+
+  const ENCOUNTERS = {
+    3: { id: "april", title: "Весенний ветер", goal: "Читай порывы ветра и собирай букет", targets: [4, 5, 6] },
+    6: { id: "july", title: "Июльская жара", goal: "Охлаждай напитки льдом и уходи в тень", targets: [4, 5, 6] },
+    11: { id: "december", title: "Декабрьская метель", goal: "Собирай звёзды и зажигай фонари", targets: [4, 5, 6] },
+  };
 
   // External joystick sync hook for active dacha session
   const extJoy = { x: 0, y: 0 };
@@ -139,8 +144,735 @@ window.Seasons = (() => {
     };
   }
 
-  function boss(_idx, done) {
-    if (typeof done === "function") done(false);
+  /* Seasonal illustrations. All coordinates are native art pixels; static scenery and
+     animation cels are painted once. The gameplay and the farm do not share these caches. */
+  const seasonArt = new Map(), spiritCels = new Map(), ornamentCels = new Map();
+  const GARDEN_SEASONS = ["spring", "summer", "winter"];
+  const BOSSES = {
+    3: { n: 0, month: "АПРЕЛЬ", place: "Яблоневый сад", thing: "Букет", accent: "#aad88d",
+      intro: [["Тася", "Ветер растрепал мой букет. Смотри, цветы ещё кружатся!"], ["Серёжа", "Я держу тебя. Лови цветы, а от колючих веток уходи рывком."]],
+      win: ["Серёжа", "Вот твой букет. Теперь понесу его до самого дома."], retry: "Цветы ещё кружатся. Поймаем следующий порыв?" },
+    6: { n: 1, month: "ИЮЛЬ", place: "Площадь у фонтана", thing: "Лёд", accent: "#ffc167",
+      intro: [["Серёжа", "Солнце припекло так, что лёд в нашем лимонаде растаял."], ["Тася", "Давай ловить льдинки! Когда площадь вспыхнет, встанем в прохладную полосу."]],
+      win: ["Тася", "Попробуй. Я оставила тебе самый холодный глоток."], retry: "Посидим в тени минутку и попробуем ещё?" },
+    11: { n: 2, month: "ДЕКАБРЬ", place: "Снежный бульвар", thing: "Звёзды", accent: "#a9e3ed",
+      intro: [["Тася", "Метель погасила фонари. Где же наша скамейка?"], ["Серёжа", "Собирай звёзды: они зажгут фонари. От метели укроемся в золотой полосе."]],
+      win: ["Тася", "Вот и наша скамейка. Посидим под фонарём ещё чуть-чуть?"], retry: "Видишь звёздочку? Её огня нам хватит, чтобы начать снова." }
+  };
+  const B = fillBox;
+  function seedBrush(seed) {
+    return n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 4294967296 * n); };
+  }
+  // Raster primitives for sharp, staircase edges at every art scale.
+  function oval(g,x,y,rx,ry,c) {
+    rx=Math.max(0,rx); ry=Math.max(1,Math.round(ry)); x=Math.round(x); y=Math.round(y); g.fillStyle=c;
+    for(let j=-ry;j<=ry;j++){const h=Math.round(rx*Math.sqrt(Math.max(0,1-j*j/(ry*ry))));g.fillRect(x-h,y+j,2*h+1,1);}
+  }
+  function poly(g,pts,col) {
+    const ys=pts.map(p=>p[1]), low=Math.floor(Math.min(...ys)), high=Math.ceil(Math.max(...ys));g.fillStyle=col;
+    for(let y=low;y<high;y++){let a=[];const row=y+.5;
+      for(let j=0,k=pts.length-1;j<pts.length;k=j++){const p=pts[j],q=pts[k];if((p[1]>row)!==(q[1]>row))a.push(p[0]+(row-p[1])*(q[0]-p[0])/(q[1]-p[1]));}
+      a.sort((l,r)=>l-r);for(let j=0;j<a.length-1;j+=2){const l=Math.ceil(a[j]-.5),r=Math.ceil(a[j+1]-.5);if(r>l)g.fillRect(l,y,r-l,1);}
+    }
+  }
+  function line(g,x,y,X,Y,col,w=1) {
+    x=Math.round(x);y=Math.round(y);X=Math.round(X);Y=Math.round(Y);const dx=Math.abs(X-x),sx=x<X?1:-1,dy=-Math.abs(Y-y),sy=y<Y?1:-1;let err=dx+dy;
+    g.fillStyle=col;for(;;){g.fillRect(x,y,w,w);if(x===X&&y===Y)break;const e=2*err;if(e>=dy){err+=dy;x+=sx;}if(e<=dx){err+=dx;y+=sy;}}
+  }
+  function strokePts(g,pts,col,w=1){for(let i=1;i<pts.length;i++)line(g,...pts[i-1],...pts[i],col,w);}
+  function ring(g,x,y,rx,ry,c,from=0,to=Math.PI*2){
+    let prev=null;const steps=Math.max(6,Math.ceil(Math.abs(to-from)*Math.max(rx,ry)/3));
+    for(let j=0;j<=steps;j++){const a=from+(to-from)*j/steps,p=[x+Math.cos(a)*rx,y+Math.sin(a)*ry];if(prev)line(g,...prev,...p,c);prev=p;}
+  }
+  function gleam(g,x,y,c,k=2){B(g,x-k,y,2*k+1,1,c);B(g,x,y-k,1,2*k+1,c);}
+  function leaf(g,x,y,k,light,shade){B(g,x,y,3,2,shade);B(g,x+k,y-1,2,2,light);B(g,x+1+k,y-2,1,1,light);}
+  function treeSprite(kind) {
+    const key="tree:"+kind;if(ornamentCels.has(key))return ornamentCels.get(key);
+    const {c,g}=makeOffscreen(60,64),r=seedBrush(kind==="pine"?36:kind==="apple"?19:62);
+    if(kind==="pine"){
+      B(g,27,42,7,17,"#38475a");B(g,28,48,2,9,"#8793a0");
+      for(const [x,y,hw,hh] of [[30,3,14,24],[29,11,19,25],[31,22,23,29]]){
+        poly(g,[[x,y],[x+hw*.42,y+hh*.44],[x+hw*.29,y+hh*.41],[x+hw,y+hh-2],[x+hw-6,y+hh-3],[x+hw-4,y+hh+1],[x+7,y+hh],[x+2,y+hh+4],[x-8,y+hh+1],[x-hw+1,y+hh+3],[x-hw+5,y+hh-2],[x-hw,y+hh-2]],"#253c54");
+        poly(g,[[x,y+1],[x+hw-3,y+hh-5],[x+5,y+hh-6],[x-1,y+hh-1],[x-8,y+hh-4],[x-hw+2,y+hh]],"#356272");
+        poly(g,[[x-1,y],[x+hw*.58,y+hh*.64],[x+4,y+hh*.59],[x+hw*.28,y+hh*.75],[x-1,y+hh*.67],[x-9,y+hh*.83],[x-8,y+hh*.69],[x-hw*.7,y+hh*.82]],"#b2d8e6");
+        strokePts(g,[[x-1,y+1],[x-5,y+8],[x-7,y+11]],"#edf4ef",2);
+      }
+      strokePts(g,[[16,25],[22,27],[27,28],[33,28],[40,26]],"#66736c");
+      strokePts(g,[[12,38],[19,41],[26,43],[34,43],[45,39]],"#68786c");
+      for(let k=0;k<8;k++){const x=14+k*4,yy=38+Math.round(Math.sin(k/7*Math.PI)*4);B(g,x,yy,2,2,k%3?"#d1a26d":"#aebf8a");B(g,x,yy,1,1,k%3?"#ffe09a":"#e7e8ba");}
+      for(const [cx,cy] of [[23,23],[34,26],[18,33],[28,37],[40,36],[16,45],[36,48]]){B(g,cx-1,cy,3,1,"#e2af62");B(g,cx,cy,1,2,"#fff2bb");}
+    }else{
+      const apple=kind==="apple",trunk=apple?"#634a3c":"#627369";B(g,26,34,8,24,trunk);B(g,27,35,3,22,apple?"#b4865e":"#ebe8bd");
+      strokePts(g,[[29,53],[22,44],[18,40]],trunk,2);strokePts(g,[[30,49],[35,43],[39,39]],trunk,2);
+      for(let k=0;k<4;k++)B(g,28+(k%2)*2,40+k*4,2,1,apple?"#815b46":"#61736b");
+      const clusters=apple?[[15,30,12,10],[24,22,13,12],[39,23,11,11],[45,31,11,10],[30,35,17,11]]:[[22,23,10,14],[32,15,12,14],[38,27,12,14],[22,34,9,10],[34,36,13,10]];
+      for(const [x,y,a,b] of clusters){oval(g,x,y,a,b,"#31574e");oval(g,x-1,y-2,a-1,b-2,apple?"#5c986a":"#629c67");oval(g,x-3,y-4,a-4,b-4,apple?"#84b278":"#91bc72");
+        for(let j=0;j<12;j++){const xx=x-a+3+r((a-2)*2),yy=y-b+3+r((b-2)*2);if(((xx-x)/a)**2+((yy-y)/b)**2<.77){if(apple&&j%3===0){B(g,xx,yy,3,2,"#e3a8a0");B(g,xx,yy,2,1,"#ffddc3");}else{B(g,xx,yy,2+r(2),1,j%2?"#a8c987":"#569568");}}}
+      }
+    }
+    ornamentCels.set(key,c);return c;
+  }
+  function stones(g,x,y,w,r,night=false){
+    for(let xx=x;xx<x+w;){const ww=6+r(9),yy=y+r(3);B(g,xx,yy,ww-1,4,night?"#74899d":"#748070");B(g,xx+1,yy-1,ww-3,3,night?"#b9d1da":"#b9b49b");B(g,xx+2,yy-1,ww-5,1,night?"#e6eff0":"#dfd2ae");xx+=ww;}
+  }
+  function cottage(g,x,y,r){
+    B(g,x-10,y-9,24,12,"#4f647d");B(g,x+8,y-7,6,10,"#42546d");
+    poly(g,[[x-14,y-8],[x-3,y-19],[x+9,y-18],[x+17,y-8]],"#8298af");poly(g,[[x-14,y-8],[x-4,y-20],[x+7,y-20],[x+1,y-9]],"#d5e0e5");
+    B(g,x+5,y-23,3,6,"#657a91");B(g,x+4,y-24,5,2,"#a3afb8");B(g,x+3,y-28,3,1,"#a4adba");B(g,x+1,y-30,3,1,"#9ba6b7");B(g,x+1,y-7,4,10,"#48566a");B(g,x+5,y-1,1,1,"#ccb189");for(let j=0;j<2;j++){B(g,x-6+j*11,y-6,4,5,"#aba698");B(g,x-6+j*11,y-5,1+r(2),3,"#f8cb8c");}
+  }
+  function pergola(g,x,y){
+    for(let i=0;i<2;i++){const xx=x+i*65;drawShadow(g,xx+1,y,8,2);B(g,xx-3,y-28,7,29,"#654b42");B(g,xx-2,y-26,3,25,"#cfa169");B(g,xx-4,y-2,9,3,"#9d7554");line(g,xx,y-17,xx+(i?-9:9),y-27,"#80624a",2);}
+    B(g,x-9,y-32,83,5,"#775348");B(g,x-9,y-32,83,2,"#e0ad73");for(let i=0;i<10;i++){let xx=x-9+i*9;poly(g,[[xx,y-31],[xx+6,y-38],[xx+11,y-38],[xx+5,y-31]],"#89705a");B(g,xx+1,y-32,5,2,"#be976c");}
+    const r=seedBrush(x);for(let i=0;i<38;i++){const xx=x-8+r(82), yy=y-35+r(9);leaf(g,xx,yy,1,"#8caa60","#547b57");if(i%7===0)B(g,xx,yy+2,2,2,"#d4908a");}
+  }
+  function fountain(g,x,y){
+    drawShadow(g,x,y,24,4);oval(g,x,y-3,24,7,"#777c79");oval(g,x,y-6,25,7,"#c6bea2");oval(g,x,y-7,21,5,"#438787");oval(g,x-2,y-7,16,3,"#71c6bc");
+    B(g,x-3,y-18,6,12,"#8f9990");B(g,x-2,y-17,2,12,"#ded2ab");oval(g,x,y-17,10,3,"#9da294");oval(g,x,y-19,10,3,"#d5c7a6");oval(g,x,y-20,8,1,"#6fb3ae");
+    B(g,x-1,y-29,2,9,"#b6e5d7");B(g,x,y-31,1,3,"#f4f3d9");for(let k of [-1,1])strokePts(g,[[x,y-26],[x+k*4,y-24],[x+k*6,y-19]],"#97d8ca");
+  }
+  function bench(g,x,y,winter){
+    drawShadow(g,x,y,11,2);B(g,x-9,y-8,20,3,"#775747");B(g,x-9,y-9,20,2,winter?"#cadde4":"#d4a36a");
+    B(g,x-10,y-4,22,3,"#885f49");B(g,x-10,y-5,22,2,winter?"#dae5e7":"#deb27c");for(let a of [-7,7])B(g,x+a,y-3,2,5,"#3d515a");
+  }
+  function drawTileGround(g,season){
+    const n=GARDEN_SEASONS.indexOf(season),r=seedBrush(301+n*133),winter=n===2,summer=n===1;
+    const skies=[["#76b4aa","#add7bd","#dce6be"],["#8bc2c3","#b6d7ce","#f3dfb1"],["#344361","#5b6b88","#a3a6b0"]][n];
+    B(g,0,0,W,61,skies[0]);B(g,0,13,W,20,skies[1]);B(g,0,30,W,31,skies[2]);
+    for(let i=0;i<21;i++){let x=r(W),y=2+r(19);if(winter){B(g,x,y,1+r(2),1,"#d6dccf");}else{oval(g,x,y,10+r(10),1+r(2),n?"#d1e4d7":"#c3ddd0");}}
+    if(winter){oval(g,318,12,6,6,"#f6dfac");oval(g,321,10,5,5,skies[0]);}
+    for(let band=0;band<2;band++){const pts=[[0,60],[0,28]];for(let x=-12;x<=W+16;x+=12)pts.push([x,Math.round(23+band*10+Math.sin(x/46+band)*6+r(7))]);pts.push([W,62]);poly(g,pts,(winter?["#70869e","#576f84"]:summer?["#98b391","#779b79"]:["#93b7a0","#709d83"])[band]);}
+    if(winter)for(let x=45;x<W;x+=39+r(19))cottage(g,x,39+r(6),r);
+    const base=winter?"#bdcfdb":summer?"#c2af70":"#89af74";B(g,0,49,W,H-49,base);
+    // Broad, contoured patches and connected washes; no repeated square tile field.
+    for(let i=0;i<58;i++){const x=r(W),y=51+r(H-51);oval(g,x,y,8+r(24),1+r(4),(winter?["#b6c8d7","#c7d7de"]:summer?["#cbb676","#b6a770"]:["#83a972","#96b77b"])[i%2]);}
+    for(let x=0;x<W;x++){
+      const bend=Math.sin(x/77)*4+Math.sin(x/35+1)*2;
+      if(winter){const y=Math.round(75+bend),end=Math.round(190+bend*1.6);B(g,x,y,1,end-y,"#adbfce");B(g,x,y,1,3,"#dfebee");B(g,x,y+3,1,3,"#8fa8bc");B(g,x,end,1,3,"#e0ebed");
+      }else if(summer){const y=Math.round(67+bend),end=Math.round(185+bend);B(g,x,y,1,end-y,"#d8be90");B(g,x,y,1,3,"#9a967b");B(g,x,end,1,2,"#eee0a6");}
+      else{const y=Math.round(155+bend);B(g,x,y,1,22,"#bba47b");B(g,x,y,1,2,"#a6a071");B(g,x,y+2,1,17,"#cfbb8e");}
+    }
+    for(let i=0;i<1500;i++){const x=r(W),y=53+r(H-53),bend=Math.sin(x/77)*4+Math.sin(x/35+1)*2;
+      if(winter){if(y>80+bend&&y<189+bend){if(i%3)B(g,x,y,3+r(7),1,i%4?"#b9c9d4":"#a1b6c8");}
+        else if(i%3===0){B(g,x,y,3+r(9),1,"#d9e7ea");B(g,x+1,y+1,3,1,"#aabfce");}}
+      else if(summer&&y>67+bend&&y<185+bend){if(i%5===0){B(g,x,y,2+r(5),1,"#c8af85");B(g,x+1,y-1,3,1,"#e8cfa0");}}
+      else if(!summer&&y>=155+bend&&y<177+bend){if(i%4===0)B(g,x,y,2+r(4),1,"#b4a07c");}
+      else if(i%2===0){const c=summer?"#a89861":"#749a65";B(g,x,y,2+r(2),1,c);if(i%6===0){B(g,x-1,y-2,1,2,c);B(g,x+2,y-1,1,1,summer?"#e2cd82":"#b1ce8a");}}
+    }
+    if(summer){
+      for(let row=0;row<8;row++){for(let x=-12+(row%2)*11;x<W;x+=24){const y=82+row*13+Math.round(Math.sin(x/79)*3);B(g,x+2,y,17+r(5),1,"#c3a97f");B(g,x+20,y+1,1,3+r(4),"#c9af86");B(g,x+3,y+1,13,1,"#e3cda0");}}
+      pergola(g,20,56);pergola(g,111,55);fountain(g,342,58);bench(g,394,61,false);
+      summerGarden(g,r);
+      for(let i=0;i<11;i++){const x=8+i*12;line(g,x,61,x+15,72,"rgba(92,109,91,.15)",2);}
+    } else if(!winter){
+      springGarden(g,r);stones(g,0,52,W,r);stones(g,0,199,W,r);
+      for(let x=0;x<W;x+=7+r(7)){const y=(r(2)?57:193)+r(4);B(g,x,y,1,3,"#597f5e");B(g,x-1,y-1,3,2,["#ddaca5","#ddd094","#b4a5bc"][r(3)]);B(g,x,y,1,1,"#f3d59b");}
+      for(let i=0;i<45;i++){let x=r(W),y=64+r(82);if(x>130&&x<285&&i%2)continue;B(g,x,y,1,3,"#659163");B(g,x-1,y-1,3,2,i%3?"#d9cca4":"#cfa6ab");}
+    }else{
+      for(let y=86;y<H-15;y+=14){for(let x=(y%3)*7;x<W;x+=23){if(r(4)===0){B(g,x,y+r(2),8+r(8),1,"#9cafc1");B(g,x+12,y+1,1,3,"#a1b5c5");}}}
+      for(let i=0;i<20;i++){const x=r(W),y=56+r(13);oval(g,x,y,11+r(15),2+r(3),"#9bb2c5");oval(g,x-2,y-2,12+r(10),2+r(2),"#d8e7e9");}
+      bench(g,128,64,true);bench(g,290,64,true);
+    }
+    if(!summer){
+      const xs=winter?[-5,26,64,100,311,344,383,419]:[-5,26,70,113,299,342,383,419];
+      xs.forEach((x,i)=>{const y=54+(i*7%9),kind=winter?"pine":i%3?"apple":"birch";drawShadow(g,x,y,11,3);const tree=treeSprite(kind);if(winter)g.drawImage(tree,x-30,y-59);else g.drawImage(tree,0,45,60,19,x-30,y-14,60,19);});
+      if(winter)winterGarden(g,r);
+    }
+  }
+  function springGarden(g,r){
+    // Wrought garden arches sit on a low stone wall, not in the flower-catching lane.
+    for(let x=6;x<W;x+=31){
+      B(g,x,47,5,7,"#777e6b");B(g,x-1,46,7,2,"#b7b49b");B(g,x,45,5,1,"#e2d6af");
+      const x0=x+4;strokePts(g,[[x0,50],[x0+5,49],[x0+11,46],[x0+16,46],[x0+21,49],[x0+27,50]],"#587869");
+      for(let j=7;j<25;j+=6){B(g,x0+j,49,1,4,"#687f6e");B(g,x0+j-1,47,3,1,"#7f9078");}
+    }
+    function bed(x,y,l){
+      oval(g,x,y,l,3,"#799569");for(let i=0;i<l*2;i+=3){let xx=x-l+i,yy=y+r(4)-2;
+        strokePts(g,[[xx-2,yy-2],[xx,yy],[xx+2,yy-3]],i%2?"#699267":"#597e61");
+        if(i%3===0){B(g,xx,yy-2,1,3,"#659268");if(r(3)===0){B(g,xx-2,yy-4,2,2,"#bf9294");B(g,xx+1,yy-4,2,2,"#edc0ae");B(g,xx,yy-3,1,2,"#e2b478");}else{B(g,xx-1,yy-3,3,1,"#f1d7ac");B(g,xx,yy-4,1,3,"#e0bb7a");}}}
+    }
+    for(const [x,y,l] of [[22,67,13],[84,64,15],[274,61,9],[384,66,21],[14,191,19],[91,191,13],[133,194,9],[304,190,19],[388,194,21]])bed(x,y,l);
+    for(let j=0;j<68;j++){const x=r(W),y=73+r(77);if(j%3&&x>117&&x<295)continue;
+      B(g,x,y,4,1,"#799c68");line(g,x+1,y,x,y-2,"#769766");line(g,x+2,y,x+4,y-3,"#a4bf7c");
+      if(j%8===0)B(g,x,y-3,2,1,"#e8c1ad");}
+  }
+  function springCanopy(g,t){
+    const f=Math.floor(t*4)%6,key="spring-canopy:"+f;
+    if(!ornamentCels.has(key)){const {c,g:h}=makeOffscreen(W,66);
+      [-5,26,70,113,299,342,383,419].forEach((x,i)=>{const y=54+(i*7%9)-59,img=treeSprite(i%3?"apple":"birch");
+        const sway=[0,1,1,0,-1,-1][(f+(i%3))%6];
+        h.drawImage(img,0,0,60,24,x-30+sway*2,y,60,24);h.drawImage(img,0,24,60,21,x-30+sway,y+24,60,21);
+      });ornamentCels.set(key,c);}
+    g.drawImage(ornamentCels.get(key),0,0);
+  }
+  function summerGarden(g,r){
+    for(const [x,y] of [[23,65],[89,64],[361,67],[404,68]]){
+      drawShadow(g,x,y,6,2);poly(g,[[x-7,y-9],[x+7,y-9],[x+5,y],[x-4,y]],"#a7684f");B(g,x-8,y-10,15,3,"#ce946b");B(g,x-5,y-7,2,5,"#d89b6d");
+      for(let j=0;j<11;j++){const xx=x-7+r(14),yy=y-10-r(5);leaf(g,xx,yy,-1,"#99a65f","#648568");if(j%3===0){B(g,xx,yy-1,3,2,"#e4ad85");B(g,xx+1,yy-2,1,2,"#f0c49a");}}
+    }
+    for(let i=0;i<8;i++){const x=22+i*11,y=23+(i%3)*2;for(let j=0;j<3+(i%3);j++){B(g,x+(j%2),y+j*2,2,2,j%2?"#ad9b9c":"#c8afaa");}}
+    // Dappled leaf shadows along the paving fall to the southeast; central lanes stay clean.
+    for(let i=0;i<65;i++){const side=i%2,x=(side?W-39:0)+r(38),y=74+r(68);if((y-72)+(side?W-x:x)>99)continue;
+      oval(g,x,y,3+r(7),1+r(2),"rgba(102,118,92,.18)");B(g,x+1,y+1,3,1,"rgba(244,215,154,.55)");}
+    const x=208,y=116;ring(g,x,y,36,13,"#c4a67e");ring(g,x,y-1,34,11,"#e4cd9d");
+    for(let j=0;j<8;j++){const a=j*Math.PI/4,b=a+Math.PI/8;poly(g,[[x+Math.cos(a)*7,y+Math.sin(a)*3],[x+Math.cos(b)*23,y+Math.sin(b)*8],[x+Math.cos(a+Math.PI/4)*7,y+Math.sin(a+Math.PI/4)*3]],"#cdb089");}
+    oval(g,x,y,7,3,"#c8a980");oval(g,x,y-1,5,2,"#e3c797");
+  }
+  function winterGarden(g,r){
+    for(let i=0;i<37;i++){const x=r(W),y=i%2?70+r(4):193+r(8);const a=5+r(13);strokePts(g,[[x-a,y+1],[x-3,y],[x+4,y],[x+a,y-1]],i%3?"#dce8e7":"#9eb6c8");}
+    // Twilight is baked into the boulevard; bulbs, newly lit lamps and falling stars sit above it.
+    B(g,0,0,W,H,"rgba(47,55,94,.12)");
+  }
+
+  function arenaLayer(n){
+    if(!seasonArt.has(n)){const {c,g}=makeOffscreen(W,H);drawTileGround(g,GARDEN_SEASONS[n]);seasonArt.set(n,c);}return seasonArt.get(n);
+  }
+
+  function spriteCel(n,frame,charged){
+    const key=[n,frame,charged?1:0].join(":");if(spiritCels.has(key))return spiritCels.get(key);
+    const {c,g}=makeOffscreen(78,66),f=frame,p=[0,1,0,-1][f],bx=39,by=31;
+    if(n===0){
+      const o="#254c50",deep="#387e76",m="#4cac93",mid="#70c8aa",lite="#aeebc5",shine="#e6f4ce";
+      // Four coils narrow into a wind-twisted tail. Broken highlights turn with the crown.
+      poly(g,[[25,12],[37,8],[48,11],[53,15],[61,18],[66,15],[66,21],[59,26],[63,30],[60,37],[51,42],[54,45],[57,46],[60,44],[58,50],[49,53],[42,52],[39,57],[29+p,61],[19+p,58],[27+p,57],[31,54],[18,51],[15,46],[20,42],[15,39],[13,33],[17,28],[15,23],[9,21],[6,17],[8,12],[11,17],[18,17]],o);
+      poly(g,[[22,19],[32,12],[43,11],[52,17],[59,21],[64,18],[59,25],[44,29],[25,32],[17,28],[19,24],[11,21],[9,18],[15,20]],mid);
+      poly(g,[[17,31],[29,34],[43,30],[58,25],[60,28],[54,35],[39,39],[29,42],[19,40],[16,36]],deep);
+      poly(g,[[18,32],[25,34],[37,33],[56,27],[51,32],[34,38],[23,39],[17,36]],lite);
+      poly(g,[[22,42],[37,42],[54,36],[50,41],[43,46],[27,50],[18,48]],m);
+      strokePts(g,[[19,45],[25,46],[35,45],[47,41]],lite,2);
+      poly(g,[[31,50],[42,48],[50,49],[56,47],[51,51],[41,51],[36,56],[26+p,58],[31,55]],mid);
+      oval(g,36,23,14,9,deep);oval(g,35,22,12,8,m);strokePts(g,[[22,23],[24,18],[28,16],[34,15]],lite,2);
+      for(const x of [26,39]){const dy=charged?1:0;B(g,x,22+dy,7,5,o);B(g,x+1+p,23+dy,3,3,"#f7f3ab");B(g,x+1+p,23+dy,1,1,"#fff9db");}
+      strokePts(g,charged?[[25,20],[30,22]]:[[24,20],[29,19]],o);strokePts(g,charged?[[40,22],[46,20]]:[[40,19],[46,20]],o);
+      strokePts(g,[[33,29],[36,30],[39,28]],o);B(g,22,27,3,1,"#9cce91");
+      for(let j=0;j<7;j++){const a=f*Math.PI/14+j*.87;const x=37+Math.cos(a)*16,y=13+Math.sin(a)*3;poly(g,[[x-3,y],[x-5,y-5],[x-3,y-10+(j%3)],[x+2,y-6],[x+3,y-2]],"#366755");line(g,x-3,y-7,x,y-2,j%2?"#c4de83":"#9dcc75",2);}
+      B(g,34,11,4,3,"#e8c87a");B(g,35,10,2,2,shine);
+      for(let i=0;i<3;i++){const a=f*.8+i*2.15,x=bx+Math.cos(a)*28,y=by+Math.sin(a)*10;leaf(g,x,y,1,"#c4e7a3","#608c65");}
+    }else if(n===1){
+      // Individually tapered flame petals, amber facets, sun glasses and a crooked smile.
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6,dx=Math.cos(a),dy=Math.sin(a),q=(rr,ss)=>[bx+dx*rr-dy*ss,by+dy*rr+dx*ss];
+        const len=26+(i%3)*2+((f+i)%4===0?3:0)+(charged?2:0),curl=((i+f)%3-1)*3;
+        poly(g,[q(13,-6),q(21,-5),q(len-2,-3),q(len,curl),q(len-5,curl+1),q(22,5),q(15,8)],"#914639");
+        poly(g,[q(15,-4),q(22,-3),q(len-2,curl),q(21,3),q(17,5)],i%2?"#ee8041":"#e36e38");
+        poly(g,[q(16,-2),q(23,-2),q(len-5,curl),q(20,1),q(17,3)],"#ffd16b");
+      }
+      oval(g,bx,by,19,18,"#873e35");oval(g,bx,by-1,18,17,"#d8773b");oval(g,bx-1,by-2,16,15,"#f8ae49");oval(g,bx-3,by-4,12,11,"#ffcf65");
+      strokePts(g,[[23,26],[25,21],[30,17],[34,16]],"#fff2a1",2);
+      for(let side of [-1,1]){const x=side<0?22:39;poly(g,[[x,26],[x+15,26],[x+13,32],[x+9,35],[x+4,35],[x+1,32]],"#483342");poly(g,[[x+2,28],[x+12,28],[x+10,31],[x+4,32]],"#41445a");line(g,x+4+p,29,x+6+p,27,"#9cdddd");}
+      B(g,35,27,6,2,"#443540");B(g,22,25,32,1,"#70513c");
+      poly(g,[[32,38],[38,39],[47,36],[44,42],[39,44],[35,43]],"#85473b");strokePts(g,[[36,40],[40,40],[44,38]],"#fff0bd");
+      B(g,24,35,4,2,"#e68747");B(g,49,34,3,2,"#e68747");
+    }else{
+      const O="#293755",D="#3f5681",M="#5276a4",B1="#7ca9c9",I="#a5dce2",H1="#e0f6ee";
+      // The cloak has a dark hem, three folding planes, two crystal pauldrons and an ermine collar.
+      poly(g,[[28,19],[49,18],[55,27],[64,31],[68,39],[61,36],[60,41],[65,48],[70,48+p],[64,54+p],[55,55],[51,52],[46,59],[35,61],[28,58],[17,58+p],[10,54+p],[16,50],[17,42],[10,44],[12,37],[19,29],[26,27]],O);
+      poly(g,[[26,28],[36,31],[32,40],[24,48],[21,54],[14,54],[19,49],[21,39],[14,40],[19,33]],M);
+      poly(g,[[34,31],[45,31],[50,38],[48,48],[53,55],[44,58],[37,59],[29,55],[23,55],[29,46]],B1);
+      poly(g,[[41,32],[47,30],[56,33],[60,43],[64,49],[68,49],[63,53],[55,53],[50,48],[46,41]],M);
+      poly(g,[[33,37],[34,45],[31,52],[35,57],[30,55],[25,54]],I);poly(g,[[44,37],[44,46],[48,55],[44,57],[40,50]],M);
+      strokePts(g,[[16,53+p],[22,54],[29,52],[37,57],[43,56],[48,52]],I);
+      for(let k=0;k<4;k++)B(g,27+k*7,53+(k%2)*2,2,2,"#c4ddeb");
+      for(const side of [-1,1]){const x=bx+side*16;
+        poly(g,[[x-side*5,29],[x+side*3,24],[x+side*10,29],[x+side*6,35],[x+side*2,36]],D);
+        poly(g,[[x-side*4,29],[x+side*3,25],[x+side*8,29],[x+side*2,32]],I);line(g,x+side*2,26,x+side*5,29,H1);}
+      poly(g,[[25,20],[29,15],[42,13],[50,18],[54,24],[49,31],[42,34],[32,32],[26,28]],I);
+      poly(g,[[27,22],[31,18],[43,17],[48,20],[50,26],[43,31],[35,31],[29,27]],O);
+      for(let x of [30,42]){B(g,x,23,7,3,"#69bdde");B(g,x+2,23,3,2,"#d6fffc");line(g,x,22+(charged?0:-1),x+5,charged?23:21,D);}
+      B(g,36,29,4,1,"#597c9e");poly(g,[[26,20],[21,9],[29,13],[30,3],[37,10],[40,0],[44,11],[51,4],[50,15],[58,10],[51,22],[41,19],[32,21]],O);
+      for(const pts of [[[25,12],[31,15],[31,19]],[[31,5],[37,12],[38,17],[32,18]],[[40,3],[44,15],[40,17],[37,13]],[[50,7],[49,17],[44,18]],[[54,13],[50,20],[48,18]]])poly(g,pts,I);
+      strokePts(g,[[31,6],[32,15],[33,17]],H1);line(g,40,4,40,12,H1);line(g,48,11,47,16,H1);
+      poly(g,[[39,32],[43,36],[39,42],[35,36]],D);poly(g,[[39,33],[41,36],[39,39],[37,36]],"#b6faf1");B(g,38,34,2,2,H1);
+      strokePts(g,[[12,43+p],[10,47+p],[15,48+p],[22,46]],"#83becf");strokePts(g,[[58,42],[64,44+p],[68,41+p]],I);
+    }
+    spiritCels.set(key,c);return c;
+  }
+  function aura(g,x,y,size,color){
+    const key="halo:"+size+":"+color;if(!ornamentCels.has(key)){const {c,g:h}=makeOffscreen(size*2+1,size*2+1);
+      for(const [fac,opacity] of [[1,.06],[.72,.1],[.45,.14]]){h.globalAlpha=opacity;oval(h,size,size,Math.ceil(size*fac),Math.ceil(size*fac),color);}
+      ornamentCels.set(key,c);}
+    g.drawImage(ornamentCels.get(key),Math.round(x)-size,Math.round(y)-size);
+  }
+  function spirit(g,n,x,y,t,charge,flash,ending){
+    const f=Math.floor(t*5)%4,bob=[0,-1,-2,0][f];let X=Math.round(x),Y=Math.round(y)+bob;
+    const glow=["#c9ef9c","#ffdb76","#a7edf4"][n];drawShadow(g,X,Y+26,15,3);
+    if(ending>=0){X+=Math.round(Math.sin(ending*13)*2*Math.max(0,1-ending));Y-=Math.round(Math.min(1,ending/1.5)*12);g.save();g.globalAlpha=Math.max(0,1-ending/1.55);}
+    aura(g,X,Y-1,27,glow);const art=spriteCel(n,f,charge),dx=X-39,dy=Y-31;
+    g.drawImage(art,dx,dy);
+    if(flash>0){const key="flash:"+n+":"+f+":"+Number(charge);if(!spiritCels.has(key)){const {c,g:h}=makeOffscreen(78,66);h.drawImage(art,0,0);h.globalCompositeOperation="source-in";h.fillStyle="#fff6ce";h.fillRect(0,0,78,66);spiritCels.set(key,c);}g.save();g.globalAlpha*=Math.min(.62,flash*3);g.drawImage(spiritCels.get(key),dx,dy);g.restore();}
+    if(ending>=0)g.restore();
+  }
+  function drawWindBoss(g,x,y,t,w,flash,end){
+    if(w.telegraphT>0&&end<0){const s=w.nextDir,z=Math.round(w.telegraphT*28)+16;poly(g,[[x+s*17,y],[x+s*(22+z),y-13],[x+s*(44+z),y+9],[x+s*(22+z),y+12]],"rgba(221,246,170,.25)");for(let j=0;j<3;j++){const xx=x+s*(28+j*10);strokePts(g,[[xx,y-4],[xx+s*4,y],[xx,y+4]],"#d9efaa");}}
+    spirit(g,0,x,y,t,w.telegraphT>0,flash,end);
+  }
+  function drawHeatBoss(g,x,y,t,h,flash,end){
+    if(h.waveState!=="safe"&&end<0){const z=(t*30)%38;ring(g,x,y,26+z,9+z*.44,"#e99b54");ring(g,x,y,28+z,10+z*.44,"#ffdf95",Math.PI,Math.PI*1.72);}
+    spirit(g,1,x,y,t,h.waveState!=="safe",flash,end);
+  }
+  function drawBlizzardBoss(g,x,y,t,s,flash,end){
+    if(s.wavePhase!=="calm"&&end<0){for(let j=0;j<3;j++){const a=t*3+j*2;ring(g,x,y+14+j,28+j*4,5+j,"#c8ebf1",a,a+2.6);}}
+    spirit(g,2,x,y,t,s.wavePhase!=="calm",flash,end);
+  }
+  const LOOT_STAMPS=[
+    ["...aa..aa....","..aLLaaPPa...","...aLPHPPaa..",".aaPYHYYLPa..","aLPYYHYYPPa..",".aPPYHYPPa...","..aaLPaaPa...","....aagg.....",".....hgg.gh..",".gg..hgggGh..","..gGghgGGg...","....gGgg.....",".....gg......"],
+    ["....ooo....","..ooHHboo..",".oHhhbbbbo.",".oHhbbbcbo.",".oHbHbccbo.",".ohbHbcCco.",".obbbccCco.",".obccCCcCo.","..ocCccCoo.","...ooooo...","....wWo....","....wWo....",".....oo...."],
+    ["......oo.......",".....oHYo......",".....oHYYo.....","....oHHYYo.....",".ooooHYWWYoooo.","oHHHHHYYWWYYGGo",".oHHHYYYWWYGGo.","..ooYYYYYYGoo..","....oYWWWYo....","...oYWWGYGGo...","...oYYGooYGo...","..oYGo...oGGo..","..ooo.....ooo.."]
+  ];
+  function loot(g,n,x,y,t,v=0,halo=true){
+    const f=["#dc809c","#e7bc69","#a28dc7"][v%3],l=["#ffd3cb","#ffdfa1","#e4caff"][v%3];
+    const p=n===0?{a:"#854d65",P:f,L:l,H:"#fff2c7",Y:"#e9ac67",g:"#467456",h:"#b2cc80",G:"#83af6d"}:n===1?{o:"#355774",H:"#f1fff0",h:"#bdeddd",b:"#83ddd5",c:"#56aec5",C:"#517ca3",w:"#957053",W:"#d8ac76"}:{o:"#97613e",H:"#ffefb0",Y:"#f8ce68",W:"#eeb34f",G:"#cf893e"};
+    const key="loot:"+n+":"+(n===0?v%3:0);
+    if(!ornamentCels.has(key)){const {c,g:h}=makeOffscreen(17,17);stampTo(h,1,1,LOOT_STAMPS[n],p);ornamentCels.set(key,c);}
+    const Y=Math.round(y+(halo?Math.sin(t*4.5+x*.03)*1.5:0));
+    if(halo){aura(g,x,Y,12,["#f2c08c","#8ceae4","#ffdf87"][n]);if((Math.floor(t*4)+Math.floor(x))%4<2)gleam(g,x+8,Y-6,"#fff3c3",1);}
+    g.drawImage(ornamentCels.get(key),Math.round(x)-8,Y-7);
+  }
+  function drawFlowerItem(g,x,y,t,v){loot(g,0,x,y,t,v);}
+  function drawIceItem(g,x,y,t){loot(g,1,x,y,t);}
+  function drawStarItem(g,x,y,t){loot(g,2,x,y,t);}
+  function drawHeartBmp(g,x,y,u,full){stampTo(g,x,y,[".oo.oo.","oLrorrP","orrrrrP",".orrrP.","..orP..","...P..."],full?{o:"#a65062",L:"#fff0cd",r:"#ed8c92",P:"#a84f66"}:{o:"#67505c",L:"#8c727b",r:"#564351",P:"#4d3e4c"},u);}
+  function drawCoupleMini(g,x,y,season,facing,frame,invuln,joy,t){
+    const xx=Math.round(x),yy=Math.round(y),jump=joy>0?Math.round(Math.sin(Math.min(1,joy/.42)*Math.PI)*3):0;
+    drawShadow(g,xx-7,yy,7,2);drawShadow(g,xx+9,yy,7,2);
+    g.save();if(invuln>0&&Math.floor(invuln*9)%2)g.globalAlpha=.6;
+    const recoil=invuln>.84?Math.round((invuln-.84)*11):0,fy=yy-23-jump-recoil;
+    window.PixelSprites?.drawCharacter(g,"dasha",xx-17-recoil,fy,1,frame,season,false,facing,{t});
+    window.PixelSprites?.drawCharacter(g,"misha",xx+1+recoil,fy,1,frame,season,false,facing,{t});
+    if(!recoil){const hy=fy+13+(frame===2?1:0);B(g,xx-3,hy,7,2,season==="winter"?"#815a57":"#a77760");B(g,xx-2,hy,4,1,season==="winter"?"#c89581":"#e9b594");}g.restore();
+  }
+  function lantern(g,a,t){
+    const x=a.x,y=a.y,lit=a.lit;
+    drawShadow(g,x,y,6,2);
+    if(a.glow>.02){g.save();g.globalAlpha=Math.min(1,a.glow);oval(g,x+1,y+1,32,9,"rgba(255,196,93,.21)");oval(g,x,y,24,7,"rgba(255,208,112,.25)");oval(g,x-1,y,15,4,"rgba(255,225,151,.37)");aura(g,x,y-27,24,"#ffcc7c");g.restore();}
+    const rows=["......g......",".....ogo.....","....oHSo.....","...oHHHoo....",".ooSSSSSSoo..","oHHHHSSSSSSo.",".oCggggggCo..","..oLhhHhCo...","..oLhHhhCo...","..oLhhhhCo...","...oSggSo....","....oHCo.....","...oSSSoo....",".....oCo....."];
+    const p={o:"#29394b",S:"#485969",H:"#99a5a3",C:"#576c78",g:lit?"#d99b59":"#778d9b",L:lit?"#fff0aa":"#9db5bf",h:lit?"#ffc776":"#708999"};
+    stampTo(g,x-6,y-36,rows,p);
+    B(g,x-1,y-23,3,21,"#334554");B(g,x-1,y-22,1,17,"#829194");B(g,x-3,y-17,7,2,"#465969");B(g,x-3,y-4,7,3,"#455464");B(g,x-5,y-1,11,2,"#374958");B(g,x-4,y-2,9,1,"#98a6a7");
+    for(const dir of [-1,1]){strokePts(g,[[x+dir,y-15],[x+dir*4,y-16],[x+dir*5,y-19],[x+dir*4,y-20],[x+dir*3,y-19]],"#475a69");B(g,x+dir*4,y-20,1,1,"#a0a9a2");}
+    if(lit){B(g,x-1,y-29,2,2,"#fff5cd");if(a.pulse>0){const r=Math.round(4+(1-a.pulse)*20);ring(g,x,y-27,r,r*.75,"#f6d79d",t,t+3.8);}}
+  }
+  function ambient(g,n,t){
+    if(n===0){springCanopy(g,t);for(let j=0;j<14;j++){const x=((j*47+t*(7+j%4))%(W+16))-8,y=28+(j*19+Math.sin(t+j)*5+t*(1+j%2))%153;leaf(g,x,y,1,j%3?"#e6c6b5":"#a5c686",j%3?"#d5a79b":"#6c9e73");}
+      for(let j=0;j<6;j++){const x=(j*79+t*26)%(W+46)-30,y=82+j*17+Math.sin(t+j)*4;strokePts(g,[[x,y],[x+5,y-1],[x+12,y-1],[x+16,y-3]],"rgba(222,239,196,.48)");}
+      for(const x of [23,65,112,298,346,383]){const off=Math.round(Math.sin(t*2+x)*2);leaf(g,x+off,25,1,"#f1cfb7","#b59090");leaf(g,x+4+off,32,-1,"#b6cb83","#80a56b");}
+    }else if(n===1){for(let j=0;j<10;j++){const x=(j*41+Math.sin(t*1.7+j)*5),y=76+(j*13)%93+Math.sin(t*2+j)*2;strokePts(g,[[x,y],[x+4,y-1],[x+9,y-1],[x+12,y-2]],"rgba(255,230,174,.52)");}
+      for(let j=0;j<6;j++){const q=(t*1.3+j/6)%1;B(g,342+Math.cos(j*2.1)*q*12,32+q*q*16,1,2,"#d8f6dd");}
+    }else{for(let j=0;j<27;j++){const x=((j*59+t*(11+j%5))%(W+12))-6,y=((j*41+t*(7+j%6))%(H+8))-4;if(j%9===0)gleam(g,x,y,"#e1eff0",1);else B(g,x,y,j%3?1:2,1,j%3?"#e1e9e9":"#d4e4e6");}
+      for(let j=0;j<8;j++){const x=[-5,26,64,100,311,344,383,419][j];if((Math.floor(t*2)+j)%4===0)B(g,x+6,54+(j*7%9)-21,2,1,"#fff4c4");}}
+  }
+
+  /* Month indices (3/6/11) are the public map contract. Ordinals work for previews. */
+  // A merged index preloads the engine. A standalone worktree (or a cached older
+  // index) can enter through the same map button; resolve beside THIS copy of seasons.js.
+  const sourceScript = document.currentScript?.src;
+  const arenaURL = new URL("boss-arena.js", sourceScript || document.baseURI);
+  if (sourceScript) arenaURL.search = new URL(sourceScript).search;
+  const arenaArt = Object.freeze({createDialog, arenaLayer, ambient, spirit, loot, lantern,
+    couple:drawCoupleMini, drawHeart:drawHeartBmp});
+  let pendingArena = false;
+  function boss(idx, done) {
+    idx=({0:3,1:6,2:11})[idx] ?? idx;
+    if(!Object.prototype.hasOwnProperty.call(ENCOUNTERS,idx)){if(typeof done==="function")done(false);return;}
+    if(document.getElementById("season-scene")?.open||pendingArena)return;
+    if(window.BossArena?.open)return window.BossArena.open(idx,done,arenaArt);
+    pendingArena=true;
+    const script=document.createElement("script");script.src=arenaURL.href;
+    const finish=()=>{pendingArena=false;script.onload=script.onerror=null;
+      if(document.getElementById("season-scene")?.open){if(typeof done==="function")done(false);return;}
+      if(window.BossArena?.open)window.BossArena.open(idx,done,arenaArt);else legacyBoss(idx,done);
+    };
+    script.onload=script.onerror=finish;document.head.append(script);
+  }
+  function legacyBoss(idx, done) {
+    idx=({0:3,1:6,2:11})[idx] ?? idx;
+    const cfg=ENCOUNTERS[idx], art=BOSSES[idx];if(!cfg||!art){if(typeof done==="function")done(false);return;}
+    const current=document.getElementById("season-scene");if(current?.open)return;
+    let won=false,raf=0,phase="intro",elapsed=0,lastTs=0,t=0,playing=false,round=1,score=0,hp=3;
+    let pointerTarget=null,flash=0,joy=0,lastHud="",exitTimer=0;
+    const n=art.n,seasonName=GARDEN_SEASONS[n],motion=window.matchMedia("(prefers-reduced-motion: reduce)");
+    const s=createDialog(cfg.title,ok=>{if(typeof done==="function")done(ok||won);},false);
+    const {root,ctx,canvas,head,main,foot,status,button,close}=s;
+    root.classList.add("seasons-boss","seasons-boss-"+seasonName);root.setAttribute("aria-label",cfg.title);root.style.setProperty("--season-accent",art.accent);
+    root.tabIndex=-1;head.className="seasons-boss-hud";main.className="seasons-boss-stage";foot.className="seasons-boss-rail";
+    head.firstChild.className="seasons-boss-name";const title=head.firstChild;title.textContent="";
+    function node(tag,cls,txt){const el=document.createElement(tag);el.className=cls;if(txt)el.textContent=txt;return el;}
+    title.append(node("small","seasons-boss-month",art.month),node("strong","seasons-boss-title",cfg.title));
+    status.className="seasons-boss-status";status.removeAttribute("role");status.setAttribute("aria-live","off");
+    const roundLabel=node("span","seasons-boss-round","I / III"),countLabel=node("span","seasons-boss-count"),cue=node("span","seasons-boss-cue");
+    const badge=node("canvas","seasons-boss-token");badge.width=17;badge.height=17;badge.setAttribute("aria-hidden","true");const bg=badge.getContext("2d");bg.imageSmoothingEnabled=false;loot(bg,n,8,7,0,0,false);
+    const hpEl=node("canvas","seasons-boss-hearts");hpEl.width=25;hpEl.height=7;hpEl.setAttribute("role","img");
+    title.firstChild.append(document.createTextNode(" · "),roundLabel);status.append(badge,countLabel,cue,hpEl);head.lastChild.textContent="Карта";head.lastChild.setAttribute("aria-label","Закрыть испытание и вернуться на карту");
+    const panel=node("section","seasons-dialog");panel.setAttribute("aria-live","polite");panel.id="season-story-panel";main.append(panel);
+    canvas.setAttribute("aria-label",art.place+". Коснись места, чтобы подойти, или используй стрелки.");
+    const keys={left:false,right:false,up:false,down:false};
+    const pl={x:W/2,y:n===2?140:168,dir:"down",frame:0,walkT:0,dodgeT:0,dodgeCd:0,invuln:0};
+    const wind={dir:1,strength:45,nextDir:-1,telegraphT:0,shiftTimer:3.4,items:[],hazards:[],spawnT:.5,hazT:2.1,streaks:[]};
+    const heat={temp:22,waveState:"safe",waveT:1.8,strips:[],items:[],spawnT:.45,waveCount:0};
+    const snow={lanterns:[],stars:[],waveDir:"right",wavePhase:"calm",waveT:2,wavePos:-60,safeBandY:112,spawnT:.4};
+    const particles=[],floor=arenaLayer(n),sound=(key,vol)=>window.__mdPlaySfx?.(key,vol);
+    const randomFX=seedBrush(1701+n);let celebrationBeat=-1;
+    function burst(x,y,kind,amount=9){
+      if(motion.matches)amount=Math.min(3,amount);
+      for(let j=0;j<amount;j++){const a=j*Math.PI*2/amount+randomFX(7)/10,v=9+randomFX(26);particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-12,age:0,life:.45+randomFX(8)*.1,kind,i:j});}
+      if(particles.length>90)particles.splice(0,particles.length-90);
+    }
+    function clearInput(){Object.keys(keys).forEach(k=>keys[k]=false);pointerTarget=null;}
+    window.addEventListener("blur",clearInput);
+    function onVisibility(){if(document.hidden)clearInput();lastTs=0;}
+    document.addEventListener("visibilitychange",onVisibility);
+    s.setBeforeClose(()=>{cancelAnimationFrame(raf);clearTimeout(exitTimer);window.removeEventListener("blur",clearInput);document.removeEventListener("visibilitychange",onVisibility);if(window.__seasonState?.idx===idx)delete window.__seasonState;});
+    function targetCount(){return cfg.targets[round-1]||round+3;}
+    function updateHud(){
+      const level=["I","II","III"][round-1]+" / III",c=score+" / "+targetCount(),h=n===0?(wind.telegraphT>0?"Смена ветра":wind.dir>0?"Ветер вправо":"Ветер влево"):n===1?(Math.round(heat.temp)+" °C"):("Огни "+snow.lanterns.filter(l=>l.lit).length+"/"+snow.lanterns.length);
+      const k=[level,c,h,hp].join("|");if(k===lastHud)return;lastHud=k;
+      roundLabel.textContent=level;roundLabel.setAttribute("aria-label","Раунд "+round+" из трёх");countLabel.textContent=c;countLabel.setAttribute("aria-label",art.thing+": "+c);cue.textContent=h;
+      const g=hpEl.getContext("2d");g.imageSmoothingEnabled=false;g.clearRect(0,0,25,7);for(let i=0;i<3;i++)drawHeartBmp(g,i*9,0,1,i<hp);hpEl.setAttribute("aria-label","Здоровье: "+hp+" из 3");
+    }
+    function initRound(){
+      score=0;hp=3;pl.x=W/2;pl.y=n===2?140:168;pl.dir="down";pl.frame=0;pl.walkT=pl.dodgeT=pl.dodgeCd=pl.invuln=joy=flash=0;clearInput();particles.length=0;
+      if(n===0){Object.assign(wind,{dir:round%2?1:-1,strength:42+round*16,telegraphT:0,shiftTimer:3.6-round*.3,items:[],hazards:[],spawnT:.35,hazT:2,streaks:[]});wind.nextDir=-wind.dir;}
+      else if(n===1){Object.assign(heat,{temp:20,waveState:"safe",waveT:1.6,strips:[],items:[],spawnT:.35,waveCount:0});}
+      else{const num=targetCount();snow.lanterns=Array.from({length:num},(_,i)=>({x:Math.round(39+i*(W-78)/(num-1)),y:i%2?154:98,lit:false,glow:0,pulse:0}));Object.assign(snow,{stars:[],wavePhase:"calm",waveT:1.9,waveDir:"right",safeBandY:128,spawnT:.3});}
+      updateHud();
+    }
+    function setPhase(next){phase=next;root.dataset.phase=phase;playing=next==="play";elapsed=0;clearInput();}
+    function railHint(caption,txt){const wrap=node("div","seasons-boss-guide");wrap.append(node("small","seasons-boss-guide-kicker",caption),node("span","seasons-boss-guide-text",txt));foot.append(wrap);}
+    function story(kind){
+      setPhase(kind);panel.hidden=false;panel.replaceChildren();foot.replaceChildren();
+      const last=kind==="victory",retry=kind==="retry",intro=kind==="intro";const label=last?"Открыть главу":retry?"Повторить раунд":intro?"Начать":"Раунд "+round;
+      panel.append(node("div","seasons-dialog-place",last?"ПОСЛЕ ВСТРЕЧИ":intro?art.place.toUpperCase():retry?"ПЕРЕДЫШКА":"НА МГНОВЕНИЕ ТИШЕ"));
+      const lines=last?[art.win]:intro?art.intro:retry?[["Тася",art.retry]]:[["Серёжа",[["У клумбы ещё кружатся цветы.","Верхушки пригнулись. Последний порыв!"],["Перенесём лёд к фонтану.","Плитка раскалилась, держись тени!"],["Первый огонь виден издалека.","Там последний фонарь, за поворотом!"]][n][round-2]]];
+      for(const [who,message] of lines){const row=node("p","seasons-dialog-line"),name=node("b","seasons-dialog-speaker "+(who==="Тася"?"seasons-dialog-dasha":"seasons-dialog-misha"),who);row.append(name,document.createTextNode(message));panel.append(row);}
+      railHint(last?"РАССВЕЛО":retry?"ВМЕСТЕ":intro?"ВСТРЕЧА 0"+(n+1):"СЛЕДУЮЩИЙ ШАГ",last?"До новой встречи":intro?["Сад в цвету","Полдень в парке","Огни на снегу"][n]:retry?"Попробуем ещё":"Раунд "+round+" из 3");
+      const b=button(label,()=>{if(last){leave();return;}startRound();},foot,"seasons-boss-action primary");b.setAttribute("aria-describedby",panel.id);b.focus({preventScroll:true});
+    }
+    function startRound(){
+      initRound();setPhase("play");panel.hidden=true;foot.replaceChildren();
+      const touch=window.matchMedia("(pointer: coarse)").matches||navigator.maxTouchPoints>0;railHint(touch?"ДВИЖЕНИЕ":"УПРАВЛЕНИЕ",touch?(n===2?"Коснись места на снегу":"Коснись места на дорожке"):(n===2?"Стрелки или WASD":"Влево и вправо"));
+      const dash=button("Рывок",triggerDodge,foot,"seasons-boss-action");dash.setAttribute("aria-label","Рывок. Клавиша пробел.");sound("ui_confirm",.45);root.focus({preventScroll:true});
+    }
+    function leave(){if(phase==="leaving")return;const endTime=elapsed;setPhase("leaving");elapsed=endTime;if(motion.matches)return close(true);exitTimer=setTimeout(()=>close(true),220);}
+    function triggerDodge(){if(!playing||pl.dodgeCd>0)return;pl.dodgeT=.22;pl.dodgeCd=.85;pl.invuln=Math.max(pl.invuln,.34);}
+    function damagePlayer(){if(pl.invuln>0||!playing)return;hp=Math.max(0,hp-1);pl.invuln=1.05;burst(pl.x,pl.y-11,"hit",8);sound("punch",.30);updateHud();if(!hp)story("retry");}
+    function scorePoint(x,y){
+      if(!playing)return;score++;joy=.42;flash=.19;burst(x,y,"pickup");sound("ui_pickup",.55);updateHud();
+      if(score>=targetCount()){
+        if(round>=3){won=true;story("victory");celebrationBeat=-1;sound("ui_achievement",.7);burst(pl.x,pl.y-23,"heart",8);}
+        else{round++;story("between");}
+      }
+    }
+    root.addEventListener("keydown", (e) => {
+      if (!playing) return;
+      if (e.code === "ArrowLeft" || e.code === "KeyA") { e.preventDefault(); keys.left = true; pointerTarget = null; }
+      else if (e.code === "ArrowRight" || e.code === "KeyD") { e.preventDefault(); keys.right = true; pointerTarget = null; }
+      else if (e.code === "ArrowUp" || e.code === "KeyW") { e.preventDefault(); keys.up = true; pointerTarget = null; }
+      else if (e.code === "ArrowDown" || e.code === "KeyS") { e.preventDefault(); keys.down = true; pointerTarget = null; }
+      else if (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") { e.preventDefault(); triggerDodge(); }
+    });
+    root.addEventListener("keyup", (e) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+      else if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+      else if (e.code === "ArrowUp" || e.code === "KeyW") keys.up = false;
+      else if (e.code === "ArrowDown" || e.code === "KeyS") keys.down = false;
+    });
+    function toCanvas(e) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: clamp(((e.clientX - r.left) / Math.max(1, r.width)) * W, 20, W - 20),
+        y: clamp(((e.clientY - r.top) / Math.max(1, r.height)) * H, 72, H - 16),
+      };
+    }
+    canvas.onpointerdown = (e) => {
+      if (!playing) return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      pointerTarget = toCanvas(e);
+    };
+    canvas.onpointermove = (e) => {
+      if (playing && canvas.hasPointerCapture(e.pointerId)) pointerTarget = toCanvas(e);
+    };
+
+    function movePlayer(dt) {
+      if (pl.dodgeT > 0) pl.dodgeT = Math.max(0, pl.dodgeT - dt);
+      if (pl.dodgeCd > 0) pl.dodgeCd = Math.max(0, pl.dodgeCd - dt);
+      if (pl.invuln > 0) pl.invuln = Math.max(0, pl.invuln - dt);
+
+      let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      let my = (idx === 11 ? (keys.down ? 1 : 0) - (keys.up ? 1 : 0) : 0);
+      if (!mx && !my && pointerTarget) {
+        const dx = pointerTarget.x - pl.x;
+        const dy = idx === 11 ? (pointerTarget.y - pl.y) : 0;
+        const d = Math.hypot(dx, dy);
+        if (d > 4) { mx = dx / d; my = dy / d; }
+      }
+      const mag = Math.hypot(mx, my);
+      const speed = (pl.dodgeT > 0 ? 250 : 148);
+      if (mag > 0.05) {
+        pl.x = clamp(pl.x + (mx / mag) * speed * dt, 22, W - 22);
+        if (idx === 11) pl.y = clamp(pl.y + (my / mag) * speed * dt, 72, H - 18);
+        pl.dir = Math.abs(mx) > Math.abs(my) ? (mx < 0 ? "left" : "right") : (my < 0 ? "up" : "down");
+        pl.walkT += dt;
+        if (pl.walkT > 0.11) { pl.walkT = 0; pl.frame = (pl.frame % 4) + 1; }
+      } else {
+        pl.frame = 0;
+      }
+    }
+
+    function stepApril(dt) {
+      wind.shiftTimer -= dt;
+      if (wind.shiftTimer <= 1.1 && wind.shiftTimer > 0) {
+        wind.telegraphT = 1.1 - wind.shiftTimer;
+      } else if (wind.shiftTimer <= 0) {
+        wind.dir = wind.nextDir;
+        wind.nextDir = -wind.dir;
+        wind.telegraphT = 0;
+        wind.shiftTimer = 3.8 - round * 0.25;
+        updateHud();
+      }
+      if (wind.telegraphT>0) updateHud();
+      for (const st of wind.streaks) {
+        st.x += wind.dir * (wind.strength * 2.3) * dt;
+        if (st.x > W + 16) st.x = -16;
+        if (st.x < -16) st.x = W + 16;
+      }
+      wind.spawnT -= dt;
+      if (wind.spawnT <= 0) {
+        const upwindBase = wind.dir > 0 ? 44 + Math.random() * 190 : 182 + Math.random() * 190;
+        wind.items.push({ x: upwindBase, y: 44, vx: wind.dir * (8 + Math.random() * 12), vy: 44 + round * 6, variant: Math.floor(Math.random() * 3) });
+        wind.spawnT = 1.15 - round * 0.12;
+      }
+      wind.hazT -= dt;
+      if (wind.hazT <= 0) {
+        const laneX = clamp(pl.x - wind.dir * 52 + (Math.random() - 0.5) * 90, 42, W - 42);
+        wind.hazards.push({ x: laneX, y: 46, vx: wind.dir * (wind.strength * 0.72), vy: 64 + round * 11, warn: 0.9 });
+        wind.hazT = 2.15 - round * 0.2;
+      }
+      for (const fl of wind.items) {
+        fl.vx += wind.dir * wind.strength * 0.42 * dt;
+        fl.vx = clamp(fl.vx, -74, 74);
+        fl.x = clamp(fl.x + fl.vx * dt, 26, W - 26);
+        fl.y += fl.vy * dt;
+        if (!fl.used && dist(fl.x, fl.y, pl.x, pl.y - 8) < 22) {
+          fl.used = true;
+          scorePoint(fl.x,fl.y);
+          if (!playing) return;
+        }
+      }
+      for (const hz of wind.hazards) {
+        if (hz.warn > 0) { hz.warn -= dt; continue; }
+        hz.x += hz.vx * dt;
+        hz.y += hz.vy * dt;
+        if (!hz.used && dist(hz.x, hz.y, pl.x, pl.y - 8) < 16) {
+          hz.used = true;
+          damagePlayer();
+          if (!playing) return;
+        }
+      }
+      wind.items = wind.items.filter((a) => !a.used && a.y < H + 12 && a.x > -24 && a.x < W + 24);
+      wind.hazards = wind.hazards.filter((a) => !a.used && a.y < H + 12 && a.x > -24 && a.x < W + 24);
+    }
+
+    function stepJuly(dt) {
+      heat.temp = clamp(heat.temp + (3.2 + round * 1.1) * dt, 0, 100);
+      heat.waveT -= dt;
+      if (heat.waveState === "safe" && heat.waveT <= 0) {
+        const safeCenters = [];
+        for (let i = 0; i < 2; i++) safeCenters.push(68 + i * 190 + Math.random() * 80);
+        const strips = [];
+        const safeHalf = round === 3 ? 30 : 35;
+        let cursor = 0;
+        safeCenters.sort((a, b) => a - b);
+        for (const sc of safeCenters) {
+          const g0 = clamp(sc - safeHalf, 20, W - 20);
+          const g1 = clamp(sc + safeHalf, 20, W - 20);
+          if (g0 - cursor > 14) strips.push({ x0: cursor, x1: g0 });
+          cursor = Math.max(cursor, g1);
+        }
+        if (W - cursor > 14) strips.push({ x0: cursor, x1: W });
+        heat.strips = strips;
+        heat.waveState = "warn";
+        heat.waveT = 1.25 - round * 0.08;
+      } else if (heat.waveState === "warn" && heat.waveT <= 0) {
+        heat.waveState = "active";
+        heat.waveT = 1.15 + round * 0.12;
+      } else if (heat.waveState === "active") {
+        const inHeat = heat.strips.some((st) => pl.x >= st.x0 + 4 && pl.x <= st.x1 - 4);
+        if (inHeat && pl.invuln <= 0) {
+          heat.temp = clamp(heat.temp + 28 * dt, 0, 100);
+          if (heat.temp >= 100) {
+            heat.temp = 55;
+            damagePlayer();
+            if (!playing) return;
+          }
+        }
+        if (heat.waveT <= 0) {
+          heat.waveState = "safe";
+          heat.strips = [];
+          heat.waveT = 1.55 - round * 0.14;
+          heat.waveCount++;
+        }
+      }
+      if (heat.temp >= 100) {
+        heat.temp = 55;
+        damagePlayer();
+        if (!playing) return;
+      }
+      heat.spawnT -= dt;
+      if (heat.spawnT <= 0) {
+        let dropX = 38 + Math.random() * (W - 76);
+        if (heat.waveState !== "safe" && heat.strips.length && Math.random() < 0.55) {
+          let prev = 0;
+          const gaps = [];
+          for (const st of heat.strips) { if (st.x0 - prev > 20) gaps.push((prev + st.x0) / 2); prev = st.x1; }
+          if (W - prev > 20) gaps.push((prev + W) / 2);
+          if (gaps.length) dropX = clamp(gaps[Math.floor(Math.random() * gaps.length)] + (Math.random() - 0.5) * 24, 34, W - 34);
+        }
+        heat.items.push({ x: dropX, y: 46, vy: 52 + round * 8 });
+        heat.spawnT = 1.05 - round * 0.09;
+      }
+      for (const ic of heat.items) {
+        ic.y += ic.vy * dt;
+        if (!ic.used && dist(ic.x, ic.y, pl.x, pl.y - 8) < 20) {
+          ic.used = true;
+          heat.temp = Math.max(8, heat.temp - 28);
+          scorePoint(ic.x,ic.y);
+          if (!playing) return;
+        }
+      }
+      heat.items = heat.items.filter((a) => !a.used && a.y < H + 12);
+      updateHud();
+    }
+
+    function stepDecember(dt) {
+      snow.spawnT -= dt;
+      if (snow.spawnT <= 0 && snow.stars.length < 3) {
+        snow.stars.push({
+          x: 42 + Math.random() * (W - 84),
+          y: 74 + Math.random() * (H - 96),
+          life: 9.0,
+        });
+        snow.spawnT = 1.35 - round * 0.12;
+      }
+      for (const st of snow.stars) {
+        st.life -= dt;
+        if (!st.used && dist(st.x, st.y, pl.x, pl.y - 6) < 20) {
+          st.used = true;
+          const dark = snow.lanterns.filter((l) => !l.lit).sort((a, b) => dist(a.x, a.y, pl.x, pl.y) - dist(b.x, b.y, pl.x, pl.y))[0];
+          if (dark) { dark.lit=true; dark.glow=.2; dark.pulse=1; burst(dark.x,dark.y-27,"lamp",12); sound("clink",.38); }
+          scorePoint(st.x,st.y);
+          if (!playing) return;
+        }
+      }
+      snow.stars = snow.stars.filter((a) => !a.used && a.life > 0);
+      for (const l of snow.lanterns) {
+        l.pulse=Math.max(0,l.pulse-dt*1.6);
+        l.glow += ((l.lit ? 1 : 0) - l.glow) * Math.min(1, dt * 6);
+      }
+      snow.waveT -= dt;
+      if (snow.wavePhase === "calm" && snow.waveT <= 0) {
+        const dirs = round === 3 ? ["right", "left", "down"] : ["right", "left"];
+        snow.waveDir = dirs[Math.floor(Math.random() * dirs.length)];
+        snow.safeBandY = snow.waveDir === "down" ? (80 + Math.random() * (W - 160)) : (84 + Math.random() * (H - 120));
+        snow.wavePhase = "warn";
+        snow.waveT = 1.25 - round * 0.08;
+      } else if (snow.wavePhase === "warn" && snow.waveT <= 0) {
+        snow.wavePhase = "sweep";
+        snow.wavePos = snow.waveDir === "right" ? -28 : snow.waveDir === "left" ? W + 28 : 42;
+      } else if (snow.wavePhase === "sweep") {
+        const spd = 165 + round * 28;
+        if (snow.waveDir === "right") snow.wavePos += spd * dt;
+        else if (snow.waveDir === "left") snow.wavePos -= spd * dt;
+        else snow.wavePos += (spd * 0.72) * dt;
+        const safeHalf = 28;
+        if (snow.waveDir === "down") {
+          if (Math.abs(pl.y - snow.wavePos) < 14 && Math.abs(pl.x - snow.safeBandY) > safeHalf) {
+            damagePlayer();
+            if (!playing) return;
+          }
+        } else {
+          if (Math.abs(pl.x - snow.wavePos) < 15 && Math.abs(pl.y - snow.safeBandY) > safeHalf) {
+            damagePlayer();
+            if (!playing) return;
+          }
+        }
+        const doneSweep = snow.waveDir === "right" ? snow.wavePos > W + 32 : snow.waveDir === "left" ? snow.wavePos < -32 : snow.wavePos > H + 26;
+        if (doneSweep) {
+          snow.wavePhase = "calm";
+          snow.waveT = 1.8 - round * 0.18;
+          // A passing gust makes a lamp flicker but never undoes collected starlight.
+          const first=snow.lanterns.find(l=>l.lit); if(first&&round>=2)first.glow=.5;
+          updateHud();
+        }
+      }
+    }
+
+    function renderCues(anim){
+      if(n===0){
+        for(const z of wind.hazards){if(z.used)continue;if(z.warn>0){
+            const landX=z.x+z.vx*(pl.y-8-z.y)/z.vy;gDash(z.x,z.y,landX,pl.y-8,"rgba(150,73,69,.65)");ring(ctx,landX,pl.y-8,8,2,"#be765c");
+          }else{const x=z.x,y=z.y;strokePts(ctx,[[x-7,y+6],[x-3,y],[x+2,y-2],[x+6,y-8]],"#663f4d",3);strokePts(ctx,[[x-6,y+5],[x-2,y],[x+3,y-2]],"#ad705f");strokePts(ctx,[[x+2,y-1],[x+8,y+1],[x+10,y-2]],"#794953",2);line(ctx,x-2,y,x-5,y-5,"#865251",2);B(ctx,x-5,y-6,1,2,"#f1a36f");}}
+      }else if(n===1&&heat.waveState!=="safe"){
+        const warn=heat.waveState==="warn",edge=warn?"#cc885c":"#d76f4d";let prev=0;
+        function shadeGap(a,b){if(b-a<8)return;B(ctx,a,150,b-a,25,"rgba(72,152,146,.22)");B(ctx,a+2,170,b-a-4,2,"#91cec1");}
+        for(const st of heat.strips){
+          shadeGap(prev,st.x0);prev=st.x1;B(ctx,st.x0,67,st.x1-st.x0,H-67,warn?"rgba(230,136,68,.10)":"rgba(207,87,46,.24)");
+          gDash(st.x0,68,st.x0,H,edge);gDash(st.x1-1,68,st.x1-1,H,edge);
+          if(!warn){for(let j=0;j<7;j++){const y=77+j*20+Math.sin(anim*3+j)*2;for(let x=st.x0+4;x<st.x1-11;x+=17)strokePts(ctx,[[x,y],[x+3,y-2],[x+7,y-2],[x+10,y]],"rgba(255,215,140,.8)");}}
+        }shadeGap(prev,W);
+      }else if(n===2&&snow.wavePhase!=="calm"){
+        const down=snow.waveDir==="down",safe=snow.safeBandY,half=28;
+        if(down){B(ctx,safe-half,66,2*half,H-66,"rgba(251,218,139,.27)");for(const x of [safe-half,safe+half])gDash(x,66,x,H,"#e8c781");}
+        else{B(ctx,0,safe-half,W,2*half,"rgba(251,218,139,.27)");for(const y of [safe-half,safe+half])gDash(0,y,W,y,"#e8c781");}
+        if(snow.wavePhase==="warn"){const right=snow.waveDir==="right",x=right?7:W-8;for(let j=0;j<(down?12:5);j++){const xx=down?17+j*34:x,yy=down?70:78+j*26;const d=right?1:-1;strokePts(ctx,down?[[xx-3,yy],[xx,yy+4],[xx+3,yy]]:[[xx-d*2,yy-3],[xx+d*2,yy],[xx-d*2,yy+3]],"#ebf5ed",2);}}
+        else{const p=snow.wavePos,dir=snow.waveDir==="left"?-1:1;
+          const swath=(a,b)=>{if(b<=a)return;if(down){B(ctx,a,p-8,b-a,16,"rgba(224,243,243,.66)");B(ctx,a,p+5,b-a,2,"#d1e8e9");}
+            else{B(ctx,p-9,a,18,b-a,"rgba(224,243,243,.66)");B(ctx,p+(dir>0?6:-8),a,2,b-a,"#c4e3ec");}
+            for(let u=a+3;u<b-2;u+=10){const w=Math.round(Math.sin(u*.18+anim*4)*4);if(down)strokePts(ctx,[[u,p-5],[u+2,p+w],[u,p+4]],"#f4faf4");else strokePts(ctx,[[p-5,u],[p+w,u-2],[p+5,u]],"#f4faf4");}};
+          swath(down?0:60,safe-half);swath(safe+half,down?W:H);}
+      }
+    }
+    function gDash(x,y,X,Y,col){const dx=X-x,dy=Y-y,d=Math.hypot(dx,dy);if(!d)return;for(let u=0;u<d;u+=7){let v=Math.min(d,u+3);line(ctx,x+dx*u/d,y+dy*u/d,x+dx*v/d,y+dy*v/d,col);}}
+    function drawParticles(dt){
+      for(let j=particles.length-1;j>=0;j--){const a=particles[j];a.age+=dt;if(a.age>=a.life){particles.splice(j,1);continue;}
+        a.x+=a.vx*dt;a.y+=a.vy*dt;a.vy+=(a.kind==="heart"?-2:18)*dt;ctx.save();ctx.globalAlpha=Math.min(1,(a.life-a.age)*4);
+        const c=a.kind==="hit"?(a.i%2?"#f6b6a0":"#b8666c"):a.kind==="heart"?"#ffd1b6":a.i%2?"#fff0bb":art.accent;
+        if(a.kind==="heart"&&a.i%3===0)drawHeartBmp(ctx,Math.round(a.x)-3,Math.round(a.y)-3,1,true);else if(a.i%3===0)gleam(ctx,a.x,a.y,c,2);else B(ctx,a.x,a.y,2,2,c);ctx.restore();
+      }
+    }
+    function drawFrame(now){
+      if(!root.open)return;
+      const dt=document.hidden?0:Math.min(.05,Math.max(0,(now-(lastTs||now))/1000));lastTs=now;t+=dt;elapsed+=dt;
+      flash=Math.max(0,flash-dt);joy=Math.max(0,joy-dt);
+      if(playing){movePlayer(dt);if(n===0)stepApril(dt);else if(n===1)stepJuly(dt);else stepDecember(dt);}
+      if(phase==="victory"&&elapsed>5.6){leave();if(!root.open)return;}
+      const anim=motion.matches?0:t,ending=(phase==="victory"||phase==="leaving")?elapsed:-1;
+      const xBoss=Math.round(W/2+(playing?Math.sin(elapsed*.64)*Math.min(62,elapsed*34):Math.sin(anim*.7)*3)),yBoss=36;
+      ctx.drawImage(floor,0,0);ambient(ctx,n,anim);
+      if(playing)renderCues(anim);
+      if(n===0)drawWindBoss(ctx,xBoss,yBoss,anim,wind,flash,ending);
+      else if(n===1)drawHeatBoss(ctx,xBoss,yBoss,anim,heat,flash,ending);
+      else drawBlizzardBoss(ctx,xBoss,yBoss,anim,snow,flash,ending);
+      if(ending>=0&&ending<1.6){
+        const beat=Math.floor(ending*4);if(beat!==celebrationBeat){celebrationBeat=beat;burst(xBoss+(beat%2?7:-7),yBoss-ending*7,beat%2?"heart":"pickup",7);}
+      }
+      const showStory=!playing,restY=n===2?121:130, heroY=showStory?restY:pl.y;
+      // Lamps sort by their bases, not by their halos or their glass. Walk behind them.
+      if(n===2){snow.lanterns.forEach(a=>{if(a.y<=heroY)lantern(ctx,a,anim);});}
+      if(n===0){for(const a of wind.items)if(!a.used)drawFlowerItem(ctx,a.x,a.y,anim,a.variant);}
+      if(n===1){for(const a of heat.items)if(!a.used)drawIceItem(ctx,a.x,a.y,anim);}
+      if(n===2){for(const a of snow.stars)if(!a.used)drawStarItem(ctx,a.x,a.y,anim);}
+      if(pl.dodgeT>0)for(let j=0;j<3;j++)B(ctx,pl.x-14-j*4,heroY-3+j,5,1,"#e1dab1");
+      drawCoupleMini(ctx,showStory?W/2:pl.x,heroY,seasonName,showStory?"down":pl.dir,showStory?0:pl.frame,playing?pl.invuln:0,joy,anim);
+      if(n===2){snow.lanterns.forEach(a=>{if(a.y>heroY)lantern(ctx,a,anim);});}
+      if(ending>=0){for(let j=0;j<(motion.matches?2:5);j++){const u=(anim*.52+j/5)%1,xx=W/2-18+j*9+Math.sin(u*6+j)*3,yy=heroY-21-u*21;if(j%2)gleam(ctx,xx,yy,"#fff1c7",1);else drawHeartBmp(ctx,Math.round(xx),Math.round(yy),1,true);}}
+      drawParticles(dt);
+      window.__seasonState={idx,round,score,target:targetCount(),hp,playing,won,phase,px:pl.x,py:pl.y,
+        items:(n===0?wind.items:n===1?heat.items:snow.stars).filter(a=>!a.used).map(a=>({x:a.x,y:a.y})),
+        heatWave:n===1?{state:heat.waveState,strips:heat.strips,temp:heat.temp}:null,
+        snowWave:n===2?{phase:snow.wavePhase,dir:snow.waveDir,safe:snow.safeBandY,lit:snow.lanterns.filter(l=>l.lit).length}:null};
+      raf=requestAnimationFrame(drawFrame);
+    }
+    initRound();story("intro");raf=requestAnimationFrame(drawFrame);
   }
 
   /* ==========================================================================
@@ -680,9 +1412,22 @@ window.Seasons = (() => {
     im.onerror = () => { if (farmAnimalAtlas === im) farmAnimalAtlas = null; };
     im.src = FARM_ANIMAL_URL;
   }
-  // Keep archive sprites 100% file://-safe without pixel readbacks (0 getImageData).
-  function stripGroundInk() {
-    return false;
+  // Archive frames include plum/black translucent ground ink (cat, cow, horse,
+  // well, furniture, trees). Strip only that ink from cached native-size copies;
+  // never edit the archive, opaque outlines or bright translucent glass.
+  function stripGroundInk(layer, allGround=false){
+    try{
+      const {g,c}=layer,w=c.width,h=c.height,im=g.getImageData(0,0,w,h),v=im.data;
+      for(let x=0;x<w;x++){
+        let lowest=-1;
+        for(let y=h-1;y>=0;y--)if(v[(y*w+x)*4+3]>=210){lowest=y;break;}
+        for(let y=0;y<h;y++){const i=(y*w+x)*4,a=v[i+3];
+          if(a>0&&a<195&&v[i]<74&&v[i+1]<49&&v[i+2]<76&&
+             (allGround||y>lowest||y>=h*.72))v[i+3]=0;
+        }
+      }
+      g.putImageData(im,0,0);return true;
+    }catch{return false;} // A tainted file: URL keeps the archive's own shadow instead.
   }
   const animalBodies=new Map();
   function farmAnimal(ctx, row, phase, x, y, flip = false) {
@@ -860,24 +1605,24 @@ window.Seasons = (() => {
   // Story time is independent of the farm calendar: an old day-96 farm still gets its first sunrise.
   // Chores leave memories, never lock the next morning. Free play keeps the same farm and inventory.
   const DACHA_DAYS=[
-    {title:"Первый рассвет",morning:"Чайник уже на плите. Посадим что-нибудь у крыльца?",note:"Тая открыла ставни. Утренний воздух пах соснами — почти как когда-то в «Орлёнке» у Чёрного моря. Серёжа поставил у двери пакет семян: «Вот здесь будет наша первая грядка, а чёрная Lamborghini пусть отдыхает у ворот». В ящике у крыльца лежат продукты для омлета.",goals:[["firstPlot","Посадить первую грядку"],["supper","Приготовить ужин в домике"]]},
-    {title:"Открытка с двух берегов",morning:"У калитки виден уголок открытки из Йошкар-Олы и Иркутска.",note:"В ангаре звякнул пустой бидон. Тая вынесла его во двор, а Серёжа пошёл проверять гнездо: когда-то их разделяли 4 000 км и часовые пояса, а теперь всё общее утро умещается в один тихий двор.",goals:[["postcard","Прочитать открытку"],["breakfast","Собрать яйцо или молоко"],["barn","Заглянуть в ангар"]]},
-    {title:"Утро у пруда",morning:"Возьми удочку. К обеду будет уха, а потом посидим у воды.",note:"Над прудом тянется прохладный пар. «Почти как ветер над Байкалом у скалы Шаманки, правда?» — улыбнулся Серёжа, придерживая удочку, пока Тая распутывала леску. Если будет улов, к ухе понадобится ещё одна морковка.",goals:[["catch","Поймать рыбу к ухе"],["pondBench","Вдвоём передохнуть на лавочке"]]},
-    {title:"Дождливый день",morning:"Дождь уже полил грядки. Самое время растопить камин.",note:"Капли застучали по ведру под желобом. Лейку оставили на крыльце, а на полке у камина лежит то самое бумажное сердечко из Москвы. В домике можно зажечь огонь и испечь морковный пирог: две морковки и кувшин молока.",goals:[["pie","Испечь морковный пирог"],["hearth","Согреться у зажжённого камина"]]},
-    {title:"Большой урожай",morning:"Загляни под листья: спелые плоды чуть поблёскивают.",note:"Утром у грядок появились две корзинки. Как в Знаменной группе «Звёздного», всё у них получается плечом к плечу и в один шаг. Спелую ягоду оставили для чая, остальное можно отправить в ящике. «На что копим: на большую лейку или на удобные сапоги?»",goals:[["harvest","Собрать спелый урожай"],["sale","Продать его в ящике отправки"],["upgrade","Приобрести лейку или сапоги"]]},
-    {title:"Внуки пишут",morning:"В почтовом ящике новое письмо. На конверте нарисованы две чашки.",note:"На кухонном столе расстелили чистую салфетку. Сегодня хочется приготовить что-нибудь не на продажу — как в те уютные вечера с чаем и фильмами под пледом. Отложи порцию и подойди к любимому человеку, во дворе или у стола в домике.",goals:[["letterHome","Прочитать письмо внуков"],["treat","Угостить партнёра домашним блюдом"]]},
-    {title:"Праздник урожая",morning:"Сегодня накроем стол во дворе. Ленты для праздника лежат в ящике.",note:"Тая вынесла скатерть, Серёжа нашёл моток ярких лент — двор сразу засиял не хуже вечерних огней Москвы. Для праздничного стола подойдёт спелая клубника, черника, дыня или тыква. Можно украсить двор у почтового ящика или приготовить любимый ужин.",goals:[["rare","Собрать редкую ягоду, дыню или тыкву"],["feast","Украсить двор или приготовить праздничный ужин"]]},
-    {title:"60 лет вместе · Золотой закат",morning:"Оставим корзинки на крыльце. На лавочке есть место для двоих.",note:"Солнце коснулось воды — точно таким же золотым закатом, как на набережной «Орлёнка» шестьдесят лет назад. Ни грядки, ни почта уже не требовали внимания. Оставалось только сесть рядом. После заката дача остаётся вашей: у каждого нового дня свой урожай.",goals:[["sunset","Встретить закат вместе"]]}
+    {title:"Первый рассвет",morning:"Чайник уже на плите. Посадим что-нибудь у крыльца?",note:"Тася открыла ставни. На дорожке ещё лежала длинная тень от калитки, а в доме ждали две кружки. Серёжа поставил у двери пакет семян: «Вот здесь будет наша первая грядка». В ящике у крыльца лежат продукты для омлета.",goals:[["firstPlot","Посадить первую грядку"],["supper","Приготовить ужин в домике"]]},
+    {title:"Письмо в почтовом ящике",morning:"У калитки виден уголок открытки из Йошкар-Олы.",note:"В ангаре звякнул пустой бидон. Тася вынесла его во двор, а Серёжа пошёл проверять гнездо: интересно, кто сегодня первым принесёт что-нибудь к завтраку?",goals:[["postcard","Прочитать открытку"],["breakfast","Собрать яйцо или молоко"],["barn","Заглянуть в ангар"]]},
+    {title:"Утро у пруда",morning:"Возьми удочку. К обеду будет уха, а потом посидим у воды.",note:"Над прудом тянется пар. «Вон там круги, видишь?» Серёжа придержал удочку, пока Тася распутывала леску. Если будет улов, к ухе понадобится ещё одна морковка.",goals:[["catch","Поймать рыбу к ухе"],["pondBench","Вдвоём передохнуть на лавочке"]]},
+    {title:"Дождливый день",morning:"Дождь уже полил грядки. Самое время растопить камин.",note:"Капли застучали по ведру под желобом. Лейку оставили на крыльце. В домике можно зажечь камин и испечь морковный пирог: две морковки и кувшин молока.",goals:[["pie","Испечь морковный пирог"],["hearth","Согреться у зажжённого камина"]]},
+    {title:"Большой урожай",morning:"Загляни под листья: спелые плоды чуть поблёскивают.",note:"Утром у грядок появились две корзинки. Красивую ягодку оставили для чая, остальное можно отправить в ящике. «На что копим: на большую лейку или на сапоги, в которых легко ходить до самого пруда?»",goals:[["harvest","Собрать спелый урожай"],["sale","Продать его в ящике отправки"],["upgrade","Приобрести лейку или сапоги"]]},
+    {title:"Внуки пишут",morning:"В почтовом ящике новое письмо. На конверте нарисованы две чашки.",note:"На кухонном столе расстелили чистую салфетку. Сегодня хочется приготовить что-нибудь не на продажу. Отложи порцию и подойди к любимому человеку, во дворе или у стола в домике.",goals:[["letterHome","Прочитать письмо внуков"],["treat","Угостить партнёра домашним блюдом"]]},
+    {title:"Праздник урожая",morning:"Сегодня накроем стол во дворе. Ленты для праздника лежат в ящике.",note:"Тася вынесла скатерть, Серёжа нашёл моток лент. Для праздничного стола подойдёт спелая клубника, черника, дыня или тыква. Можно украсить двор у почтового ящика или приготовить свой любимый ужин.",goals:[["rare","Собрать редкую ягоду, дыню или тыкву"],["feast","Украсить двор или приготовить праздничный ужин"]]},
+    {title:"60 лет вместе · Золотой закат",morning:"Оставим корзинки на крыльце. На лавочке есть место для двоих.",note:"Солнце коснулось воды. Ни грядки, ни почта уже не требовали внимания. Оставалось только сесть рядом. После заката дача остаётся вашей: у каждого нового дня свой урожай.",goals:[["sunset","Встретить закат вместе"]]}
   ];
   const DACHA_MAIL=[
-    {id:"cities",day:2,title:"Открытка из Йошкар-Олы и Иркутска",from:"От друзей с двух берегов",text:"Мы всё вспоминаем, как вы когда-то держали связь через 4 000 км и часовые пояса, а потом объехали и «Орлёнок», и Байкал, и Москву! Напишите, кто уже освоился у вас в курятнике, и погладьте от нас корову в ангаре. Обнимаем!",goal:"postcard"},
-    {id:"grandchildren",day:6,title:"Две чашки на конверте",from:"Ваши внуки",text:"Мы спорили, какая история лучше: про Знаменную группу в «Звёздном», про скалу Шаманку на Байкале или про вашу чёрную Lamborghini! Потом поняли главное — вы всегда оставляете лучший кусочек пирога и ухи друг другу. Сегодня тоже оставьте, а рецепт напишите на обороте!",goal:"letterHome"}
+    {id:"yoshkar",day:2,title:"Открытка из Йошкар-Олы",from:"Из города",text:"У нас сегодня пахнет мокрым камнем после дождя. А у вас, наверное, травой? Напишите, кто уже освоился в курятнике. Если заглянете в ангар, погладьте от нас корову. Обнимаем!",goal:"postcard"},
+    {id:"grandchildren",day:6,title:"Две чашки на конверте",from:"Ваши внуки",text:"Мы спорили, что вкуснее: бабушкин пирог или дедушкина уха. Потом поняли: вы всегда оставляете лучший кусочек друг другу. Сегодня тоже оставьте. А рецепт напишите нам на обороте!",goal:"letterHome"}
   ];
   const SUNSET_LINES=[
-    ["Серёжа","Помнишь, как в «Орлёнке» мы смотрели на закат у моря и даже не знали, сколько дорог впереди — от Байкала до нашей тихой дачи?"],
-    ["Тая","Помню каждую минуту. И ночные созвоны через 4 000 км, и огни Москвы, и как мы выбирали место для первой грядки поближе к лавочке."],
-    ["Серёжа","Шестьдесят лет рядом, а я до сих пор улыбаюсь каждый раз, когда вижу тебя с утра. Спасибо за все наши рассветы, Таюша."],
-    ["Тая","И тебе, Серёжа. Давай завтра никуда не спешить: ты поставишь чайник, а я открою калитку."]
+    ["Серёжа","Помнишь, в первое утро мы никак не могли выбрать место для грядки? Я боялся, что ей не хватит солнца."],
+    ["Тася","А я выбирала место поближе к лавочке. Чтобы видеть тебя, пока ты возишься в земле."],
+    ["Серёжа","Шестьдесят лет рядом, а я только сейчас догадался. Спасибо тебе за все эти утра."],
+    ["Тася","И тебе. Давай завтра никуда не спешить. Я поставлю чайник, а ты откроешь калитку."]
   ];
   const RIPE=4, STAGE_SECONDS={carrot:50,strawberry:58,sunflower:55,pumpkin:65,blueberry:56,melon:62};
   const SHOP = {seeds:Object.entries(FARM_CROPS).map(([id,c])=>({id,name:CROPS[id].name,price:c.price,sellPrice:c.sellPrice,
@@ -930,7 +1675,7 @@ window.Seasons = (() => {
       dishes:counts(RECIPES.map(r=>r.id),v.dishes),upgrades:Object.fromEntries(SHOP.upgrades.map(u=>[u.id,v.upgrades?.[u.id]===true])),
       partnerLocation:v.partnerLocation==="house"?"house":"yard",
       tutorialCounts:counts(PROGRESS,v.tutorialCounts),
-      water:count(v.water,MAX_WATER),hero:v.hero==="sergey"?"sergey":"taya",weather:v.weather==="rain"?"rain":"sunny",
+      water:count(v.water,MAX_WATER),hero:v.hero==="misha"?"misha":"dasha",weather:v.weather==="rain"?"rain":"sunny",
       tomorrowWeather:v.tomorrowWeather==="rain"?"rain":v.tomorrowWeather==="sunny"?"sunny":(count(v.day,1)%3===1?"rain":"sunny"),
       tutorialProgress:Object.fromEntries(PROGRESS.map(k=>[k,v.tutorialProgress?.[k]===true])),daily:{},debris:{},giftCount:count(v.giftCount),
       boost:clamp(Number(v.boost)||0,0,90),selectedSeed:validCrop(v.selectedSeed)?v.selectedSeed:"carrot",tool:TOOLS.includes(v.tool)?v.tool:"hand"};
@@ -1038,17 +1783,10 @@ window.Seasons = (() => {
       if(!window.FarmLayout){s.status.textContent="Карта не загрузилась";s.button("Попробовать снова",()=>{s.close(false);openDacha(opts);});return;}
       settled=true;clearTimeout(timer);startGarden(opts,s,pack);
     };
-    const core=(window.FarmLayout?Promise.resolve():farmModule("farm-layout.js"))
-      .then(()=>window.FarmLayout.load())
-      .then(p=>(window.FarmReferenceObjects?Promise.resolve():farmModule("media/farm-reference-objects.js").catch(()=>farmModule("media/sprites/farm-reference-objects.js")))
-        .then(()=>window.FarmReferenceObjects.load())
-        .then(ok=>ok?p:null))
-      .catch(()=>null);
-    const modules=Promise.all([
-      window.FarmHUD?null:farmModule("farm-hud-tutorial.js").catch(()=>null),
-      window.FarmInterior?null:farmModule("farm-interior.js").catch(()=>null),
-      window.PixelSprites?null:farmModule("sprites.js").catch(()=>null)
-    ]);
+    const core=farmModule("farm-layout.js").then(()=>Promise.all([window.FarmLayout.load(),
+      farmModule("media/farm-reference-objects.js").then(()=>window.FarmReferenceObjects.load())])).then(([p,ok])=>ok?p:null).catch(()=>null);
+    const modules=Promise.all([farmModule("farm-hud-tutorial.js").catch(()=>null),farmModule("farm-interior.js").catch(()=>null),
+      window.PixelSprites?null:farmModule("sprites.js").catch(()=>null)]);
     timer=setTimeout(()=>{if(window.FarmLayout)enter(null);},8000);
     Promise.all([core,modules]).then(([pack])=>enter(pack));
     s.setBeforeClose(()=>clearTimeout(timer));
@@ -1067,7 +1805,7 @@ window.Seasons = (() => {
     const mapBase=farmLandmarks(L);
     const at=(p,dx=0,dy=0)=>({x:p.x+dx,y:p.y+dy}), home=p=>safe(p)||safe(P.spawn);
     const actor=(point,id)=>({...home(point),id,dir:"down",stride:0,frame:0,route:[],moving:false});
-    const pl=actor(P.spawn,g.hero),npc=actor(at(P.spawn,-38,15),g.hero==="sergey"?"taya":"sergey");
+    const pl=actor(P.spawn,g.hero),npc=actor(at(P.spawn,-38,15),g.hero==="misha"?"dasha":"misha");
     Object.assign(npc,{pause:2.2,station:0,heart:5,say:0});
     const animals=[],horse=actor(P.horse,"horse"),ducks=P.ducks.map((p,i)=>({...p,dir:i?1:-1}));
     const addAnimal=(kind,id,i)=>{
@@ -1088,9 +1826,9 @@ window.Seasons = (() => {
     let camX=0,camY=0,vw=1,vh=1,joy=false,arrival=null,pointer=null,actionHeld=false,holdPulse=0,fish=null,feedback=null,work=null;
     const keys=new Set(),vec={x:0,y:0}, particles=[],listeners=[], actionCues=[];
     const initial=g.tool;if(opts.initialTool)g.tool=TOOLS.includes(opts.initialTool)?opts.initialTool:opts.initialTool==="can"?"water":initial;
-    joy=true;try{joy=storage.getItem(JOYSTICK_KEY)!=="0";}catch{}
+    joy=true;try{joy=storage.getItem("st157_farm_joystick")!=="0";}catch{}
     const observe=(node,key,fn,opts)=>{node.addEventListener(key,fn,opts);listeners.push(()=>node.removeEventListener(key,fn,opts));};
-    const play=(key,vol,who)=>{if(typeof window.__mdPlaySfx==="function")window.__mdPlaySfx(key,vol,who);else window.__playFoley?.(key,vol);};
+    const play=(key,vol,who)=>window.__mdPlaySfx?.(key,vol,who);
     const playStep=surface=>window.__mdPlayStep?.(surface);
     // Tie impacts/rewards to their animation phase, not another immediate play()
     // in the same gesture (mobile media players can otherwise swallow the first sound).
@@ -1108,7 +1846,7 @@ window.Seasons = (() => {
     const ok=message=>({ok:true,message}), no=message=>({ok:false,message});
     const maxWater=()=>g.upgrades.watering_can_plus?24:MAX_WATER;
     const timeOfDay=()=>seated?"evening":g.dayClock<80?"morning":g.dayClock<165?"day":"evening";
-    const partnerName=()=>npc.id==="sergey"?"Серёжа":"Тая";
+    const partnerName=()=>npc.id==="misha"?"Серёжа":"Тася";
     function burst(p,color,heart=false,n=5){for(let i=0;i<n;i++)particles.push({x:p.x+Math.random()*5-2,y:p.y-9,dx:(Math.random()-.5)*17,dy:-12-Math.random()*16,life:.85,color,heart});}
     function stop(){pl.route=[];arrival=null;}
     function resetInput(){keys.clear();vec.x=vec.y=extJoy.x=extJoy.y=0;actionHeld=false;holdPulse=0;pointer=null;stop();}
@@ -1143,13 +1881,13 @@ window.Seasons = (() => {
       if(r&&g.dishes[id]>0){g.dishes[id]--;storyStep("treat");}
       else if(known(FARM_CROPS,id)&&g.produce[id]>0){g.produce[id]--;g.basket--;}
       else return no("Угощения в корзинке нет");
-      g.giftCount++;play("action_hearts",.15);burst(npc,"#ec6a87",true);save();return ok(partnerName()+": «Как вкусно! Спасибо, что оставил"+(g.hero==="taya"?"а":"")+" мне кусочек».");
+      g.giftCount++;play("action_hearts",.15);burst(npc,"#ec6a87",true);save();return ok(partnerName()+": «Как вкусно! Спасибо, что оставил"+(g.hero==="dasha"?"а":"")+" мне кусочек».");
     }
     function talk(){
       play("type_click",undefined,npc.id);
       const dish=RECIPES.find(r=>g.dishes[r.id]>0);
       if(dish){toast(gift(dish.id).message);return;}
-      const lines=["Посидим вечером на лавочке, как на набережной «Орлёнка»?","У колодца прохладно — почти как свежий ветер с Байкала.","Я придержу корзинку. Как в Знаменной группе, шаг в шаг!","На крыльце ждёт тёплый чай, а чёрная Lamborghini блестит у ворот."];
+      const lines=["Посидим вечером на лавочке?","У колодца прохладно, даже в полдень.","Я придержу корзинку. Что сегодня сажаем?","На крыльце тебя ждёт чашка чая."];
       const turn=npc.say++,line=!g.freePlay&&turn%2===0?DACHA_DAYS[g.storyDay-1].morning:lines[turn%lines.length];toast(partnerName()+": «"+line+"»");npc.route=[];npc.pause=3;npc.dir=face(pl.x-npc.x,pl.y-npc.y);burst(npc,"#ec6a87",true,2);
     }
     // Index tilled plots once; walking the full 80x65 farm must not parse every saved tile each frame.
@@ -1438,7 +2176,7 @@ window.Seasons = (() => {
     function switchHero(){if(g.partnerLocation!=="yard"){toast(partnerName()+" сейчас в доме");return;}if(asleep||fish||inside||doorTransit){toast(inside?"Сменить героя можно во дворе":"Сначала закончи действие");return;}
       stand();if(!dismount())return;resetInput();const old={x:pl.x,y:pl.y,dir:pl.dir,id:pl.id};
       Object.assign(pl,{x:npc.x,y:npc.y,dir:npc.dir,id:npc.id,stride:0,frame:0});Object.assign(npc,old,{route:[],pause:3,frame:0});
-      g.hero=pl.id;save();toast("Теперь играешь за "+(g.hero==="taya"?"Таю":"Серёжу"));
+      g.hero=pl.id;save();toast("Теперь играешь за "+(g.hero==="dasha"?"Тасю":"Серёжу"));
     }
     const roomDoor=id=>id==="barn"?P.barnDoor:P.door;
     function exitToYard(){
@@ -1730,7 +2468,7 @@ window.Seasons = (() => {
     }
     const modal=()=>Boolean(miniPanel||HUD?.isModalOpen?.());
     const api={selectTool,selectSeed,triggerAction,switchHero,enterHouse,enterRoom,exitHouse,requestSleep:dayAdvance,buySeed,buyUpgrade,cookRecipe,eatDish,
-      teleportTo,toggleJoystick(enabled){joy=!!enabled;vec.x=vec.y=0;try{storage.setItem(JOYSTICK_KEY,joy?"1":"0");}catch{}nextHud=0;},
+      teleportTo,toggleJoystick(enabled){joy=!!enabled;vec.x=vec.y=0;try{storage.setItem("st157_farm_joystick",joy?"1":"0");}catch{}nextHud=0;},
       setJoystickVector(x,y){vec.x=clamp(Number(x)||0,-1,1);vec.y=clamp(Number(y)||0,-1,1);if(seated&&Math.hypot(vec.x,vec.y)>.15)stand();},
       setActionHeld(on){if(fish&&on)fishDown();else actionHeld=false;},exitDacha(){close(false);},storage};
     function snapshot(){
@@ -1785,8 +2523,8 @@ window.Seasons = (() => {
     }
     function openIntro(){
       const v=storyDialog("intro");v.meta.textContent="Дачный дневник · Первая страница";v.title.textContent="Ключ от нашей дачи";
-      v.el("p",v.body,"Шестьдесят лет назад их история началась у Чёрного моря, в «Орлёнке» и «Звёздном», пережила 4 000 км между Йошкар-Олой и Иркутском и унесла их в закат на чёрной Lamborghini. Теперь у обоих серебрятся волосы, а на связке ключей появился ключ от тихой дачи.");
-      v.el("p",v.body,"За калиткой тёплый домик, пруд и первые грядки. Серёжа ставит чайник, Тая раскрывает пакет семян. «Ну что, с чего начнём?»");
+      v.el("p",v.body,"Шестьдесят лет назад Серёжа и Тася мечтали о своём саде. Теперь у обоих серебрятся волосы, а на связке ключей появился ещё один ключ.");
+      v.el("p",v.body,"За калиткой их домик и первые грядки. Серёжа ставит чайник, Тася раскрывает пакет семян. «Ну что, с чего начнём?»");
       const finish=tutorial=>{g.introSeen=true;if(g.storyDay===1)g.announcedStoryDay=1;save();closeStory();HUD?.finishIntro?.(tutorial);syncHud();};
       const start=v.btn("Начать на даче",()=>finish(false));
       if(HUD)v.btn("С обучением",()=>finish(true));
@@ -1828,7 +2566,7 @@ window.Seasons = (() => {
       const v=storyDialog("sunset"),{meta,title,body,btn,el}=v;
       meta.textContent="Дачный дневник · День 8";title.textContent="60 лет вместе · Золотой закат";
       const c=el("canvas",body);c.width=246;c.height=64;c.setAttribute("role","img");
-      c.setAttribute("aria-label","Тая и Серёжа сидят рядом на лавочке у пруда на закате");
+      c.setAttribute("aria-label","Тася и Серёжа сидят рядом на лавочке у пруда на закате");
       c.style.cssText="display:block;width:100%;height:clamp(50px,21dvh,118px);object-fit:cover;image-rendering:pixelated;background:#e8ab77";
       sunsetScene={ctx:c.getContext("2d"),last:-Infinity,step:0};
       const speaker=el("strong",body),line=el("p",body);speaker.style.cssText="display:block;color:#f4c482;margin-top:4px";
@@ -1855,11 +2593,11 @@ window.Seasons = (() => {
       for(const x of [7,24,226,240]){rect(x,27,3,24,"#645d52");for(let i=0;i<6;i++)rect(x-9+(i%2)*2,19+i*2,20-(i%3)*3,5,i<3?"#8b7c72":"#746e61");}
       // The wooden backrest stays behind the couple; the small front rail grounds their seated feet.
       rect(98,49,47,5,"#5a453a");rect(99,49,45,2,"#b58a61");rect(101,54,3,8,"#4f4539");rect(139,54,3,8,"#4f4539");
-      for(const [x,who,dir] of [[115,"taya","right"],[130,"sergey","left"]]){
+      for(const [x,who,dir] of [[115,"dasha","right"],[130,"misha","left"]]){
         c.save();c.beginPath();c.rect(x-13,25,26,32);c.clip();const ps=window.PixelSprites;
         if(ps?.drawElderCharacter)ps.drawElderCharacter(c,who,x-8,37,1,0,dir,{noShadow:true,t:phase});
         else if(ps?.drawCharacter)ps.drawCharacter(c,who,x-8,37,1,0,"autumn",false,dir,{noShadow:true,t:phase});
-        else stampTo(c,x-4,38,[".hhh.","hsssh",".sss.",".bbb.","bbbbb",".bbb.",".p.p.",".p.p."],{h:"#dfd7c3",s:"#d6aa82",b:who==="taya"?"#927d96":"#6c887f",p:"#534b4b"},2);
+        else stampTo(c,x-4,38,[".hhh.","hsssh",".sss.",".bbb.","bbbbb",".bbb.",".p.p.",".p.p."],{h:"#dfd7c3",s:"#d6aa82",b:who==="dasha"?"#927d96":"#6c887f",p:"#534b4b"},2);
         c.restore();
       }
       rect(98,56,47,2,"#8c694d");
@@ -1984,7 +2722,7 @@ window.Seasons = (() => {
     }
     const actorBuf=makeOffscreen(32,32);
     function maskElderArms(g,who,dir,mask){
-      const taya=who==="taya",out=taya?"#4a1f2b":"#3d3228";
+      const dasha=who==="dasha",out=dasha?"#4a1f2b":"#3d3228";
       const d4=dir4(dir);
       if(d4==="down"||d4==="up"){
         if(mask==="left"||mask==="both"){
@@ -1992,11 +2730,11 @@ window.Seasons = (() => {
           fillBox(g,11,17,1,5,out);
         }
         if(mask==="right"||mask==="both"){
-          g.clearRect(taya?20:21,17,5,7);
-          fillBox(g,taya?19:20,17,1,5,out);
+          g.clearRect(dasha?20:21,17,5,7);
+          fillBox(g,dasha?19:20,17,1,5,out);
         }
       }else if(d4==="left"){
-        if(taya){
+        if(dasha){
           fillBox(g,14,17,5,5,"#8f3649");fillBox(g,15,18,3,4,"#7b2b3d");
           fillBox(g,18,17,1,5,out);fillBox(g,14,22,4,1,"#7b2b3d");
         }else{
@@ -2004,7 +2742,7 @@ window.Seasons = (() => {
           fillBox(g,17,17,1,5,"#2f5b34");fillBox(g,18,17,1,5,out);
         }
       }else if(d4==="right"){
-        if(taya){
+        if(dasha){
           fillBox(g,13,17,5,5,"#8f3649");fillBox(g,14,18,3,4,"#7b2b3d");
           fillBox(g,13,17,1,5,out);fillBox(g,14,22,4,1,"#7b2b3d");
         }else{
@@ -2014,7 +2752,7 @@ window.Seasons = (() => {
       }
     }
     function armPalette(who){
-      return who==="taya"
+      return who==="dasha"
         ?{out:"#4a1f2b",sleeve:"#9c3b4f",hi:"#b85266",skin:"#f5c19b",skinHi:"#ffe0c2"}
         :{out:"#4d2b24",sleeve:"#dfd1ad",hi:"#f5ebd0",skin:"#f5c19b",skinHi:"#ffe0c2"};
     }
@@ -2546,37 +3284,16 @@ window.Seasons = (() => {
     return openDacha({ storage, onClose: done });
   }
 
-  function startGardenPublic(optsOrStorage, dialogHandle, pack) {
-    if (dialogHandle && dialogHandle.root && dialogHandle.canvas) {
-      return startGarden(optsOrStorage || {}, dialogHandle, pack);
-    }
-    if (optsOrStorage && typeof optsOrStorage.getItem === "function") {
-      return openDacha({ storage: optsOrStorage, onClose: typeof dialogHandle === "function" ? dialogHandle : undefined });
-    }
-    return openDacha(optsOrStorage || {});
-  }
-
-  function closeDacha() {
-    if (activeDacha) activeDacha.close();
-  }
-
-  function isOpen() {
-    return Boolean(activeDacha);
-  }
-
   function syncDachaJoystick(dx, dy) {
     extJoy.x = clamp(Number(dx) || 0, -1, 1);
     extJoy.y = clamp(Number(dy) || 0, -1, 1);
   }
 
   return {
-    has: () => false,
+    has: (idx) => Object.prototype.hasOwnProperty.call(ENCOUNTERS, idx),
     boss,
     garden,
     openDacha,
-    startGarden: startGardenPublic,
-    closeDacha,
-    isOpen,
     syncDachaJoystick,
   };
 })();

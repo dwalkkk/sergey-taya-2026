@@ -1,5 +1,5 @@
 /* ==========================================================================
-   seasons.css — Полноэкранная 16-битная дача «Через 60 лет · Наша дача»
+   seasons.css — Сезонные боссы и полноэкранная 16-битная дача «Через 60 лет»
    100% оригинальный пиксельный стиль, MinecraftPixel, 0 эмодзи, без полос.
    ========================================================================== */
 
@@ -1386,8 +1386,8 @@
 #season-scene.seasons-boss .seasons-dialog-line { display:grid; grid-template-columns:5.2ch 1fr; gap:7px; margin:2px 0 0; font:400 clamp(13px,1.8vmin,17px)/1.23 "MinecraftPixel",monospace; color:#f7ecd5; }
 #season-scene.seasons-boss .seasons-dialog-speaker { font-weight:400; }
 #season-scene.seasons-boss .seasons-dialog-speaker::after { content:":"; }
-#season-scene.seasons-boss .seasons-dialog-taya { color:#f1b6ae; }
-#season-scene.seasons-boss .seasons-dialog-sergey { color:#a9d9c5; }
+#season-scene.seasons-boss .seasons-dialog-dasha { color:#f1b6ae; }
+#season-scene.seasons-boss .seasons-dialog-misha { color:#a9d9c5; }
 #season-scene.seasons-boss[data-phase="leaving"] { opacity:0; transition:opacity .2s ease-out; }
 @media (max-aspect-ratio: 3/2) {
   #season-scene.seasons-boss[open] { --scene-w:min(840px,calc(100vw - 2 * var(--safe-x)),calc(200dvh - 240px));
