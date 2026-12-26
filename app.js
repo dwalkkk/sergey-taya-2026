@@ -8815,7 +8815,7 @@
     }
 
     const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
-    const sergeyFrame = p.frame === 0 ? 0 : (p.frame === 1 ? 3 : p.frame === 3 ? 1 : p.frame);
+    const sergeyFrame = p.frame ? ((p.frame + 1) % 4) + 1 : 0;
 
     // Посиделки за уютным столиком в кофейне, на скале Шаманке, в Москве или дома!
     if (forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit" && window.PixelSprites.drawSitLieCharacter) {
@@ -8921,7 +8921,7 @@
     const nowT = typeof t === "number" ? t : 0;
     const p = state.player;
     const reflDir = p.dir === "up" ? "down" : p.dir === "down" ? "up" : p.dir;
-    const sergeyFrame = (p.frame + (p.frame ? 1 : 0)) % 3;
+    const sergeyFrame = p.frame ? ((p.frame + 1) % 4) + 1 : 0;
     const dy = Math.round((bottomY - 23 * sc) / 2) * 2;
     const isCeremonial = Boolean(state.interior && state.interior.landmark === "orlyonok_flag");
     const reflOpts = isCeremonial ? { t: nowT, ceremonial: true } : { t: nowT };
@@ -12029,7 +12029,7 @@
       tries += 1;
       if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
         const s = document.createElement("script");
-        s.src = "epilogue.js?v=153";
+        s.src = "epilogue.js?v=154";
         s.async = true;
         s.dataset.epilogueRetry = "1";
         document.head.appendChild(s);
