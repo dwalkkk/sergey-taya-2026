@@ -3528,7 +3528,7 @@
       }
       if (lm === "yoshkar_home") {
         txt.textContent = st.yoshkarHome
-          ? "Все 7 глав пройдены · Выходи к нашей Lamborghini и воротам Финала — в закат!"
+          ? "Все этапы пути пройдены · Выходи к нашей Lamborghini и воротам Финала — в закат!"
           : "Снова в Йошкар-Оле · Посмотри стену поездок и забери ключи от Lamborghini (E)";
         return;
       }
@@ -3564,7 +3564,7 @@
     }
     txt.textContent = nextQ
       ? `${distInfo.name} · Шаг ${nextQ.stepNum}/${qs.length}: ${nextQ.navLabel || nextQ.label}`
-      : `${distInfo.name} · Все ${qs.length} глав пройдены — садись в Lamborghini и в закат!`;
+      : `${distInfo.name} · Все этапы пути пройдены — садись в Lamborghini и в закат!`;
   }
 
   function findSpotAtWorldPoint(wx, wy) {
@@ -6532,16 +6532,8 @@
     }
     const isMoving = movedDist > 0.35 * dt * 60;
     if (isMoving || (!driving && vLen > 0.05)) {
-      if (vLen > 0.05) {
-        p.dir = Math.abs(vy) > Math.abs(vx) * 1.05
-          ? (vy < 0 ? "up" : "down")
-          : (vx < 0 ? "left" : "right");
-      } else if (isMoving) {
-        p.dir = Math.abs(dyw) > Math.abs(dxw) * 1.1
-          ? (dyw < 0 ? "up" : "down")
-          : (dxw < 0 ? "left" : "right");
-      }
-      p.facingLeft = p.dir === "left";
+      p.dir = vLen > 0.05 ? vecToDir8Name(vx, vy) : vecToDir8Name(dxw, dyw);
+      p.facingLeft = p.dir.endsWith("left");
       if (isMoving) {
         p.walkTimer += dt;
         const beat = driving ? 0.12 : walkingBeat();
@@ -7817,11 +7809,7 @@
       }
 
       if (Math.abs(dx) > 0.1) p.facingLeft = dx < 0;
-      if (Math.abs(dx) > Math.abs(dy) * 1.1) {
-        p.dir = dx < 0 ? "left" : "right";
-      } else if (Math.abs(dy) > 0.1) {
-        p.dir = dy < 0 ? "up" : "down";
-      }
+      if (Math.hypot(dx, dy) > 0.1) p.dir = vecToDir8Name(dx, dy);
       p.walkTimer += dt;
       const beat = walkingBeat();
       if (p.walkTimer >= beat) {
@@ -8313,7 +8301,7 @@
           playDialogueSeq([
             { who: "sergey", text: "Из Москвы — снова вместе в Йошкар-Олу! На стене уже целая гирлянда наших поездок: Орлёнок, Иркутск, Байкал, Москва…", expr: "happy" },
             { who: "taya", text: "От знакомства 1 ноября 2024 в «Звёздном» и ночи 30 декабря 2025 мы преодолели все расстояния!", expr: "love" },
-            { who: "sergey", text: "Забираем ключи от нашей Lamborghini. Все 7 глав пройдены — впереди только мы и золотой закат!", expr: "love" },
+            { who: "sergey", text: "Забираем ключи от нашей Lamborghini. Все этапы пути пройдены — впереди только мы и золотой закат!", expr: "love" },
             { who: "taya", text: "Идём скорее к воротам Финала и умчим на Lamborghini в закат!", expr: "love" },
           ], () => {
             state.story.yoshkarHome = true;
@@ -8918,7 +8906,7 @@
       const breath = (t * 0.55) % 1;
       if (breath < 0.45) {
         const a = (1 - breath / 0.45) * 0.6;
-        const dSign = dir === "left" ? -1 : 1;
+        const dSign = dir.endsWith("left") ? -1 : 1;
         ctx.fillStyle = `rgba(240, 248, 255, ${a.toFixed(2)})`;
         ctx.fillRect(Math.round((px + dSign * (8 + breath * 14)) / 2) * 2, Math.round((dy + 14 - breath * 12) / 2) * 2, 4, 4);
         ctx.fillRect(Math.round((px - 10 + dSign * (4 + breath * 12)) / 2) * 2, Math.round((dy + 16 - breath * 10) / 2) * 2, 4, 2);
@@ -12041,7 +12029,7 @@
       tries += 1;
       if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
         const s = document.createElement("script");
-        s.src = "epilogue.js?v=151";
+        s.src = "epilogue.js?v=152";
         s.async = true;
         s.dataset.epilogueRetry = "1";
         document.head.appendChild(s);
