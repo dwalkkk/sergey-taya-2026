@@ -12029,7 +12029,7 @@
       tries += 1;
       if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
         const s = document.createElement("script");
-        s.src = "epilogue.js?v=152";
+        s.src = "epilogue.js?v=153";
         s.async = true;
         s.dataset.epilogueRetry = "1";
         document.head.appendChild(s);
@@ -12641,7 +12641,8 @@
     ceremonial: "#25406b",
     polo_white: "#eeecf2",
     polo_navy: "#263a5c",
-    autumn: "#386894",
+    autumn: "#80a695",
+    jacket: "#df5527",
     jeans: "#5d8cc4",
     jeans_dark: "#262834",
     jeans_cream: "#dfd6c4",
@@ -12683,7 +12684,7 @@
       btn.setAttribute("aria-pressed", item.id === cur ? "true" : "false");
       const sw = document.createElement("span");
       sw.className = "wd-swatch";
-      sw.style.backgroundColor = WD_SWATCHES[item.id] || "#d6be96";
+      sw.style.backgroundColor = wdUi.hero === "taya" && item.id === "autumn" ? "#65413a" : WD_SWATCHES[item.id] || "#d6be96";
       const lbl = document.createElement("span");
       lbl.textContent = item.label;
       btn.appendChild(sw);

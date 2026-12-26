@@ -461,10 +461,10 @@
    * Origin (cx, footY): center-bottom of feet (height ~25..28 art px)
    * ------------------------------------------------------------------ */
   var PAL_SERYOZHA = {
-    hairOut: "#3b2416",
-    hairMid: "#66432b",
-    hairHi: "#996b47",
-    hairGold: "#ba8960",
+    hairOut: "#20131b",
+    hairMid: "#352023",
+    hairHi: "#523026",
+    hairGold: "#784730",
     skin: "#f6c8a2",
     skinSh: "#d99d78",
     skinHi: "#ffe2c6",
@@ -484,10 +484,10 @@
   };
 
   var PAL_TAYA = {
-    hairOut: "#664b31",
-    hairMid: "#8f6e4a",
-    hairHi: "#b8956c",
-    hairGold: "#d6b58a",
+    hairOut: "#351e24",
+    hairMid: "#673b2c",
+    hairHi: "#a1603e",
+    hairGold: "#db9659",
     skin: "#fbd4b6",
     skinSh: "#dfa584",
     skinHi: "#ffead8",
