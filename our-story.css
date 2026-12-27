@@ -31,3 +31,9 @@
 #st-strip button:hover,#st-strip button:focus-visible{outline:2px solid #c46b39}
 #st-strip .st-movie:after{content:"";position:absolute;top:40%;left:44%;border:5px solid transparent;border-left:8px solid white;filter:drop-shadow(1px 1px 2px black)}
 @media(max-height:500px){#st-strip:not(:empty){gap:3px;flex-wrap:wrap}#st-strip img{width:32px;height:32px}}
+
+.st-intro footer{background:#121d29;color:#f7fbff}
+.st-intro footer>div{background:#244366;border-radius:12px 12px 3px 12px;padding:.65em 1em}
+.st-intro.st-from-taya footer>div{background:#253544;border-radius:12px 12px 12px 3px}
+.st-intro.st-from-taya strong{color:#ffaec0}
+.st-intro footer p{line-height:1.45}

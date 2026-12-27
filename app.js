@@ -627,10 +627,10 @@
         const fx = Math.round((state.player.x + dp.x) * 0.5);
         const fy = Math.round((state.player.y + dp.y) * 0.5 - 6);
         playDialogueSeq([
-          { who: "misha", text: "Таюш, помнишь ту ночь? Ты в Иркутске, я в Питере. А сегодня мы рядом.", expr: "happy" },
-          { who: "dasha", text: "Серёж, а что там блестит на снегу?", expr: "happy" },
-          { who: "misha", text: "Наш дневник. На этой карте я спрятал двенадцать сундуков. По одному на каждый месяц.", expr: "love" },
-          { who: "dasha", text: "Идём! Хочу пройти с тобой каждую страницу", expr: "love" },
+          { who: "misha", text: "Таюша, помнишь, с чего всё началось? Ты спросила, где живёт Машуко.", expr: "happy" },
+          { who: "dasha", text: "Бусик, а что там блестит на дорожке?", expr: "happy" },
+          { who: "misha", text: "Наш дневник. А слева от арки есть дерево с твоей буквой. Узнаешь?", expr: "love" },
+          { who: "dasha", text: "Понь. Сначала дневник, потом дерево!", expr: "love" },
         ], () => {
           state.story.prologue = true;
           saveStory();
@@ -6900,7 +6900,7 @@
     updateQuestPill();
     const startDiaryTalk = () => {
       playDialogueSeq([
-        { who: "dasha", text: "«Для моей бусинки»… Серёж, ты сам всё это собрал?", expr: "love" },
+        { who: "dasha", text: "«Для Таюши»… Серёж, ты сам всё это собрал?", expr: "love" },
         { who: "misha", text: "Ага. От наших ночных переписок до Ольхона, Москвы и вечеров в Йошке.", expr: "happy" },
         { who: "misha", text: "Золотая стрелочка мягко подскажет следующий шаг, но ты можешь гулять где захочется", expr: "love" },
       ], () => {
@@ -6911,7 +6911,7 @@
     startCinematic({
       id: "story_diary",
       dur: 2.3,
-      caption: "Первая страница · Пять часов разницы",
+      caption: "Первая страница · Розовые слоны",
       choreo: "love",
       keyframes: [
         { t: 0.0, fx: dp.x, fy: dp.y - 10, z: 1.05 },
@@ -7553,6 +7553,16 @@
     } else if (spot.kind === "story") {
       const s = state.story;
       const activeId = getActiveQuestId();
+      if (spot.storyId === "taya-tree") {
+        const may=DATA.months[4].memories;
+        const photo=may.find(m=>m.id==="st-photo-22");
+        playDialogueSeq([
+          {who:"misha",text:"Тасечка, каждый перерыв я прибегал сюда. Сделал сердечко, покрасил…",expr:"happy"},
+          {who:"dasha",text:"А внутри буква Т!",expr:"love"},
+          {who:"misha",text:"Теперь у тебя в «Орлёнке» есть своё дерево.",expr:"love"}
+        ],()=>{if(photo)openMemoryList(4,[photo],0)});
+        return;
+      }
       if (spot.storyId === "diary" && !s.diaryFound) {
         collectDiary();
       } else if (spot.storyId === "bonya" && !s.bonya && activeId === "q-bonya") {
@@ -10999,7 +11009,8 @@
   function getCoupleWalkingAnchors(x, y, indoor) {
     // Walking direction rotates the sprites, not who occupies each lane.
     const spacing = indoor ? 14 : 16-5*smoothCover(trailRain.open);
-    return { dX: x - spacing, dY: y + 2, mX: x + spacing, mY: y - 2 };
+    const offset=indoor?spacing:-spacing;
+    return { dX: x - offset, dY: y + 2, mX: x + offset, mY: y - 2 };
   }
 
   function getCoupleBankShift(x, y) {
@@ -11139,16 +11150,17 @@
       const shelter=forceIndoor?0:4*smoothCover(trailRain.open);
       const dOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28)-shelter;
       const mOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4)+shelter;
-      const dashaX = Math.round((px - dOff) / 2) * 2;
-      const mishaX = Math.round((px - mOff) / 2) * 2;
+      const sergeyLeft=!forceIndoor && !bouquetShot;
+      const dashaX = Math.round((px - (sergeyLeft?mOff:dOff)) / 2) * 2;
+      const mishaX = Math.round((px - (sergeyLeft?dOff:mOff)) / 2) * 2;
       const typing = state.dialogue && state.dialogue.active && state.dialogue.shownLen < state.dialogue.fullText.length;
       const talkBob = typing && Math.sin(t * 11) > 0.3 ? 2 : 0;
       const dBob = (typing && state.dialogue.who === "dasha") ? talkBob : 0;
       const mBob = (typing && state.dialogue.who === "misha") ? talkBob : 0;
       if (speakerNow === "dasha") drawSpeakerBackGlow(ctx, dashaX + 8 * sc, py - dBob, "dasha", t, sc);
       const at = state.dialogueSeq?.focus?.talkAt;
-      const dDir = at ? faceCardinal(at.x-dashaX-8*sc, at.y-py, dir) : "right";
-      const mDir = at ? faceCardinal(at.x-mishaX-8*sc, at.y-py, dir) : "left";
+      const dDir = at ? faceCardinal(at.x-dashaX-8*sc, at.y-py, dir) : (sergeyLeft?"left":"right");
+      const mDir = at ? faceCardinal(at.x-mishaX-8*sc, at.y-py, dir) : (sergeyLeft?"right":"left");
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy - dBob, sc, 0, season, false, dDir, { t });
       if (speakerNow === "misha") drawSpeakerBackGlow(ctx, mishaX + 8 * sc, py - mBob, "misha", t, sc);
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - mBob, sc, 0, season, false, mDir, { t });
@@ -14339,9 +14351,9 @@
     fw.side = 0;
     syncFinaleMotion();
 
-    // Все 59 воспоминаний 2026 года (45 фото + 14 видео-кружочков с превью в media/thumbs/)!
+    // The finale collects original photos and clips, excluding diary notes.
     const photos = [
-      ...getAllMemories().filter((m) => m && m.src),
+      ...getAllMemories().filter((m) => m && m.src && m.type!=="note"),
       ...(DATA.extraPhotos || []).filter((p) => p && p.src).map((p) => ({ ...p, type: "photo", monthIndex: -1 })),
     ];
     window.FinaleGallery?.configure(photos, {

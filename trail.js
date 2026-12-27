@@ -1099,6 +1099,14 @@
       ctx.drawImage(img,0,fork,w,h-fork,x,y+fork*sc,w*sc,(h-fork)*sc);
       ctx.drawImage(crownPose(art,q),x,y,w*sc,fork*sc);
     }
+    if(item.x===2630 && item.y===986){
+      const x=item.x-9,y=item.y-24;
+      ctx.fillStyle="#a32b3d";
+      ["011101110","111111111","111111111","111111111","011111110","001111100","000111000","000010000"].forEach((row,j)=>{
+        for(let i=0;i<row.length;i++)if(row[i]==="1")ctx.fillRect(x+2*i,y+2*j,2,2);
+      });
+      ctx.fillStyle="#ffe5b5";ctx.fillRect(x+5,y+4,8,2);ctx.fillRect(x+8,y+5,2,6);
+    }
     window.WorldWind?.fallingLeaves(ctx,item,t,seasonAt,calm);
   }
   function treeCovers(it,art,x,y,t,calm) {
@@ -1572,6 +1580,9 @@
     ];
 
     // 0. Сияющий «Дневник нашего 2026» прямо у старта на зимней тропинке!
+    spots.push({id:"taya-tree",kind:"story",storyId:"taya-tree",monthIdx:4,
+      x:2630,y:986,doorX:2630,doorY:1014,radius:46,label:"Дерево Таи",
+      place:"Орлёнок",actionText:"Сердечко"});
     storyPoints.diary = { x: DIARY_POS.x, y: DIARY_POS.y };
     spots.push({
       id: "story-diary",
@@ -2822,7 +2833,8 @@
   }
   const easelMasks=new Map();
   function easelArt(sp){
-    const native=window.PixelSprites.nanoWorld.image("easel");
+    // Local file origins cannot sample a PNG mask. Use the procedural mount.
+    const native=location.protocol!=="file:" && window.PixelSprites.nanoWorld.image("easel");
     if(native){
       if(!easelMasks.has("nano")){
         const canvas=document.createElement("canvas");
@@ -3568,10 +3580,11 @@
         const aq = o.activeQuestId;
         const showLbl =
           (sp.storyId === "diary" && !(story && story.diaryFound))
+          || sp.storyId === "taya-tree"
           || (sp.storyId === "bonya" && !(story && story.bonya) && (aq === undefined || aq === "q-bonya"))
           || (sp.storyId === "july_bench" && story && story.july === 2 && (aq === undefined || aq === "q-kb"));
         if (showLbl) {
-          const ly = sp.storyId === "diary" ? sp.y - 34 : sp.y - 44;
+          const ly = sp.storyId === "diary" ? sp.y - 34 : sp.storyId==="taya-tree" ? sp.y - 96 : sp.y - 44;
           putLabel(sp.x, ly, sp.label, (isNear || sp.storyId === "diary") ? "#ffe066" : "#fff5db", 12);
         }
       } else if (sp.kind === "finale") {

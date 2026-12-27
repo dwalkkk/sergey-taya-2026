@@ -8,7 +8,7 @@ window.LOVE_DATA = {
     "girlName": "Тася",
     "showEditorButton": false,
     "finaleTitle": "Таюш, с нашей первой годовщиной!",
-    "finaleLetter": "Моя бусинка,\n\nЯ до сих пор помню тот вечер в Питере. Мне хотелось протянуть руку через экран, а я мог только написать тебе.\n\nЗа этот год я научился делать розовые лилии, носил с тобой красную ленту в «Солнечном», увидел твой Байкал и самого себя в смешном колпачке на торте. А знаешь, что мне особенно дорого? Те минуты, когда мы дома, ты наносишь мне маску на лицо, я закрываю глаза и слышу, как ты смеёшься.\n\nХочу, чтобы однажды мы покупали билеты только в одну сторону и всегда на два соседних места.\n\nЛюблю тебя, Тася.\nТвой Серёжа"
+    "finaleLetter": "Таюша,\n\nЯ до сих пор помню тот вечер в Питере. Мне хотелось протянуть руку через экран, а я мог только написать тебе.\n\nЗа этот год я научился делать цветы из проволоки, носил с тобой красную ленту в «Солнечном», увидел твой Байкал и самого себя в смешном колпачке на торте. А знаешь, что мне особенно дорого? Те минуты, когда мы дома, ты наносишь мне маску на лицо, я закрываю глаза и слышу, как ты смеёшься.\n\nХочу, чтобы однажды мы покупали билеты только в одну сторону и всегда на два соседних места.\n\nЛюблю тебя, Тася.\nТвой Серёжа"
   },
   "extraPhotos": [],
   "months": [
@@ -17,21 +17,21 @@ window.LOVE_DATA = {
       "name": "ЯНВАРЬ",
       "monthIndex": 0,
       "season": "winter",
-      "place": "Питер · Иркутск",
-      "landmark": "school",
+      "place": "Петербург · Иркутск",
+      "landmark": "station",
       "mapX": 280,
       "mapY": 310,
-      "subtitle": "Пять часов разницы",
+      "subtitle": "Розовые слоны",
       "voice": {
         "src": "",
         "bars": []
       },
       "memories": [],
       "when": "Январь",
-      "story": "Ты уже просыпаешься, а я ещё не уснул. В чате рядом стоят «спокойной ночи» и «доброе утро». И оба сообщения от меня.",
+      "story": "Ты ложилась попозже, я вставал пораньше. Спрашивали, как прошёл день, а потом заходили в Roblox на «Длинную дорогу». Перед сном у каждого была своя половинка одной фразы.",
       "lines": [
-        "Таюш, ты как выспалась?",
-        "Серёж, а ты вообще ложился?"
+        "сладких снов",
+        "розовых слонов"
       ]
     },
     {
@@ -43,17 +43,38 @@ window.LOVE_DATA = {
       "landmark": "bruges",
       "mapX": 620,
       "mapY": 340,
-      "subtitle": "Считаем дни",
+      "subtitle": "Один репост",
       "voice": {
         "src": "",
         "bars": []
       },
-      "memories": [],
-      "when": "Февраль",
-      "story": "Я открываю календарь и листаю до марта. Привык считать, сколько часов между нами. А теперь считаю, сколько раз ещё надо уснуть до встречи.",
+      "memories": [
+        {
+          "id": "st-photo-01",
+          "day": 9,
+          "type": "photo",
+          "src": "media/photos/st-photo-01.jpg",
+          "caption": "Ты репостнула игрушку в TikTok, а я запомнил.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "9 февраля 2026"
+        },
+        {
+          "id": "st-film-01",
+          "day": 11,
+          "type": "video",
+          "src": "media/videos/st-film-01.mp4",
+          "caption": "Видео, которое я сделал для тебя.",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "11 февраля 2026"
+        }
+      ],
+      "when": "9 и 11 февраля",
+      "story": "Тасечка, ты просто сделала репост в TikTok. А 9 февраля у тебя уже была та самая игрушка. Через два дня я сделал для тебя ещё кое-что. Загляни в календарь.",
       "lines": [
-        "Бусинка, я уже знаю, что сделаю первым делом.",
-        "Дай угадаю. Обнимешь?"
+        "Таюша, помнишь свой репост?",
+        "Бусик, ты и репосты мои смотришь?"
       ]
     },
     {
@@ -61,119 +82,337 @@ window.LOVE_DATA = {
       "name": "МАРТ",
       "monthIndex": 2,
       "season": "spring",
-      "place": "Йошкар-Ола",
+      "place": "Казань → Йошкар-Ола",
       "landmark": "yoshkin_cat",
       "mapX": 980,
       "mapY": 260,
-      "subtitle": "Розовые лилии",
+      "subtitle": "Девять цветов",
       "voice": {
         "src": "",
         "bars": []
       },
       "memories": [
         {
-          "id": "chapter-03-01",
-          "day": 27,
-          "type": "photo",
-          "src": "media/photos/chapter-03-01.jpg",
-          "caption": "Те самые лилии. Ещё немного клея, и можно встречать тебя.",
-          "badge": "Фото",
-          "badgeColor": "yellow",
-          "period": "Йошкар-Ола · март"
+          "id": "st-film-02",
+          "day": 10,
+          "type": "video",
+          "src": "media/videos/st-film-02.mp4",
+          "caption": "На связи Мирон. Ты спрашиваешь «Сбить или пощадить?». Я отвечаю «Пощадить».",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "10 марта 2026 · Видеозвонок"
         },
         {
           "id": "chapter-03-02",
           "day": 27,
           "type": "video",
           "src": "media/videos/chapter-03-02.mp4",
-          "caption": "27 марта. Наконец-то можно обнять тебя.",
+          "caption": "Твоя подруга снимает. Я уже заметил тебя и бегу навстречу. Потом пойдём к белой Chery Tiggo 7 Pro Max.",
           "badge": "Видео",
           "badgeColor": "pink",
-          "period": "Йошкар-Ола · март"
+          "period": "27 марта 2026 · Аэропорт Казани"
+        },
+        {
+          "id": "chapter-03-01",
+          "day": 27,
+          "type": "photo",
+          "src": "media/photos/chapter-03-01.jpg",
+          "caption": "Два вечера, девять цветов. Сначала согнуть каждый лепесток, потом собрать и склеить.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "Весенняя встреча · Йошкар-Ола",
+          "undated": true
         },
         {
           "id": "chapter-03-03",
           "day": 27,
           "type": "video",
           "src": "media/videos/chapter-03-03.mp4",
-          "caption": "Йошкар-Ола · Розовые лилии",
+          "caption": "В Йошке гуляли по центру и набережной Брюгге. А дома ты готовила мне пасту с песто.",
           "badge": "Видео",
           "badgeColor": "pink",
-          "period": "Йошкар-Ола · март"
+          "period": "Весенняя встреча · Йошкар-Ола",
+          "undated": true
         },
         {
           "id": "chapter-03-04",
           "day": 27,
           "type": "video",
           "src": "media/videos/chapter-03-04.mp4",
-          "caption": "Йошкар-Ола · Розовые лилии",
+          "caption": "По ту сторону камеры.",
           "badge": "Видео",
           "badgeColor": "pink",
-          "period": "Йошкар-Ола · март"
+          "period": "Весенняя встреча · Йошкар-Ола",
+          "undated": true
         },
         {
           "id": "chapter-03-05",
           "day": 27,
           "type": "photo",
           "src": "media/photos/chapter-03-05.jpg",
-          "caption": "Мятный и шоколадный. Наши парные свитшоты.",
+          "caption": "Парные свитшоты придумала ты. Впервые надели их вместе на фотосессии.",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Йошкар-Ола · март"
+          "period": "Весенняя встреча · Йошкар-Ола",
+          "undated": true
         },
         {
           "id": "chapter-03-06",
           "day": 27,
           "type": "photo",
           "src": "media/photos/chapter-03-06.jpg",
-          "caption": "Йошкар-Ола · Розовые лилии",
+          "caption": "У меня на рукаве T с сердечком, у тебя S.",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Йошкар-Ола · март"
+          "period": "Весенняя встреча · Йошкар-Ола",
+          "undated": true
         },
         {
           "id": "chapter-03-07",
           "day": 27,
           "type": "photo",
           "src": "media/photos/chapter-03-07.jpg",
-          "caption": "Йошкар-Ола · Розовые лилии",
+          "caption": "Твой шоколадный, мой мятный.",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Йошкар-Ола · март"
+          "period": "Весенняя встреча · Йошкар-Ола",
+          "undated": true
         },
         {
           "id": "chapter-03-08",
           "day": 27,
           "type": "photo",
           "src": "media/photos/chapter-03-08.jpg",
-          "caption": "Йошкар-Ола · Розовые лилии",
+          "caption": "Позу со стулом придумала ты. Это твой любимый кадр.",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Йошкар-Ола · март"
+          "period": "Весенняя встреча · Йошкар-Ола",
+          "undated": true
         }
       ],
       "when": "27 марта",
-      "story": "На столе проволока, клей и куча розовых лепестков. Пока собирал тебе цветы, сто раз представлял, как буду их вручать. А когда увидел тебя, забыл всё, что хотел сказать.",
+      "story": "Я вышел из машины и спрятал букет за спиной. Два вечера сгибал проволоку и клеил цветы. А у выхода из аэропорта Казани первым увидел тебя и побежал обнимать. Хорошо, что твоя подруга всё сняла.",
       "lines": [
-        "Таюш, смотри, я сам их сделал.",
-        "Серёж, подожди. Дай сначала тебя обнять."
-      ]
+        "Таюша, а вазу им найдём?",
+        "Найдём, бусик. Только без воды!"
+      ],
+      "cover": "chapter-03-02"
     },
     {
       "id": "april",
       "name": "АПРЕЛЬ",
       "monthIndex": 3,
       "season": "spring",
-      "place": "Орлёнок · Солнечный",
+      "place": "Йошкар-Ола → Ульяновск → «Орлёнок»",
       "landmark": "gallery",
       "mapX": 1360,
       "mapY": 290,
-      "subtitle": "Вместе в знамённой группе",
+      "subtitle": "Из дома в «Солнечный»",
       "voice": {
         "src": "",
         "bars": []
       },
       "memories": [
+        {
+          "id": "st-film-03",
+          "day": 1,
+          "type": "video",
+          "src": "media/videos/st-film-03.mp4",
+          "caption": "На льду. Снимаем первый тренд.",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "1 апреля 2026 · Йошкар-Ола"
+        },
+        {
+          "id": "st-film-04",
+          "day": 1,
+          "type": "video",
+          "src": "media/videos/st-film-04.mp4",
+          "caption": "Ещё один дубль на катке.",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "1 апреля 2026 · Йошкар-Ола"
+        },
+        {
+          "id": "st-film-05",
+          "day": 3,
+          "type": "video",
+          "src": "media/videos/st-film-05.mp4",
+          "caption": "Обычный день вдвоём.",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "3 апреля 2026 · Йошкар-Ола"
+        },
+        {
+          "id": "st-film-06",
+          "day": 3,
+          "type": "video",
+          "src": "media/videos/st-film-06.mp4",
+          "caption": "Продолжаем снимать тиктоки.",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "3 апреля 2026 · Йошкар-Ола"
+        },
+        {
+          "id": "st-photo-02",
+          "day": 5,
+          "type": "photo",
+          "src": "media/photos/st-photo-02.jpg",
+          "caption": "В Ульяновск на день открытых дверей УИГА. Я хотел стать пилотом гражданской авиации.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "5 апреля 2026 · Ульяновск"
+        },
+        {
+          "id": "st-photo-03",
+          "day": 5,
+          "type": "photo",
+          "src": "media/photos/st-photo-03.jpg",
+          "caption": "По дороге в институт.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "5 апреля 2026 · Ульяновск"
+        },
+        {
+          "id": "st-photo-04",
+          "day": 5,
+          "type": "photo",
+          "src": "media/photos/st-photo-04.jpg",
+          "caption": "За окном Ульяновск.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "5 апреля 2026 · Ульяновск"
+        },
+        {
+          "id": "st-photo-05",
+          "day": 6,
+          "type": "photo",
+          "src": "media/photos/st-photo-05.jpg",
+          "caption": "Ты собираешься обратно в Иркутск.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "6 апреля 2026 · Перед отъездом"
+        },
+        {
+          "id": "st-photo-06",
+          "day": 6,
+          "type": "photo",
+          "src": "media/photos/st-photo-06.jpg",
+          "caption": "В аэропорту попрощались, а потом написали друг другу, что любим.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "6 апреля 2026 · Перед отъездом"
+        },
+        {
+          "id": "arrival",
+          "day": 20,
+          "type": "note",
+          "src": "media/notes/arrival.svg",
+          "caption": "Встретил тебя на вокзале. Сегодня мы уже в «Солнечном».",
+          "badge": "Запись",
+          "badgeColor": "yellow",
+          "period": "20 апреля 2026"
+        },
+        {
+          "id": "st-photo-07",
+          "day": 21,
+          "type": "photo",
+          "src": "media/photos/st-photo-07.jpg",
+          "caption": "Вечер у моря.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "21 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-08",
+          "day": 22,
+          "type": "photo",
+          "src": "media/photos/st-photo-08.jpg",
+          "caption": "За одним столом.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "22 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "chapter-04-05",
+          "day": 23,
+          "type": "photo",
+          "src": "media/photos/chapter-04-05.jpg",
+          "caption": "В кадр вдвоём. Кто первый начал кривляться?",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "23 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-10",
+          "day": 24,
+          "type": "photo",
+          "src": "media/photos/st-photo-10.jpg",
+          "caption": "Утро с зубными щётками.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "24 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-11",
+          "day": 25,
+          "type": "photo",
+          "src": "media/photos/st-photo-11.jpg",
+          "caption": "Твоя любимая поза для фото.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "25 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-12",
+          "day": 26,
+          "type": "photo",
+          "src": "media/photos/st-photo-12.jpg",
+          "caption": "После прогулки.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "26 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-13",
+          "day": 27,
+          "type": "photo",
+          "src": "media/photos/st-photo-13.jpg",
+          "caption": "Когда оба еле помещаемся в кадр.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "27 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-14",
+          "day": 28,
+          "type": "photo",
+          "src": "media/photos/st-photo-14.jpg",
+          "caption": "Поправим волосы и попробуем ещё раз.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "28 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-15",
+          "day": 29,
+          "type": "photo",
+          "src": "media/photos/st-photo-15.jpg",
+          "caption": "А теперь вместе!",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "29 апреля 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-16",
+          "day": 30,
+          "type": "photo",
+          "src": "media/photos/st-photo-16.jpg",
+          "caption": "Последний апрельский кадр.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "30 апреля 2026 · Орлёнок"
+        },
         {
           "id": "chapter-04-01",
           "day": 20,
@@ -182,27 +421,30 @@ window.LOVE_DATA = {
           "caption": "Орлёнок · Солнечный · Вместе в знамённой группе",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Орлёнок · Солнечный · апрель"
+          "period": "Орлёнок · Солнечный · апрель",
+          "undated": true
         },
         {
           "id": "chapter-04-02",
           "day": 20,
           "type": "photo",
           "src": "media/photos/chapter-04-02.jpg",
-          "caption": "Орлёнок · Солнечный · Вместе в знамённой группе",
+          "caption": "Наш танец в «Солнечном».",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Орлёнок · Солнечный · апрель"
+          "period": "Орлёнок · Солнечный · апрель",
+          "undated": true
         },
         {
           "id": "chapter-04-03",
           "day": 20,
           "type": "photo",
           "src": "media/photos/chapter-04-03.jpg",
-          "caption": "Орлёнок · Солнечный · Вместе в знамённой группе",
+          "caption": "Наш танец в «Солнечном».",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Орлёнок · Солнечный · апрель"
+          "period": "Орлёнок · Солнечный · апрель",
+          "undated": true
         },
         {
           "id": "chapter-04-04",
@@ -212,17 +454,8 @@ window.LOVE_DATA = {
           "caption": "Орлёнок · Солнечный · Вместе в знамённой группе",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Орлёнок · Солнечный · апрель"
-        },
-        {
-          "id": "chapter-04-05",
-          "day": 20,
-          "type": "photo",
-          "src": "media/photos/chapter-04-05.jpg",
-          "caption": "Орлёнок · Солнечный · Вместе в знамённой группе",
-          "badge": "Фото",
-          "badgeColor": "yellow",
-          "period": "Орлёнок · Солнечный · апрель"
+          "period": "Орлёнок · Солнечный · апрель",
+          "undated": true
         },
         {
           "id": "chapter-04-06",
@@ -232,17 +465,19 @@ window.LOVE_DATA = {
           "caption": "Знамённая группа. Мы оба об этом мечтали.",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Орлёнок · Солнечный · апрель"
+          "period": "Орлёнок · Солнечный · апрель",
+          "undated": true
         },
         {
           "id": "chapter-04-07",
           "day": 20,
           "type": "photo",
           "src": "media/photos/chapter-04-07.jpg",
-          "caption": "Орлёнок · Солнечный · Вместе в знамённой группе",
+          "caption": "У знамени можно и подурачиться.",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Орлёнок · Солнечный · апрель"
+          "period": "Орлёнок · Солнечный · апрель",
+          "undated": true
         },
         {
           "id": "chapter-04-08",
@@ -252,7 +487,8 @@ window.LOVE_DATA = {
           "caption": "Орлёнок · Солнечный · Вместе в знамённой группе",
           "badge": "Фото",
           "badgeColor": "yellow",
-          "period": "Орлёнок · Солнечный · апрель"
+          "period": "Орлёнок · Солнечный · апрель",
+          "undated": true
         },
         {
           "id": "chapter-04-09",
@@ -262,14 +498,15 @@ window.LOVE_DATA = {
           "caption": "Орлёнок · Солнечный · Вместе в знамённой группе",
           "badge": "Видео",
           "badgeColor": "pink",
-          "period": "Орлёнок · Солнечный · апрель"
+          "period": "Орлёнок · Солнечный · апрель",
+          "undated": true
         }
       ],
-      "when": "20 апреля",
-      "story": "Мы познакомились в «Звёздном» ещё в ноябре 2024-го. А сейчас снова едем в «Орлёнок», уже вдвоём. На этот раз в «Солнечный». И нам обоим достаются те самые красные ленты.",
+      "when": "1–30 апреля",
+      "story": "Сначала каток, потом поездка в Ульяновск и снова аэропорт. Я встретил тебя на вокзале. К 20 апреля мы уже в «Солнечном». У тебя каре, а мы вдвоём открываем сайт с результатами отбора.",
       "lines": [
-        "Ты помнишь, как мы этого хотели?",
-        "А теперь стой ровно, я тебе ленту поправлю."
+        "Тасечка, смотри! Нас обоих взяли.",
+        "Значит, вместе в знамённой группе!"
       ],
       "cover": "chapter-04-06"
     },
@@ -278,22 +515,124 @@ window.LOVE_DATA = {
       "name": "МАЙ",
       "monthIndex": 4,
       "season": "spring",
-      "place": "Йошкар-Ола · Иркутск",
+      "place": "Орлёнок · Солнечный",
       "landmark": "chavain",
       "mapX": 1740,
       "mapY": 280,
-      "subtitle": "После смены",
+      "subtitle": "Твоё дерево",
       "voice": {
         "src": "",
         "bars": []
       },
-      "memories": [],
-      "when": "Май",
-      "story": "Опять разъехались. Открываю фотографии из лагеря. На одной мы такие серьёзные в форме, а на следующей ты уже показываешь мне язык.",
+      "memories": [
+        {
+          "id": "st-photo-17",
+          "day": 1,
+          "type": "photo",
+          "src": "media/photos/st-photo-17.jpg",
+          "caption": "Полароид среди деревьев.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "1 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "st-film-07",
+          "day": 1,
+          "type": "video",
+          "src": "media/videos/st-film-07.mp4",
+          "caption": "Первое мая вдвоём.",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "1 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-18",
+          "day": 2,
+          "type": "photo",
+          "src": "media/photos/st-photo-18.jpg",
+          "caption": "Танцуем вдвоём.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "2 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-19",
+          "day": 2,
+          "type": "photo",
+          "src": "media/photos/st-photo-19.jpg",
+          "caption": "Ещё один закат у моря.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "2 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-20",
+          "day": 5,
+          "type": "photo",
+          "src": "media/photos/st-photo-20.jpg",
+          "caption": "Уже темнеет, а мы всё снимаем.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "5 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-21",
+          "day": 6,
+          "type": "photo",
+          "src": "media/photos/st-photo-21.jpg",
+          "caption": "Полароид на память.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "6 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "st-photo-22",
+          "day": 7,
+          "type": "photo",
+          "src": "media/photos/st-photo-22.jpg",
+          "caption": "Сердечко с буквой Т. Теперь в «Орлёнке» есть твоё дерево.",
+          "badge": "Фото",
+          "badgeColor": "yellow",
+          "period": "7 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "st-film-08",
+          "day": 8,
+          "type": "video",
+          "src": "media/videos/st-film-08.mp4",
+          "caption": "Снимаем тиктоки в «Орлёнке».",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "8 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "st-film-09",
+          "day": 10,
+          "type": "video",
+          "src": "media/videos/st-film-09.mp4",
+          "caption": "Знамённая группа. Я стою между двумя девочками. Одна из них — ты.",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "10 мая 2026 · Орлёнок"
+        },
+        {
+          "id": "five-months",
+          "day": 30,
+          "type": "note",
+          "src": "media/notes/five-months.svg",
+          "caption": "Нам пять месяцев. В этот день я делал для тебя открытку.",
+          "badge": "Запись",
+          "badgeColor": "yellow",
+          "period": "30 мая 2026"
+        }
+      ],
+      "when": "1–30 мая",
+      "story": "Каждый перерыв я возвращался к одному дереву. Сначала сделал сердечко, потом покрасил его. А внутри оставил одну букву. Тая, теперь у тебя есть своё дерево в «Орлёнке».",
       "lines": [
-        "Бусик, ну какую поставить на заставку?",
-        "Ставь вторую. Там мы на себя похожи."
-      ]
+        "Угадай, что за буква внутри?",
+        "Т! Бусик, ты поэтому всё время куда-то уходил?"
+      ],
+      "cover": "st-photo-22"
     },
     {
       "id": "june",
@@ -332,7 +671,7 @@ window.LOVE_DATA = {
         }
       ],
       "when": "12 июня",
-      "story": "В марте я встречал тебя у себя. Сегодня ты встречаешь меня в Иркутске. А дальше у нас дорога на Ольхон и целый Байкал за окном.",
+      "story": "В марте я встречал тебя в Казани. Сегодня ты встречаешь меня в Иркутске. А дальше у нас дорога на Ольхон и целый Байкал за окном.",
       "lines": [
         "Таюш, так вот где ты живёшь.",
         "А я тебе ещё далеко не всё показала."

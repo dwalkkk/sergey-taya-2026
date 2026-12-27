@@ -87,25 +87,28 @@ def run(browser, url):
         assert page.inner_text(".st-page h2") == page.evaluate("i=>LOVE_DATA.months[i].subtitle",i)
         assert page.eval_on_selector(".st-scene","el=>el.scrollHeight<=el.clientHeight+1")
         page.tap(".st-skip")
+        days={1:[9,11],2:[10,27],3:[1,3,5,6,*range(20,31)],4:[1,2,5,6,7,8,10,30]}
+        if i in days:
+            assert page.locator(".cal-cell.has-memory").evaluate_all("els=>els.map(e=>Number(e.dataset.day))")==days[i]
         if i < 11:
             page.tap("#btn-next-month")
     assert page.evaluate("""async () => {
       const memories = LOVE_DATA.months.flatMap(month=>month.memories);
       for(const entry of memories){
-        const el=document.createElement(entry.type==='photo'?'img':'video');
+        const el=document.createElement(entry.type==='video'?'video':'img');
         const ready=new Promise((ok,fail)=>{el.onerror=()=>fail(Error(entry.src)); el.onload=el.onloadeddata=ok});
         el.src=entry.src;
         await ready;
         if(el.tagName==='VIDEO'){el.muted=true;await el.play();el.pause()}
       }
       return memories.length;
-    }""") == 35
+    }""") == 67
     page.tap("#btn-to-map")
     page.wait_for_function("__mdState().screen==='map'")
     if not page.is_visible("#btn-trail-finale"):
         page.tap("#btn-diary-toggle")
     page.tap("#btn-trail-finale")
-    page.wait_for_function("document.querySelectorAll('.heart-card').length===35")
+    page.wait_for_function("document.querySelectorAll('.heart-card').length===65")
     page.tap("#btn-open-letter")
     assert "Таюш" in page.inner_text("#letter-title")
     assert not errors, errors
@@ -120,4 +123,4 @@ if __name__ == "__main__":
             run(browser, f"http://127.0.0.1:{server.server_port}/")
             browser.close()
         server.shutdown()
-        print("PASS: opening, 12 chapters, 35 memories, finale and letter")
+        print("PASS: opening, 12 chapters, 65 memories and 2 notes, finale and letter")

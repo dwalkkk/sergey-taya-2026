@@ -3,12 +3,12 @@
   panel.className = 'st-scene';
   document.body.append(panel);
   const lines = [
-    ['Серёжа','Таюш, ты ещё не спишь?'],
-    ['Тася','нет, я тут. а ты чего не спишь?'],
-    ['Серёжа','Всё думаю, как тебе это сказать. Лучше прямо напишу.'],
-    ['Серёжа','Таюш, давай встречаться?'],
-    ['Тася','давай, Серёж'],
-    ['Серёжа','Теперь у меня самый лучший Новый год.']
+    ['Серёжа','Я приехал к другу детства Саше на Новый год. Мы с Таей болтали в TikTok, а потом открыли Telegram.'],
+    ['Тая','ты не знаешь, где живёт Машуко?'],
+    ['Серёжа','Машуко — наша вожатая. А следом Тая спросила совсем о другом.'],
+    ['Тая','а что между нами? кто мы друг другу?'],
+    ['Серёжа','Мы с тобой парень и девушка.'],
+    ['30 декабря 2025','На несколько секунд в чате стало тихо. В Иркутске, как и в Питере, ещё было 30 декабря.']
   ];
   // Two rooms share a horizon. Each half is drawn at the same pixel scale.
   function room(canvas, girl) {
@@ -33,17 +33,24 @@
       const x=5+i*11,y=Math.round(3+5*Math.abs(Math.sin(i*.47)));
       p(x-5,y,11,1,rim);p(x,y,1,3,'#ec9c69');p(x-1,y+2,3,2,i%2?'#ffdf95':'#fdaf91');
     }
+    if(girl){
+      p(87,5,69,42,wall);p(89,9,65,33,'#211d31');p(91,11,61,29,'#302942');
+      p(92,12,59,2,'#483952');p(146,40,2,1,'#ff8366');p(118,42,6,3,rim);p(108,45,26,2,rim);
+    }else{
+      p(79,24,18,29,'#542f30');p(81,26,14,23,'#9b6152');p(77,47,22,4,'#c38d68');
+      p(77,29,22,7,'#eee8df');p(81,29,13,16,'#e5e3e3');p(86,29,4,2,'#74738a');
+    }
     const bx=girl?4:30,face=girl?39:121;
     p(bx,52,126,31,'#25192d');p(bx+2,54,122,22,'#ac7778');
     p(bx+3,56,120,18,hi);p(face-17,45,34,14,'#dc9e93');p(face-15,43,30,14,'#fff0d6');
     const sprite=document.getElementById(girl?'st-taya':'st-sergey');
-    if(sprite.naturalWidth) c.drawImage(Journey.hero(sprite),5,32*(girl?1:2),22,17,face-11,37,22,17);
+    if(sprite.naturalWidth) c.drawImage(Journey.hero(sprite),5,0,22,17,face-11,37,22,17);
     const quilt=girl?bx+32:bx+2;
-    p(face-7,50,14,7,girl?'#382f4d':'#242036');p(face-4,51,8,2,'#db9578');p(quilt,55,92,25,mid);p(quilt+3,53,86,3,light);p(quilt,78,92,3,rim);
+    p(face-7,52,14,7,girl?'#e98dad':'#fff4e9');p(face-4,51,8,2,'#db9578');p(quilt,55,92,25,mid);p(quilt+3,53,86,3,light);p(quilt,78,92,3,rim);
     for(let i=0;i<7;i++){p(quilt+6+i*12,56,2,21,light);p(quilt+8+i*12,56,1,21,wall)}
     p(quilt,63,92,2,light);p(quilt,72,92,1,hi);
-    const phone=girl?21:131;
-    p(phone,47,7,11,'#211934');p(phone+1,48,5,8,'#a2e8ee');p(phone+2,49,3,3,'#fff9cd');
+    const phone=girl?60:96;
+    p(phone,49,7,11,'#211934');p(phone+1,50,5,8,'#a2e8ee');p(phone+2,51,3,3,'#fff9cd');
     p(phone-1,54,3,4,'#ffb188');
     const lightX=girl?142:16;
     p(lightX-12,59,25,24,'#362337');p(lightX-11,60,23,3,'#b97853');p(lightX-9,65,19,8,'#855351');p(lightX-1,67,3,2,'#ffcf7e');
@@ -53,8 +60,9 @@
   function show(month, callback) {
     if(panel.open)return;
     const intro=!month;
+    panel.classList.toggle('st-intro',intro);
     let at=0;
-    const chat=intro?lines:[['Серёжа',month.lines[0]],['Тася',month.lines[1]]];
+    const chat=intro?lines:[['Серёжа',month.lines[0]],['Тая',month.lines[1]]];
     panel.innerHTML=`<article><header><span>${intro?'30 декабря 2025':month.when+' 2026'}</span><button class="st-skip">${intro?'Пропустить':'К календарю'}</button></header>
     ${intro?'<div class="st-rooms"><figure><canvas></canvas><figcaption>Санкт-Петербург</figcaption></figure><figure><canvas></canvas><figcaption>Иркутск</figcaption></figure></div>':
     '<div class="st-page"><div><small></small><h2></h2><p></p></div></div>'}
@@ -80,9 +88,10 @@
     }
     const next=panel.querySelector('.st-next');
     const paint=()=>{
+      panel.classList.toggle('st-from-taya',chat[at][0]==='Тая');
       panel.querySelector('strong').textContent=chat[at][0];
       panel.querySelector('footer p').textContent=chat[at][1];
-      panel.querySelectorAll('figure').forEach((el,i)=>el.classList.toggle('speaking',chat[at][0]===(i?'Тася':'Серёжа')));
+      panel.querySelectorAll('figure').forEach((el,i)=>el.classList.toggle('speaking',chat[at][0]===(i?'Тая':'Серёжа')));
       next.textContent=at===chat.length-1?(intro?'Начать год':'К календарю'):'Дальше  ›';
     };
     const close=()=>{if(panel.open){panel.close();callback()}};
