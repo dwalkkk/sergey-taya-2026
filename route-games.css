@@ -1,0 +1,22 @@
+#rt-game{width:min(80vw,620px)}
+#screen-route .route-game button{color:#32223b;line-height:1.2}
+#screen-route .route-game button:disabled{color:#d4fcde;cursor:default}
+.route-game{--ink:#19152a;--gold:#ffce75;--paper:#fff1d2;box-sizing:border-box;position:relative;width:100%;margin:auto;padding:clamp(7px,2dvh,14px) 12px;color:var(--paper);font:clamp(11px,3.2dvh,15px)/1.35 var(--font-pixel,monospace);background:#241e37;border:2px solid #e6ac6a;box-shadow:inset 0 0 0 2px #3d2c49,0 4px 0 #120f21;user-select:none;touch-action:manipulation}
+.route-game *{box-sizing:border-box}
+.route-game .rg-title,.route-game .rg-footer{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.route-game .rg-title{margin-bottom:6px;color:#ffdf9a}
+.route-game .rg-count{flex-shrink:0;font:inherit;color:#ffeacf;letter-spacing:1px}
+.route-game .rg-picture{position:relative;width:min(100%,117dvh);margin:auto;aspect-ratio:3;isolation:isolate;outline:2px solid #171328}
+.route-game canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.route-game .rg-footer{margin-top:7px;min-height:37px;justify-content:center;text-align:center;flex-wrap:wrap}
+.route-game button{position:relative;display:grid;place-items:center;min-width:36px;min-height:36px;margin:0;padding:4px 10px;background:var(--gold);color:#32223b;border:2px solid var(--ink);box-shadow:inset 0 2px #fff1be,inset 0 -3px #d58e53,0 2px #100c21;font:inherit;line-height:1.2;cursor:pointer;touch-action:manipulation}
+.route-game button:hover,.route-game button:focus-visible{outline:2px solid #fff9d6;outline-offset:1px;z-index:2}
+.route-game button:active{translate:0 1px}
+.route-game button:disabled{color:#d4fcde;background:#305958;box-shadow:inset 0 -2px #193746;opacity:1;cursor:default}
+.route-game .rg-picture button{position:absolute;transform:translate(-50%,-50%);min-width:0;min-height:0;padding:0}
+.route-game button.rg-hit{background:transparent;box-shadow:none;border:0}
+.route-game .rg-note{font-size:.92em;flex:1;line-height:1.35;color:#e4cee4}
+.route-game button[data-finish]{flex-shrink:0}
+.route-game .rg-picture button.rg-chosen{box-shadow:inset 0 0 0 2px #ffd288;background:#ffce7522}
+.route-game .rg-picture button.rg-selected{color:#fff3d4;background:#276c73;box-shadow:inset 0 -3px #184455}
+@media(max-height:350px){.route-game{padding:6px 9px}.route-game .rg-picture{width:min(100%,108dvh)}.route-game .rg-footer{gap:4px;margin-top:5px}.route-game button{padding:3px 6px}}

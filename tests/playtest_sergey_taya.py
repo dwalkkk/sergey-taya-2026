@@ -36,8 +36,68 @@ def run(browser, url):
             page.wait_for_selector(".st-in:has-text('парень и девушка')")
     assert page.locator(".st-out").count()==6
     page.tap(".st-finish")
-    page.wait_for_function("__mdState().dialogueOpen()")
-    page.wait_for_function("""document.querySelector("#rpg-dialogue").innerText.includes("Таюш")""")
+    page.wait_for_selector("#screen-route.active")
+    page.tap("#rt-note")
+    assert "Звёздном" in page.inner_text(".rt-letter") or "Звёздный" in page.inner_text(".rt-letter")
+    page.tap(".rt-next")
+    page.tap("#rt-index")
+    assert page.locator("#rt-chapters button:enabled").count() == 1
+    page.tap(".rt-back")
+    page.tap("#rt-hug")
+    def activity():
+        for attempt in range(15):
+            if page.is_visible("#rt-game [data-finish]"):
+                break
+            page.locator("#rt-game [data-play]:enabled").first.tap(timeout=3000)
+        page.tap("#rt-game [data-finish]",timeout=3000)
+
+    for n in range(12):
+        print("chapter", n + 1, flush=True)
+        assert page.inner_text("#rt-place strong")==page.evaluate("i=>ST_CHAPTERS[i].place", n)
+        page.tap("#rt-walk")
+        page.wait_for_selector(".rt-talk",timeout=6000)
+        played = False
+        for line in range(14):
+            if page.is_visible("#rt-game"):
+                activity()
+                played=True
+            if page.is_visible(".rt-choice"):
+                page.locator(".rt-choice div button").nth(n%2).tap()
+                break
+            page.tap(".rt-talk .rt-next",timeout=3000)
+        page.tap(".rt-talk .rt-next")
+        if n in [8,11]:
+            activity()
+            played=True
+        assert played
+        page.wait_for_selector(".rt-finish")
+        assert page.inner_text(".rt-finish h2")==page.evaluate("i=>ST_CHAPTERS[i].title", n)
+        if n==2:
+            page.tap("#rt-album")
+            page.wait_for_selector("#screen-calendar.active")
+            page.tap("#btn-to-map")
+            page.wait_for_selector("#screen-route.active")
+            page.reload()
+            page.tap("#btn-start")
+            page.wait_for_selector("#screen-route.active")
+            assert "3/12" in page.inner_text("#rt-index")
+            page.tap("#rt-walk")
+        else:
+            page.tap(".rt-finish .rt-next")
+    page.wait_for_selector("#screen-finale.active")
+    page.tap("#btn-epilogue")
+    for n in range(3):
+        page.tap(".drive-go")
+    page.wait_for_selector("#season-scene",timeout=6000)
+    page.evaluate("localStorage.removeItem('st_promenade_1')")
+
+    def walk():
+        page.tap("#btn-start")
+        page.tap(".st-skip")
+        page.tap("#rt-index")
+        page.tap("#rt-extra")
+        page.wait_for_selector("#screen-map.active")
+        page.evaluate("localStorage.removeItem('st_promenade_1')")
 
     # Import an older position without losing the chapters the couple opened.
     page.evaluate("""() => {
@@ -45,7 +105,7 @@ def run(browser, url):
       localStorage.setItem('st157_trail_v1', JSON.stringify({x:1160,y:640,opened:[0,1]}));
     }""")
     page.reload()
-    page.tap("#btn-start")
+    walk()
     page.wait_for_function("__mdState().openedChapters.length===2 && __mdState().px===2740")
     assert page.evaluate("""() => {
       const t=TrailWorld;
@@ -86,7 +146,7 @@ def run(browser, url):
       localStorage.setItem('st157_trail_v1', JSON.stringify({opened:Array.from({length:12},(_,i)=>i)}));
     }""")
     page.reload()
-    page.tap("#btn-start")
+    walk()
     page.wait_for_function("__mdState().openedChapters.length===12")
     page.locator(".trail-ch-btn").first.evaluate("button => button.click()")
     for i in range(12):

@@ -14,21 +14,23 @@
   <title>Тася и Серёжа - Игра о нашем 2026</title>
   <link rel="preload" href="fonts/minecraft.ttf" as="font" type="font/ttf" crossorigin>
 
-  <link rel="manifest" href="manifest.json?v=161" />
+  <link rel="manifest" href="manifest.json?v=163" />
   <link rel="apple-touch-icon" href="media/sprites/ui/st-159-180.png" />
   <link rel="icon" href="media/sprites/ui/st-159-32.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=161" />
-  <link rel="stylesheet" href="map-ui.css?v=161" />
-  <link rel="stylesheet" href="story-polish.css?v=161" />
-  <link rel="stylesheet" href="seasons.css?v=161" />
-  <link rel="stylesheet" href="finale-controls.css?v=161" />
+  <link rel="stylesheet" href="styles.css?v=163" />
+  <link rel="stylesheet" href="map-ui.css?v=163" />
+  <link rel="stylesheet" href="story-polish.css?v=163" />
+  <link rel="stylesheet" href="seasons.css?v=163" />
+  <link rel="stylesheet" href="finale-controls.css?v=163" />
   <style>
     #rpg-portrait.rpg-portrait {box-sizing:content-box;flex:0 0 48px;width:48px;height:48px;image-rendering:pixelated}
     @media (max-width:1000px),(max-height:600px) {
       #rpg-portrait.rpg-portrait {flex-basis:32px;width:32px;height:32px}
     }
   </style>
-  <link rel="stylesheet" href="our-story.css?v=161">
+  <link rel="stylesheet" href="our-story.css?v=163">
+  <link rel="stylesheet" href="route.css?v=163">
+  <link rel="stylesheet" href="route-games.css?v=163">
 </head>
 <body class="app-loading">
   <div id="version-gate" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="version-gate-title" style="display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;padding:16px;background:#24191e;color:#fff5e4;font-family:'MinecraftPixel',monospace;text-align:center;">
@@ -43,14 +45,14 @@
   </div>
   <script>
     (function () {
-      var CURRENT_VER = "161";
+      var CURRENT_VER = "163";
       window.__MD_APP_VERSION = CURRENT_VER;
       try {
         var params = new URLSearchParams(window.location.search);
         var rawV = params.get("v");
         if (rawV !== null && rawV.trim() !== "") {
           var cleanV = rawV.trim().replace(/^v/i, "");
-          if (cleanV !== CURRENT_VER) {
+          if (cleanV !== CURRENT_VER && !(Number(cleanV) > 0 && Number(cleanV) < Number(CURRENT_VER))) {
             window.__mdVersionBlocked = true;
             var gate = document.getElementById("version-gate");
             var title = document.getElementById("version-gate-title");
@@ -180,6 +182,7 @@
     </section>
 
     <!-- ======================== ЭКРАН 2: КАРТА-ТРОПИНКА 2026 И ИНТЕРЬЕРЫ ======================== -->
+    <section id="screen-route" class="screen" aria-label="История Таи и Серёжи"></section>
     <section id="screen-map" class="screen screen-map" aria-label="Карта нашего 2026">
       <canvas id="map-canvas" class="full-canvas"></canvas>
       <canvas id="map-text-canvas" class="full-canvas map-text-canvas" aria-hidden="true"></canvas>
@@ -425,7 +428,7 @@
           Письмо <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
         </button>
         <button id="btn-epilogue" class="pixel-btn pixel-btn-dark epilogue-btn" type="button">
-          Эпилог 2035 <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
+          В закат вдвоём <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
         </button>
       </div>
     </section>
@@ -489,7 +492,7 @@
         <div class="letter-actions">
           <button id="btn-restart" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">В начало</button>
           <button id="btn-letter-back" class="pixel-btn pixel-btn-light pixel-btn-sm" type="button">К сердцу</button>
-          <button id="btn-letter-epilogue" class="pixel-btn pixel-btn-dark pixel-btn-sm" type="button">Эпилог 2035</button>
+          <button id="btn-letter-epilogue" class="pixel-btn pixel-btn-dark pixel-btn-sm" type="button">В закат вдвоём</button>
         </div>
         <p class="letter-credits">Источники звуков и лицензии указаны в media/sfx/CREDITS.md</p>
       </div>
@@ -834,31 +837,39 @@
     })();
   </script>
   <div hidden>
-    <img id="st-sergey" src="media/sprites/couple/sergey_main_32.png?v=161">
-    <img id="st-taya" src="media/sprites/couple/taya_main_32.png?v=161">
-    <img id="st-flag" src="media/sprites/couple/taya_flag_guard_32.png?v=161">
+    <img id="st-sergey" src="media/sprites/couple/sergey_main_32.png?v=163">
+    <img id="st-taya" src="media/sprites/couple/taya_main_32.png?v=163">
+    <img id="st-flag" src="media/sprites/couple/taya_flag_guard_32.png?v=163">
   </div>
-  <script src="journey.js?v=161"></script>
-  <script src="camp.js?v=161"></script>
-  <script src="journey-terrain.js?v=161"></script>
-  <script src="our-story.js?v=162"></script>
-  <script src="pixelkit.js?v=161" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=161" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=161" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=161" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="world-wind.js?v=161"></script>
-  <script src="trail.js?v=161" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=161" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="content-catalog.js?v=161"></script>
-  <script src="content-runtime.js?v=161"></script>
-  <script src="media/sfx/sfx-data.js?v=161"></script>
-  <script src="media/sfx/sfx-cozy.js?v=161"></script>
-  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=161"><\/script>')</script>
-  <script src="boss-arena.js?v=161"></script>
-  <script src="seasons.js?v=161"></script>
-  <script src="epilogue.js?v=161" async></script>
-  <script src="story-polish.js?v=161"></script>
-  <script src="audio-tuning.js?v=161"></script>
-  <script src="app.js?v=161" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="journey.js?v=163"></script>
+  <script src="camp.js?v=163"></script>
+  <script src="journey-terrain.js?v=163"></script>
+  <script src="our-story.js?v=163"></script>
+  <script src="pixelkit.js?v=163" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=163" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=163" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=163" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="world-wind.js?v=163"></script>
+  <script src="trail.js?v=163" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=163" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="content-catalog.js?v=163"></script>
+  <script src="content-runtime.js?v=163"></script>
+  <script src="media/sfx/sfx-data.js?v=163"></script>
+  <script src="media/sfx/sfx-cozy.js?v=163"></script>
+  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=163"><\/script>')</script>
+  <script src="boss-arena.js?v=163"></script>
+  <script src="seasons.js?v=163"></script>
+  <script src="epilogue.js?v=163" async></script>
+  <script src="story-polish.js?v=163"></script>
+  <script src="audio-tuning.js?v=163"></script>
+  <script src="chapters.js?v=163"></script>
+  <script src="route-art.js?v=163"></script>
+  <script src="route-room.js?v=163"></script>
+  <script src="route-transport.js?v=163"></script>
+  <script src="route-atlas.js?v=163"></script>
+  <script src="route-world.js?v=163"></script>
+  <script src="route-games.js?v=163"></script>
+  <script src="route.js?v=163"></script>
+  <script src="app.js?v=163" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

@@ -199,6 +199,7 @@
 
   const $ = (id) => document.getElementById(id);
   const screens = {
+    route: $("screen-route"),
     title: $("screen-title"),
     map: $("screen-map"),
     calendar: $("screen-calendar"),
@@ -463,6 +464,7 @@
   }
 
   function resetAllProgress(silent) {
+    StoryRoute.reset();
     if (state.schoolQuest) stopSchoolScenario();
     try {
       localStorage.removeItem(STORAGE_STORY);
@@ -539,7 +541,7 @@
     $("settings-editor-link")?.classList.toggle("hidden", !editorEnabled);
 
     const { total, viewed } = getStats();
-    const hasProg = hasSavedProgress();
+    const hasProg = hasSavedProgress() || StoryRoute.started();
     const startLbl = $("btn-start-label");
     if (startLbl) startLbl.textContent = hasProg ? "Продолжить" : "Начать";
     if ($("btn-reset-progress")) {
@@ -574,7 +576,10 @@
     }, 180);
   }
 
+  let storyRouteActive = false;
   function showScreen(name) {
+    if (name === "map" && storyRouteActive) name = "route";
+    if (state.screen === "route" && name !== "route") StoryRoute.leave();
     if (name !== "calendar") {
       stopVoice();
       stopCalWalker();
@@ -606,7 +611,34 @@
       el.classList.toggle("active", key === name);
     });
 
-    if (name === "title") {
+    if (name === "route") {
+      stopTitleCanvas();
+      stopMapLoop();
+      stopFinaleCanvas();
+      StoryRoute.enter({
+        albums:state.trail.opened,
+        unlock(i){
+          state.trail.opened.add(i);
+          saveTrailState();
+        },
+        sound:playSfx,
+        nature:season=>Sfx.updateNature(season, .35, 0, .35),
+        audio:toggleSoundSettingsPanel,
+        home:()=>runSceneTransition(()=>showScreen("title")),
+        album(i){
+          state.currentMonthIdx=i;
+          const memories=DATA.months[i].memories;
+          state.cursorDay=memories[0]?.day||1;
+          saveLastMonth(i);
+          runSceneTransition(()=>showScreen("calendar"));
+        },
+        finale:goToFinale,
+        freeWalk(){
+          storyRouteActive=false;
+          runSceneTransition(()=>showScreen("map"));
+        }
+      });
+    } else if (name === "title") {
       applyMetaUI();
       stopMapLoop();
       stopFinaleCanvas();
@@ -817,177 +849,25 @@
     if (state.titleAnimId) return;
     const canvas = $("title-canvas");
     const ctx = canvas.getContext("2d");
-    const textCanvas = $("title-text-canvas");
-    const textCtx = textCanvas ? textCanvas.getContext("2d") : null;
-    let lastTs = performance.now();
-    let elapsed = 0;
-
-    let lastCW = 0;
-    let lastCH = 0;
-    let lastK = 0;
-    let worldVW = 960;
-    let worldVH = 540;
-
-    function resize() {
-      const cw = canvas.clientWidth || window.innerWidth;
-      const ch = canvas.clientHeight || window.innerHeight;
-      const worldH = window.TrailWorld ? window.TrailWorld.H : 900;
-      const maxArtH = Math.floor(worldH / 2);
-      const { k, effDpr } = pickArtPixelScale(ch, maxArtH);
-      lastCW = cw;
-      lastCH = ch;
-      lastK = k;
-      const artW = Math.max(180, Math.round((cw * effDpr) / k));
-      const artH = Math.min(maxArtH, Math.max(120, Math.round((ch * effDpr) / k)));
-      canvas.width = artW;
-      canvas.height = artH;
-      worldVW = artW * 2;
-      worldVH = artH * 2;
-      if (textCanvas) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 3);
-        const nw = Math.max(1, Math.round(cw * dpr));
-        const nh = Math.max(1, Math.round(ch * dpr));
-        if (textCanvas.width !== nw || textCanvas.height !== nh) {
-          textCanvas.width = nw;
-          textCanvas.height = nh;
-        }
+    const map=RouteWorld.build(4);
+    let last=-100;
+    function draw(now){
+      state.titleAnimId=requestAnimationFrame(draw);
+      if(document.hidden||now-last<32)return;
+      last=now;
+      const w=Math.min(720,Math.max(360,Math.round(canvas.clientWidth*240/(canvas.clientHeight||240))));
+      if(canvas.width!==w||canvas.height!==240){canvas.width=w;canvas.height=240}
+      ctx.imageSmoothingEnabled=false;
+      const offset=Math.max(0,Math.round(185-w*.18));
+      ctx.setTransform(1,0,0,1,-offset,0);
+      RouteWorld.draw(ctx,map,null,now/1000,false);
+      for(const sign of [-1,1]){
+        PixelSprites.drawCharacter(ctx,sign===1?'dasha':'misha',177+sign*10,152,1,0,'summer',false,sign===1?'left':'right',{t:now/1000});
       }
+      PixelSprites.drawPixelHeart(ctx,181,137+Math.round(Math.sin(now*.002)*2),1,'#ff5770','#fff2c6');
+      Sfx.updateNature("summer",.30,0,.25);
     }
-    resize();
-    window._titleResize = resize;
-    window.addEventListener("resize", resize);
-
-    function draw(ts) {
-      if (state.screen !== "title") {
-        state.titleAnimId = null;
-        return;
-      }
-      const cw = canvas.clientWidth || window.innerWidth;
-      const ch = canvas.clientHeight || window.innerHeight;
-      const worldH = window.TrailWorld ? window.TrailWorld.H : 900;
-      const curK = pickPixelScale(ch, worldH);
-      if (cw !== lastCW || ch !== lastCH || curK !== lastK) resize();
-      const dt = Math.min((ts - lastTs) / 1000, 0.05);
-      lastTs = ts;
-      elapsed += dt;
-
-      const vw = worldVW;
-      const vh = worldVH;
-      ctx.imageSmoothingEnabled = false;
-
-      if (window.TrailWorld) {
-        const TW = window.TrailWorld;
-        const heroX = (TW.START_POS && TW.START_POS.x) || 1160;
-        const heroY = (TW.START_POS && TW.START_POS.y) || 640;
-        // A locked portrait camera keeps trunks and ground on the same raster;
-        // the crown, wind and characters supply the motion, not a stepped pan.
-        const baseCamX = 2*Math.round(Math.max(0,Math.min(TW.W-vw,heroX-vw*.17))/2);
-        const baseCamY = Math.max(0, Math.min(Math.max(0, TW.H - vh), heroY - vh * 0.56));
-        const idleBob = Math.sin(elapsed * 2.8) > 0.35 ? 2 : 0;
-
-        // Влюблённая пара стоит на заснеженной тропинке лицом друг к другу в пропорциональном масштабе sc=2
-        const sc = 2;
-        const mishaX = Math.round((heroX - 15 * sc) / 2) * 2;
-        const dashaX = Math.round((heroX - 1 * sc) / 2) * 2;
-        const charY = Math.round((heroY - 23 * sc) / 2) * 2;
-
-        if (Math.random() < dt * 0.95) {
-          floatHearts.push({
-            x: heroX + (Math.random() - 0.5) * 18,
-            y: charY - 4,
-            vy: 20 + Math.random() * 14,
-            life: 1.5,
-          });
-        }
-        for (let i = floatHearts.length - 1; i >= 0; i--) {
-          const fh = floatHearts[i];
-          fh.y -= fh.vy * dt;
-          fh.life -= dt;
-          if (fh.life <= 0) floatHearts.splice(i, 1);
-        }
-
-        const snapCamX = Math.floor(baseCamX / 2) * 2;
-        const snapCamY = Math.floor(baseCamY / 2) * 2;
-        const drawTitleCouple = (c) => {
-          drawPixelPad(c, heroX, heroY + 4, Math.round(13 * sc), Math.round(3.5 * sc), "rgba(22, 28, 44, 0.28)", "rgba(22, 28, 44, 0.12)");
-          window.PixelSprites.drawCharacter(c, "misha", mishaX, charY - idleBob, sc, 0, "winter", false, "right");
-          window.PixelSprites.drawCharacter(c, "dasha", dashaX, charY - (idleBob ? 0 : 2), sc, 0, "winter", false, "left");
-          floatHearts.forEach((fh) => {
-            c.save();
-            c.globalAlpha = Math.max(0, Math.min(1, fh.life / 1.5));
-            window.PixelSprites.drawPixelHeart(c, fh.x - 5, fh.y, 2, "#ff4d6d", "#ffd0d9");
-            c.restore();
-          });
-        };
-
-        const actors = [
-          {
-            x: heroX,
-            y: heroY + 4,
-            draw: drawTitleCouple,
-          },
-        ];
-
-        // Прямой рендер мира и погоды в видимый #title-canvas без промежуточного off-DOM буфера!
-        TW.draw(ctx, baseCamX, baseCamY, vw, vh, elapsed, {
-          actors,
-          openedChests: state.trail.opened,
-          nextChest: 0,
-          scaleX: 0.5,
-          scaleY: 0.5,
-        });
-
-        ctx.save();
-        ctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
-        ctx.imageSmoothingEnabled = false;
-        TW.drawOverlay(ctx, baseCamX, baseCamY, vw, vh, elapsed, {
-          nextChest: 0,
-          skipVignette: true,
-          skipCrispText: true,
-        });
-        ctx.fillStyle = "rgba(43, 26, 51, 0.29)";
-        ctx.fillRect(0, 0, vw + 4, vh + 4);
-        const dusk = ctx.createLinearGradient(0, 0, 0, vh);
-        dusk.addColorStop(0, "rgba(255,174,90,0.22)");
-        dusk.addColorStop(0.58, "rgba(252,149,106,0.03)");
-        dusk.addColorStop(1, "rgba(41,24,64,0.24)");
-        ctx.fillStyle = dusk;
-        ctx.fillRect(0, 0, vw + 4, vh + 4);
-        ctx.restore();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-
-        // Имена над парой 1:1 в device pixels на #title-text-canvas (0 мыла и 0 fillText в арт-буфере!)
-        if (textCanvas && textCtx) {
-          textCtx.setTransform(1, 0, 0, 1, 0, 0);
-          textCtx.imageSmoothingEnabled = false;
-          textCtx.clearRect(0, 0, textCanvas.width, textCanvas.height);
-          const kx = textCanvas.width / Math.max(1, vw);
-          const ky = textCanvas.height / Math.max(1, vh);
-          const fontPx = 8 * Math.max(1, Math.min(3, Math.round((8 * kx) / 8)));
-          const boyText = DATA.meta.boyName || "Серёжа";
-          const girlText = DATA.meta.girlName || "Тася";
-          textCtx.font = `${fontPx}px "MinecraftPixel", monospace`;
-          const wBoy = textCtx.measureText(boyText).width;
-          const wGirl = textCtx.measureText(girlText).width;
-          let bx = (mishaX + 8 * sc - snapCamX - 4) * kx;
-          let gx = (dashaX + 8 * sc - snapCamX + 4) * kx;
-          const minCenterDist = (wBoy + wGirl) * 0.5 + Math.max(8, Math.round(fontPx * 0.65));
-          if (gx - bx < minCenterDist) {
-            const mid = (bx + gx) * 0.5;
-            bx = mid - minCenterDist * 0.5;
-            gx = mid + minCenterDist * 0.5;
-          }
-          const ny = (charY - snapCamY - 6) * ky;
-          drawOutlinedNameTag(textCtx, boyText, bx, ny, fontPx);
-          drawOutlinedNameTag(textCtx, girlText, gx, ny, fontPx);
-        }
-      }
-      Sfx.updateNature("winter", 0.30, 0, 0.55);
-
-      state.titleAnimId = requestAnimationFrame(draw);
-    }
-
-    state.titleAnimId = requestAnimationFrame(draw);
+    state.titleAnimId=requestAnimationFrame(draw);
   }
 
   function stopTitleCanvas() {
@@ -15305,8 +15185,12 @@
     playSfx("confirm");
     tryRequestAppFullscreen();
     if ($("reset-confirm-box")) $("reset-confirm-box").classList.add("hidden");
-    const begin = () => runSceneTransition(() => showScreen("map"));
-    if (!state.story.prologue && !state.story.diaryFound) window.STStory.show(null, begin);
+    const begin = () => {
+      storyRouteActive = true;
+      StoryRoute.begin();
+      runSceneTransition(() => showScreen("route"));
+    };
+    if (!StoryRoute.started()) window.STStory.show(null, begin);
     else begin();
   });
   if ($("btn-reset-progress")) {
@@ -15346,7 +15230,7 @@
   });
   $("btn-finale-map").addEventListener("click", () => {
     playSfx("click");
-    if (window.TrailWorld) {
+    if (!storyRouteActive && window.TrailWorld) {
       const chest = window.TrailWorld.getChestSpot(11);
       if (chest) {
         state.trail.s = chest.s;
