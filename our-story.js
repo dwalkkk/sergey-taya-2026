@@ -39,41 +39,22 @@
       p(30+j,y,1,49-y,'#bda7b7');p(30+j,y,1,11,'#ffebd4');
       if(j===5||j===6)p(30+j,y+6,1,4,'#ecd0bf');
     }
-    const ink='#281a2c',skin='#ffbf99',shadow='#d78075',hair=girl?'#925036':'#552d2c',
-          curl=girl?'#cf8152':'#844332',shine=girl?'#f2ad71':'#aa5c3c';
+    const ink='#281a2c',skin='#ffbf99',shadow='#d78075';
     function art(x,y,rows,colors){
       rows.forEach((row,j)=>[...row].forEach((v,i)=>{if(colors[v])p(x+i,y+j,1,1,colors[v])}));
     }
-    if(girl)for(let i=0;i<6;i++){
-      p(32+i*3,27+i,10,14,ink);p(32+i*3,27+i,9,12,hair);
-      p(32+i*3,34+i,4,2,curl);p(32+i*3,30+i,3,1,shine);
-    }
-    p(53,36,19,9,skin);p(56,37,23,13,girl?'#e98dad':'#fff4e9');
-    art(40,19,[
-      '      #######',
-      '    ##ccccccc##',
-      '  ##ccllccchhcc##',
-      ' #hcccchhccccchhc#',
-      ' #ccchhhhhhhccchhh#',
-      '#hchhhchhhhhhchhh#',
-      '#hhhhchhhhsSSSSSS#',
-      '#hhhhhchhsSSSSSSS#',
-      '#hhhhhhhsSSSS###SL#',
-      '#hhhhhhhsSSSSSSSSL#',
-      ' #hhhhhsSSSSS#WW#L#',
-      ' #hhSSShSSSSSWBE#L#',
-      ' #hhSsSSSSSSSWBBLSL#',
-      '  #hhSSSSSSpppSSSSS#',
-      '  #hhhssSSSSSSSSSL#',
-      '   #hhhsSSSSSSSmm#',
-      '    #hhsSSSSSSSSL#',
-      '     #hssSSSSSSL#',
-      '      ##sssssss#'
-    ],{'#':ink,h:hair,c:curl,l:shine,s:shadow,S:skin,L:'#ffe1bf',p:'#f49782',W:'#fff8eb',E:ink,B:girl?'#774333':'#369de5',m:'#a14b51'});
-    if(!girl)for(const [x,y] of [[40,22],[44,19],[50,18],[55,21],[40,27],[51,23]]){
-      p(x,y,5,4,hair);p(x+1,y-1,3,2,curl);p(x+1,y,2,1,shine);
-    }
-    p(49,39,12,8,girl?'#e98dad':'#fff4e9');
+    const shirt=girl?'#e98dad':'#fff4e9';
+    p(49,36,13,9,skin);p(48,39,12,8,shirt);p(55,37,23,13,shirt);
+    // Both rooms face right locally. Mirror the whole room for Irkutsk.
+    // Use the map's right-facing idle frame, including Sergey's blue eyes.
+    const sprite=document.getElementById(girl?'st-taya':'st-sergey');
+    const portrait=()=>{
+      c.imageSmoothingEnabled=false;
+      const atlas=Journey.hero(sprite);
+      if(girl)c.drawImage(atlas,9,68,14,12,34,16,28,24);
+      else c.drawImage(atlas,8,66,15,13,31,13,30,26);
+    };
+    if(sprite.naturalWidth)portrait();else sprite.addEventListener('load',portrait,{once:true});
     // Forearm coming up from the duvet, fingers around the lit screen.
     for(let j=0;j<10;j++){
       p(77-j,32+j,7,3,shadow);p(77-j,32+j,5,2,skin);
