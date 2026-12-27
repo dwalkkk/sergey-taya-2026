@@ -274,6 +274,16 @@ window.LOVE_DATA = {
           "period": "5 апреля 2026 · Ульяновск"
         },
         {
+          "id": "st-film-10",
+          "day": 5,
+          "type": "video",
+          "src": "media/videos/st-film-10.mp4",
+          "caption": "День открытых дверей в УИГА. Я тогда хотел стать пилотом гражданской авиации.",
+          "badge": "Видео",
+          "badgeColor": "pink",
+          "period": "5 апреля 2026 · Ульяновск"
+        },
+        {
           "id": "st-photo-04",
           "day": 5,
           "type": "photo",
@@ -616,13 +626,13 @@ window.LOVE_DATA = {
           "period": "10 мая 2026 · Орлёнок"
         },
         {
-          "id": "five-months",
+          "id": "st-film-11",
           "day": 30,
-          "type": "note",
-          "src": "media/notes/five-months.svg",
-          "caption": "Нам пять месяцев. В этот день я делал для тебя открытку.",
-          "badge": "Запись",
-          "badgeColor": "yellow",
+          "type": "video",
+          "src": "media/videos/st-film-11.mp4",
+          "caption": "Таюша, нам пять месяцев. Вот как я делал для тебя открытку.",
+          "badge": "Видео",
+          "badgeColor": "pink",
           "period": "30 мая 2026"
         }
       ],

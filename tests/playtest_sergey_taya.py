@@ -27,8 +27,15 @@ def run(browser, url):
     page.goto(url)
     page.tap("#btn-start")
     assert "30 декабря 2025" in page.inner_text(".st-scene header")
-    for _ in range(6):
+    assert page.locator(".st-rooms figcaption").all_text_contents()==["Санкт-Петербург","Иркутск"]
+    assert page.eval_on_selector_all(".st-rooms canvas","els=>els.length===2 && els.every(el=>el.clientHeight>70 && el.getContext('2d').getImageData(30,30,1,1).data[3]===255)")
+    assert "Машуко" in page.inner_text(".st-feed")
+    for step in range(5):
         page.tap(".st-next")
+        if step==2:
+            page.wait_for_selector(".st-in:has-text('парень и девушка')")
+    assert page.locator(".st-out").count()==6
+    page.tap(".st-finish")
     page.wait_for_function("__mdState().dialogueOpen()")
     page.wait_for_function("""document.querySelector("#rpg-dialogue").innerText.includes("Таюш")""")
 
@@ -102,13 +109,13 @@ def run(browser, url):
         if(el.tagName==='VIDEO'){el.muted=true;await el.play();el.pause()}
       }
       return memories.length;
-    }""") == 67
+    }""") == 68
     page.tap("#btn-to-map")
     page.wait_for_function("__mdState().screen==='map'")
     if not page.is_visible("#btn-trail-finale"):
         page.tap("#btn-diary-toggle")
     page.tap("#btn-trail-finale")
-    page.wait_for_function("document.querySelectorAll('.heart-card').length===65")
+    page.wait_for_function("document.querySelectorAll('.heart-card').length===67")
     page.tap("#btn-open-letter")
     assert "Таюш" in page.inner_text("#letter-title")
     assert not errors, errors
@@ -123,4 +130,4 @@ if __name__ == "__main__":
             run(browser, f"http://127.0.0.1:{server.server_port}/")
             browser.close()
         server.shutdown()
-        print("PASS: opening, 12 chapters, 65 memories and 2 notes, finale and letter")
+        print("PASS: opening, 12 chapters, 67 media and 1 note, finale and letter")
